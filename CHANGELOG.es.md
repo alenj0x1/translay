@@ -11,9 +11,14 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Grabar pantalla: el sonido ya no se pierde. El navegador solo graba el sonido de la salida predeterminada de Windows, así que una clase de Zoom en audífonos elegidos dentro de Zoom (o como dispositivo de comunicaciones), o una salida que se desconecta a mitad, dejaban el video entero y sin sonido. Mientras se graba una ventana o la pantalla completa en el equipo donde corre Translay, el servidor graba también cada salida de audio y, al armar el video, cada tramo en que el sonido del navegador quedó mudo 3 segundos o más lleva ese respaldo, alineado con la grabación; la cola vuelve a transcribir esos tramos. Una pestaña no lleva respaldo (trae solo su propio sonido).
 - Grabar pantalla: la barra avisa cuando no llega sonido: **Sin sonido de la fuente: se graba el del equipo** si el respaldo lo cubre, **Sin sonido desde hace…** si no suena nada en ningún lado (con un aviso al minuto) y **Se perdió el sonido de la fuente** si la pista de audio termina.
 
+### Cambiado
+
+- Cola: muestra solo lo que falta, como las descargas en curso de un navegador. Un video sale de ella en cuanto termina (procesado, o descargado con «Solo descargar») y sigue en la biblioteca, con un aviso; lo que falló se queda con su motivo y un botón «Reintentar». Antes lo terminado se acumulaba al final de la lista y lo nuevo entraba debajo.
+
 ### Corregido
 
 - Grabar pantalla: una grabación cuya pista de audio no entrega nada ya no queda vacía. El navegador espera a todas las pistas antes de grabar; ahora, si a los 3 s no llegó ningún segundo, sigue con la imagen sola y el respaldo pone el sonido.
+- Cola: volver a agregar algo ya descargado con «Solo descargar» ya no lo deja esperando en la cola para siempre.
 
 ## 1.15.0 · 2026-11-25
 

@@ -356,7 +356,6 @@
  "Descargado, sin traducir": "Baixado, sem traduzir",
  "Descargado, sin transcribir": "Baixado, sem transcrever",
  "Descargado: {name}": "Baixado: {name}",
- "Descargados sin procesar": "Baixados sem processar",
  "Descargando": "Baixando",
  "descargando": "baixando",
  "descargando audio {pct} %": "baixando áudio {pct} %",
@@ -741,7 +740,6 @@
  "Listo para reproducir": "Pronto para reproduzir",
  "listo · 1 omitido (ver omitidos.txt)": "pronto · 1 omitido (veja omitidos.txt)",
  "listo · {n} omitidos (ver omitidos.txt)": "pronto · {n} omitidos (veja omitidos.txt)",
- "Listos": "Concluídos",
  "Liviana": "Enxuta",
  "Llama 3.2 1B": "Llama 3.2 1B",
  "Llama 3.2 3B": "Llama 3.2 3B",
@@ -1546,5 +1544,6 @@
  "La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo.": "A gravação não está recebendo som. Verifique se o que você grava pode ser ouvido neste computador.",
  "Sin sonido de la fuente: se graba el del equipo": "Sem som da fonte: gravando o do computador",
  "Se perdió el sonido de la fuente": "O som da fonte foi perdido",
- "Sin sonido desde hace {time}": "Sem som há {time}"
+ "Sin sonido desde hace {time}": "Sem som há {time}",
+ "Volver a ponerlo en la cola": "Colocar de volta na fila"
 }

@@ -10,7 +10,7 @@ import Captura from "../../../../components/Captura.astro";
 
 Todo se procesa en una sola cola, en el servidor (`vt/processor.py`). Sigue trabajando aunque cierres la pestaña o recargues, y se retoma donde quedó si reinicias el servidor. Se guarda en `data/queue.json`.
 
-<Captura name="cola" alt="Pantalla de la Cola con los cinco videos de la biblioteca Principal listos, y las bibliotecas Principal, Espacio y Océanos a la izquierda" />
+<Captura name="cola" alt="Pantalla de la Cola con los trabajos de la biblioteca Principal, y las bibliotecas Principal, Espacio y Océanos a la izquierda" />
 
 ## Orden y prioridades
 
@@ -39,13 +39,13 @@ La pantalla de la Cola tiene los estados a la izquierda, con su cantidad, y la l
 | Descargando | Lo que se está bajando, con porcentaje, velocidad y tiempo restante. |
 | Procesando | El trabajo en curso, con su porcentaje. |
 | En cola | Lo que espera su turno. |
-| Descargados sin traducir | Lo importado con «Solo descargar». Tienen «Procesar». |
 | Con error | Lo que falló, con el motivo. |
-| Listos | Lo terminado. |
+
+La cola muestra solo lo que falta, como las descargas en curso de un navegador: un video sale de ella en cuanto termina (procesado, o descargado con «Solo descargar») y sigue en la biblioteca, donde su tarjeta dice cómo quedó; un aviso dice que terminó. Lo que falló se queda, con su motivo, hasta que lo reintentes o lo quites.
 
 Si tienes más de una [biblioteca](../libraries/#cola-y-bibliotecas), debajo puedes elegir de cuál ver los trabajos, o «Todas». Si hay exportaciones, aparecen en su propia sección.
 
-En la cabecera están «Detener todo» o «Continuar todo», «Reintentar descargas» (solo mientras YouTube pide verificación) y «Limpiar terminados», que quita de la lista lo listo, lo descargado sin traducir y lo que tuvo error. Cada trabajo tiene, según su estado, «Detener» o «Continuar», «Priorizar» o «Procesar», y «Quitar de la cola». Su título abre el video; el clic derecho ofrece lo mismo, más «Abrir el video» y «Detener toda la cola».
+En la cabecera están «Detener todo» o «Continuar todo», «Reintentar descargas» (solo mientras YouTube pide verificación) y «Limpiar terminados», que quita lo que tuvo error y las exportaciones terminadas. Cada trabajo tiene, según su estado, «Detener» o «Continuar», «Priorizar», «Reintentar» (lo que falló: vuelve a la cola) y «Quitar de la cola». Lo descargado con «Solo descargar» se procesa desde su tarjeta en la biblioteca («Procesar»). Su título abre el video; el clic derecho ofrece lo mismo, más «Abrir el video» y «Detener toda la cola».
 
 ## Descargas
 

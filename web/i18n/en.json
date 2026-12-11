@@ -356,7 +356,6 @@
  "Descargado, sin traducir": "Downloaded, not translated",
  "Descargado, sin transcribir": "Downloaded, not transcribed",
  "Descargado: {name}": "Downloaded: {name}",
- "Descargados sin procesar": "Downloaded, not processed",
  "Descargando": "Downloading",
  "descargando": "downloading",
  "descargando audio {pct} %": "downloading audio {pct} %",
@@ -741,7 +740,6 @@
  "Listo para reproducir": "Ready to play",
  "listo · 1 omitido (ver omitidos.txt)": "ready · 1 skipped (see omitidos.txt)",
  "listo · {n} omitidos (ver omitidos.txt)": "ready · {n} skipped (see omitidos.txt)",
- "Listos": "Done",
  "Liviana": "Lightweight",
  "Llama 3.2 1B": "Llama 3.2 1B",
  "Llama 3.2 3B": "Llama 3.2 3B",
@@ -1546,5 +1544,6 @@
  "La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo.": "The recording isn't getting any sound. Check that what you're recording can be heard on this computer.",
  "Sin sonido de la fuente: se graba el del equipo": "No sound from the source: recording the computer's",
  "Se perdió el sonido de la fuente": "The source's sound was lost",
- "Sin sonido desde hace {time}": "No sound for {time}"
+ "Sin sonido desde hace {time}": "No sound for {time}",
+ "Volver a ponerlo en la cola": "Put it back in the queue"
 }

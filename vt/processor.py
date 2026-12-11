@@ -15,6 +15,11 @@ puede detener solo («held»): queda en su lugar sin descargarse ni procesarse.
 Reconocimiento y voz comparten la GPU: el reconocimiento no se adelanta más de
 unas pocas frases a la voz. Estado en data/queue.json.
 
+La cola muestra solo lo que falta: un video que termina (procesado, o descargado con «Solo
+descargar») sale de ella en el mismo aviso que lo da por terminado (`done` del mensaje «queue»,
+para avisar a la persona) y sigue en la biblioteca. Lo que falló se queda, con su error, hasta
+que se reintente o se quite.
+
 Descargas: los videos de una playlist entran a la cola sin descargar. Un hilo
 aparte los baja en orden (sin GPU), a lo sumo MAX_DOWNLOADED_AHEAD por delante
 de lo procesado para no llenar el disco; la cola procesa solo lo descargado.
@@ -46,6 +51,12 @@ BLOCK_PAUSE_S = 20 * 60       # pausa tras la verificación de YouTube
 RETRY_AFTER_S = 10 * 60       # un video que falla espera antes de reintentar…
 MAX_ATTEMPTS = 3              # …y tras 3 intentos queda en error
 AUDIO_EXT = {".m4a", ".mp3", ".opus", ".ogg", ".wav", ".flac", ".aac", ".weba"}  # sin imagen
+
+
+def finished(job: dict) -> bool:
+    """¿Ya no le queda nada a este trabajo? Procesado, o descargado con «Solo descargar» (y sin el video
+    completo pendiente de bajar). Un error no cuenta: se queda a la vista para reintentarlo o quitarlo."""
+    return job["state"] in ("listo", "descargado") and not job.get("fetch_video") and not job.get("dl")
 
 
 class Stopped(Exception):
@@ -88,6 +99,8 @@ class Processor:
             for j in self.data["jobs"]:
                 if j["state"] == "procesando":
                     j["state"] = "en cola"  # se cortó al cerrar el servidor: se retoma
+            # lo que terminó con una versión anterior (que lo dejaba en la cola) sale ahora
+            self.data["jobs"] = [j for j in self.data["jobs"] if not finished(j)]
         self.current: str | None = None
         self.blocked_until = 0.0  # YouTube pidió verificación: sin descargas hasta entonces
         self.careful = False      # y desde entonces, descargas más espaciadas
@@ -113,6 +126,8 @@ class Processor:
         with self._cond:
             for vid in vids:
                 job = self._job(vid)
+                if job is None and download_only and self._has_media(vid):
+                    continue  # ya está descargado: no hay nada que hacer (y no queda esperando en la cola)
                 if job is None:
                     job = {"id": vid, "state": "en cola", "added": time.time(), "error": ""}
                     if download_only:
@@ -828,6 +843,16 @@ class Processor:
     def _broadcast(self):
         try:
             msg = self.public()
+            # lo que terminó sale de la cola en este mismo aviso: `done` le dice a la página qué terminó
+            # y cómo (para avisar), y ya no está en `jobs`
+            if any(finished(j) for j in msg["jobs"]):
+                with self._cond:
+                    gone = {j["id"]: j["state"] for j in self.data["jobs"] if finished(j)}
+                    self.data["jobs"] = [j for j in self.data["jobs"] if j["id"] not in gone]
+                    self._save()
+                libs = {j["id"]: j["lib"] for j in msg["jobs"]}
+                msg["done"] = [{"id": vid, "state": st, "lib": libs.get(vid, "")} for vid, st in gone.items()]
+                msg["jobs"] = [j for j in msg["jobs"] if j["id"] not in gone]
             self.notify(msg)
         except Exception:
             return

@@ -3,6 +3,7 @@
     python -m pytest tests   ó   python tests/test_core.py
 """
 
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -256,8 +257,10 @@ def test_download_only_queue():
             lib.set_field("yt_abcdefghij1", media="/media/yt/x.mp4")
             job["state"] = "descargado"
             assert p._next() is None                      # descargado: no se procesa solo
+            p._broadcast()
+            assert p._job("yt_abcdefghij1") is None       # y terminó: sale de la cola (sigue en la biblioteca)
             p.add_many(["yt_abcdefghij1"], download_only=True)
-            assert p._job("yt_abcdefghij1")["state"] == "descargado"  # reimportar no lo cambia
+            assert p._job("yt_abcdefghij1") is None       # reimportarlo ya descargado no lo deja esperando
             p.add("yt_abcdefghij1")                       # «Procesar»
             job = p._job("yt_abcdefghij1")
             assert job["state"] == "en cola" and "download_only" not in job and p._next() is job
@@ -272,6 +275,45 @@ def test_download_only_queue():
             assert p._next_download() is job
             p.clear_done()
             assert p._job("yt_abcdefghij1") is job        # pendiente: «Limpiar terminados» no lo quita
+    finally:
+        Processor._loop = loop
+
+
+def test_finished_jobs_leave_the_queue():
+    """La cola muestra solo lo que falta: lo procesado o descargado sale en el mismo aviso que lo da por terminado
+    (`done`, para avisar a la persona); lo que falló se queda; lo que quedó de una versión anterior sale al abrir."""
+    from vt.library import Library
+    from vt.processor import Processor
+
+    loop, Processor._loop = Processor._loop, lambda self: None
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            lib = Library(root / "library.json")
+            sent = []
+            p = Processor(root, Store(root / "tr"), lib, None, None, None, None, None, None, sent.append)
+            p.add_many(["v_listo00001", "v_desc000001", "v_error00001", "v_espera0001"])
+            p._job("v_listo00001")["state"] = "listo"
+            p._job("v_desc000001")["state"] = "descargado"
+            p._job("v_error00001").update(state="error", error="no se pudo")
+            p._broadcast()
+            msg = sent[-1]
+            assert [j["id"] for j in msg["jobs"]] == ["v_error00001", "v_espera0001"]
+            assert sorted((x["id"], x["state"]) for x in msg["done"]) == [("v_desc000001", "descargado"), ("v_listo00001", "listo")]
+            assert p._job("v_listo00001") is None and p._job("v_desc000001") is None
+            p._broadcast()
+            assert "done" not in sent[-1]  # se avisa una sola vez
+            # «Bajar video» de algo ya listo: sigue en la cola hasta bajarlo
+            lib.data["videos"]["yt_abcdefghij1"] = {"id": "yt_abcdefghij1", "source": "youtube", "audio_only": True,
+                                                    "media": "/media/yt/x.m4a"}
+            assert p.fetch_videos(["yt_abcdefghij1"]) == 1
+            assert p._job("yt_abcdefghij1")["fetch_video"]
+            # una cola guardada por una versión anterior, con lo terminado adentro
+            data = json.loads((root / "queue.json").read_text(encoding="utf-8"))
+            data["jobs"].append({"id": "v_viejo00001", "state": "listo", "added": 0, "error": ""})
+            (root / "queue.json").write_text(json.dumps(data), encoding="utf-8")
+            p2 = Processor(root, Store(root / "tr"), lib, None, None, None, None, None, None, lambda m: None)
+            assert p2._job("v_viejo00001") is None and p2._job("yt_abcdefghij1") and p2._job("v_error00001")
     finally:
         Processor._loop = loop
 

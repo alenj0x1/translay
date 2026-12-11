@@ -790,12 +790,17 @@ function queueUpdate(m) {
     const title = lib.videos[j.id]?.title || j.id;
     // no se pudo bajar (privado, solo para miembros, pide cuenta…): se avisa en vez de quedar callado en la cola
     if (p.state !== "error" && j.state === "error") toast(t("«{title}»: {error}", { title, error: j.error || t("no se pudo procesar") }), "warn");
-    else if (p.state !== "listo" && j.state === "listo") notifyLater("traducidos", title);
     else if (!p.downloaded && j.downloaded) notifyLater("descargados", title);
   }
+  // lo que terminó sale de la cola (vt/processor.py, `done`): se avisa una vez, aquí
+  for (const d of m.done || []) {
+    if (!prev.has(d.id)) continue;
+    notifyLater(d.state === "listo" ? "traducidos" : "descargados", lib.videos[d.id]?.title || d.id);
+  }
   const busy = (jobs) => jobs.some((j) => j.state === "en cola" || j.state === "procesando");
-  if (busy(lib.queue.jobs) && !busy(m.jobs) && m.jobs.length) notifyUser(t("Cola completada"), t("Se procesaron todos los elementos pendientes."));
+  if (busy(lib.queue.jobs) && !busy(m.jobs) && (m.jobs.length || m.done?.length)) notifyUser(t("Cola completada"), t("Se procesaron todos los elementos pendientes."));
   const before = lib.queue.jobs.map((j) => j.id + j.state + j.downloaded).join();
+  delete m.done;
   lib.queue = m;
   // al terminar o cambiar un trabajo, refrescar el avance de las tarjetas
   if (before !== m.jobs.map((j) => j.id + j.state + j.downloaded).join()) send({ type: "library" });
@@ -805,8 +810,8 @@ function queueUpdate(m) {
   syncFetchBtn();
 }
 
-// Panel de la cola (como las descargas del navegador): exportaciones, descargas,
-// lo que se procesa ahora, lo que espera y lo terminado.
+// Panel de la cola (como las descargas del navegador): exportaciones, descargas, lo que se procesa ahora y lo
+// que espera. Lo que termina sale solo (sigue en la biblioteca); lo que falló queda con su error.
 // La cola es una sola (una GPU, un orden), pero cada biblioteca ve lo suyo: el panel y el
 // número muestran la biblioteca abierta; la pantalla de la Cola permite ver otra o todas.
 lib.qlib = null;  // null: la abierta · "all": todas · id: una en particular
@@ -840,7 +845,7 @@ function renderQueuePanel() {
     : active.length ? t("en espera") : t("sin trabajos"));
   setBtn($("#queue-toggle"), q.paused ? t("Continuar todo") : t("Detener todo"), q.paused ? "resume" : "stop");
   $("#queue-toggle").title = q.paused ? t("Reanudar las descargas y el procesamiento de la cola") : t("Detener las descargas y el procesamiento de la cola");
-  $("#queue-clear").hidden = !q.jobs.some((j) => j.state === "listo" || j.state === "error" || j.state === "descargado")
+  $("#queue-clear").hidden = !q.jobs.some((j) => j.state === "error")
     && !lib.exports.some((x) => x.state === "listo" || x.state === "error");
   const ul = $("#queue-list");
   ul.replaceChildren();
@@ -878,7 +883,7 @@ function renderQueuePanel() {
 }
 
 /* ------------------------------------------------------------ cola: orden y elementos */
-const JOB_ORDER = { descargando: 0, procesando: 1, "en cola": 2, descargado: 3, error: 4, listo: 5 };
+const JOB_ORDER = { descargando: 0, procesando: 1, "en cola": 2, error: 3 };
 const jobKind = (j) => (j.dl ? "descargando" : j.fetch_video ? "en cola" : j.state);
 function orderedJobs(kind = null, base = null) {
   const q = base || queueJobs();
@@ -906,7 +911,7 @@ function jobLabel(j, v) {
   return { pct, text: cap(j.error || label) };
 }
 
-// ¿Se puede detener o hacer primero? (lo terminado o solo descargado ya no está en curso)
+// ¿Se puede detener o hacer primero? (lo que falló ya no está en curso)
 const jobActive = (j) => j.state === "en cola" || j.state === "procesando" || !!j.dl || !!j.fetch_video;
 
 // Abrir el video de un trabajo (desde su título o el clic derecho)
@@ -934,7 +939,7 @@ function jobItem(j) {
       meter(pct),
       el("small", {}, away ? vaultBadge(away, "xs") : null, away ? `${away.name} · ${text}` : text)),
     el("div", { class: "qactions" },
-      j.state === "descargado" ? btn(t("Procesar"), { icon: "spark", size: "xs", cls: "import-only", title: t("Traducir y doblar"),
+      j.state === "error" ? btn(t("Reintentar"), { icon: "resume", size: "xs", cls: "import-only", title: t("Volver a ponerlo en la cola"),
         onClick: () => send({ type: "queue_add", video: j.id }) }) : null,
       jobActive(j) && !j.watching ? btn(j.held ? t("Continuar") : t("Detener"), { icon: j.held ? "resume" : "stop", size: "xs", cls: "owner-only",
         title: j.held ? t("Reanudar la descarga y el procesamiento de este video") : t("Detener la descarga y el procesamiento de este video"),
@@ -949,7 +954,7 @@ function jobItem(j) {
 // Como la página de descargas del navegador: estados a la izquierda (con su cantidad)
 // y la lista a la derecha, de a 100. El avance se actualiza en su lugar (sin perder clics).
 const QSECTIONS = [["todo", t("Todo")], ["descargando", t("Descargando")], ["procesando", t("Procesando")],
-  ["en cola", t("En cola")], ["descargado", t("Descargados sin procesar")], ["error", t("Con error")], ["listo", t("Listos")]];
+  ["en cola", t("En cola")], ["error", t("Con error")]];
 i18nTrack(QSECTIONS);  // al cambiar de idioma, sus textos también cambian (i18n.js)
 lib.qsec = "todo";
 lib.qlimit = 100;
@@ -989,7 +994,7 @@ function renderQueueScreen() {
   const blocked = q.blocked_until ? Math.max(1, Math.ceil((q.blocked_until * 1000 - Date.now()) / 60000)) : 0;
   const head = $("#qhead");
   const title = (QSECTIONS.find(([k]) => k === lib.qsec) || [, t("Exportaciones")])[1];
-  const headSig = JSON.stringify([title, q.paused, blocked, $("#queue-state").textContent, counts.listo + counts.error + counts.descargado]);
+  const headSig = JSON.stringify([title, q.paused, blocked, $("#queue-state").textContent, counts.error, lib.exports.length]);
   if (head.dataset.sig !== headSig) {
     head.dataset.sig = headSig;
     head.replaceChildren(
@@ -1000,7 +1005,7 @@ function renderQueueScreen() {
           title: q.paused ? t("Reanudar las descargas y el procesamiento de la cola") : t("Detener las descargas y el procesamiento de la cola"),
           onClick: () => send({ type: q.paused ? "queue_resume" : "queue_pause" }) }),
         blocked ? btn(t("Reintentar descargas"), { icon: "download", onClick: () => send({ type: "queue_unblock" }) }) : null,
-        counts.listo + counts.error + counts.descargado ? btn(t("Limpiar terminados"), { icon: "check", variant: "ghost",
+        counts.error || lib.exports.some((x) => x.state === "listo" || x.state === "error") ? btn(t("Limpiar terminados"), { icon: "check", variant: "ghost",
           onClick: () => $("#queue-clear").click() }) : null));
   }
   // lista

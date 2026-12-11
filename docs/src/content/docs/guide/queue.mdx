@@ -10,7 +10,7 @@ import Captura from "../../../components/Captura.astro";
 
 Everything is processed in a single queue, on the server (`vt/processor.py`). It keeps working if you close the tab or reload, and it resumes where it left off if you restart the server. It is saved in `data/queue.json`.
 
-<Captura name="cola" alt="Queue screen with the five videos of the Principal library ready, and the Principal, Espacio and Océanos libraries on the left" />
+<Captura name="cola" alt="Queue screen with the jobs of the Principal library, and the Principal, Espacio and Océanos libraries on the left" />
 
 ## Order and priorities
 
@@ -39,13 +39,13 @@ The Queue screen has the states on the left, with their counts, and the list on 
 | **Descargando** (Downloading) | What is being downloaded, with percentage, speed and time remaining. |
 | **Procesando** (Processing) | The job in progress, with its percentage. |
 | **En cola** (Queued) | What is waiting for its turn. |
-| **Descargados sin traducir** (Downloaded, not translated) | What was added with **Solo descargar** (Download only). They have **Procesar** (Process). |
 | **Con error** (Failed) | What failed, with the reason. |
-| **Listos** (Done) | What is finished. |
+
+The queue only shows what is left to do, like a browser's downloads in progress: a video leaves it as soon as it finishes (processed, or downloaded with **Solo descargar**) and stays in the library, where its card says how it ended; a notice says it finished. What failed stays, with its reason, until you retry or remove it.
 
 If you have more than one [library](../libraries/#queue-and-libraries), below you can choose which one's jobs to see, or **Todas** (All). If there are exports, they appear in their own section.
 
-The header has **Detener todo** or **Continuar todo**, **Reintentar descargas** (Retry downloads, only while YouTube asks for verification) and **Limpiar terminados** (Clear finished), which removes from the list what is done, downloaded without translation and what failed. Each job has, depending on its state, **Detener** or **Continuar**, **Priorizar** or **Procesar**, and **Quitar de la cola** (Remove from queue). Its title opens the video; right-clicking it offers the same plus **Abrir el video** (Open the video) and **Detener toda la cola** (Stop the whole queue).
+The header has **Detener todo** or **Continuar todo**, **Reintentar descargas** (Retry downloads, only while YouTube asks for verification) and **Limpiar terminados** (Clear finished), which removes what failed and the finished exports. Each job has, depending on its state, **Detener** or **Continuar**, **Priorizar**, **Reintentar** (Try again, for what failed: it goes back into the queue) and **Quitar de la cola** (Remove from queue). Something downloaded with **Solo descargar** is processed from its card in the library (**Procesar**). Its title opens the video; right-clicking it offers the same plus **Abrir el video** (Open the video) and **Detener toda la cola** (Stop the whole queue).
 
 ## Downloads
 
