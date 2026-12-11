@@ -15,6 +15,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - session.py una sesión por pestaña: protocolo WebSocket y permisos; sus partes viven en session_dub.py (texto en vivo, traducción y cola de voz), session_import.py (agregar videos), session_agent.py, session_library.py y session_admin.py
   - dialogs.py cuadros del sistema para elegir carpeta o dónde guardar, y mostrar un archivo en su carpeta
   - appmute.py silencia las otras apps mientras se graba una ventana (sesiones de audio de Windows)
+  - sysaudio.py graba cada salida de audio mientras se graba una ventana o la pantalla (sonido de respaldo)
   - processor.py cola de procesamiento y descargas
   - vad.py detector de voz por energía
   - langs.py registro de idiomas (lo que cambia de un idioma a otro, como datos)

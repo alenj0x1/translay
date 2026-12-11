@@ -59,7 +59,8 @@ def test_parse_options():
     assert parse_crop("11,21,641,361") == (10, 20, 640, 360)
     assert parse_crop("0,0,8,8") is None and parse_crop("x") is None
     o = parse_opts({"q": "nada", "fps": "15", "crop": ""})
-    assert o == {"quality": "media", "fps": 15, "crop": None, "sizes": []}
+    assert o == {"quality": "media", "fps": 15, "crop": None, "sizes": [], "t0": 0.0}
+    assert parse_opts({"t0": "1765400000123"})["t0"] == 1765400000.123
     cmd = capture.convert_cmd(Path("a"), Path("b"), "ligera", 15, (0, 0, 640, 360))
     vf = cmd[cmd.index("-vf") + 1]
     assert "crop=" in vf and "min(480" in vf and "fps=15" in vf
@@ -99,8 +100,8 @@ def test_finish_builds_file_once(quality, crop, ext):
 
         async def both():
             # dos «Terminar» a la vez (reintento tras un corte): una sola conversión
-            return await asyncio.gather(caps.finish(CID, len(pieces), opts, None, lambda *a: got.append(a)),
-                                        caps.finish(CID, len(pieces), opts, None, lambda *a: got.append(a)))
+            return await asyncio.gather(caps.finish(CID, len(pieces), opts, None, lambda *a, **k: got.append(a)),
+                                        caps.finish(CID, len(pieces), opts, None, lambda *a, **k: got.append(a)))
 
         r1, r2 = run(both())
         assert r1 == r2 == (200, f"{CID}.{ext}")
@@ -111,7 +112,7 @@ def test_finish_builds_file_once(quality, crop, ext):
         assert not (root / "captures" / f"{CID}.webm.part").exists()
         assert json.loads((root / "captures" / f"{CID}.json").read_text())["done"] == out.name
         # ya armado: responde al instante, aunque se repita
-        assert run(caps.finish(CID, len(pieces), opts, None, lambda *a: got.append(a))) == (200, out.name)
+        assert run(caps.finish(CID, len(pieces), opts, None, lambda *a, **k: got.append(a))) == (200, out.name)
         assert len(got) == 1
         if crop:
             r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
@@ -123,7 +124,7 @@ def test_finish_waits_for_missing_parts():
     with tempfile.TemporaryDirectory() as tmp:
         caps = make_caps(Path(tmp))
         run(caps.part(CID, 0, chunks(b"a"), None))
-        assert run(caps.finish(CID, 3, parse_opts({}), None, lambda *a: None)) == (409, "next=1")
+        assert run(caps.finish(CID, 3, parse_opts({}), None, lambda *a, **k: None)) == (409, "next=1")
 
 
 def _webm(root: Path, secs: int) -> bytes:
@@ -151,7 +152,7 @@ def test_abandoned_capture_is_finished_by_the_server():
 
         def register_for(cid, lib, title, quality):
             assert (cid, lib, title, quality) == (CID, "principal", "Mi grabación", "ligera")
-            return lambda *a: got.append(a)
+            return lambda *a, **k: got.append(a)
 
         meta = root / "captures" / f"{CID}.json"
         at = json.loads(meta.read_text())["at"]
@@ -167,7 +168,7 @@ def test_abandoned_capture_is_finished_by_the_server():
         # la página vuelve con el resto y la termina: se rearma con todo
         for i in range(half, len(pieces)):
             assert run(caps.part(CID, i, chunks(pieces[i]), None, q))[0] == 200
-        assert run(caps.finish(CID, len(pieces), parse_opts(q), None, lambda *a: got.append(a))) == (200, out.name)
+        assert run(caps.finish(CID, len(pieces), parse_opts(q), None, lambda *a, **k: got.append(a))) == (200, out.name)
         assert len(got) == 2 and 3.5 < got[1][2] < 4.5
         assert not (root / "captures" / f"{CID}.webm.part").exists()
         assert "auto" not in json.loads(meta.read_text())
@@ -179,8 +180,8 @@ def test_sweep_leaves_alone_what_is_still_arriving_or_empty():
         caps = make_caps(root)
         run(caps.part(CID, 0, chunks(b"a"), None, {"q": "media"}))
         at = json.loads((root / "captures" / f"{CID}.json").read_text())["at"]
-        assert run(caps.sweep([root], lambda *a: None, now=at + 10)) == []
-        assert run(caps.sweep([root / "no-existe"], lambda *a: None, now=at + 1e6)) == []
+        assert run(caps.sweep([root], lambda *a, **k: None, now=at + 10)) == []
+        assert run(caps.sweep([root / "no-existe"], lambda *a, **k: None, now=at + 1e6)) == []
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
@@ -193,9 +194,9 @@ def test_page_confirms_what_the_server_already_built():
         run(caps.part(CID, 0, chunks(data), None, q))
         at = json.loads((root / "captures" / f"{CID}.json").read_text())["at"]
         got = []
-        assert run(caps.sweep([root], lambda *a: (lambda *b: got.append(b)), now=at + capture.IDLE_S + 1)) == [CID]
+        assert run(caps.sweep([root], lambda *a: (lambda *b, **k: got.append(b)), now=at + capture.IDLE_S + 1)) == [CID]
         # la página vuelve sin nada nuevo: el video ya está y lo recibido sobra
-        assert run(caps.finish(CID, 1, parse_opts(q), None, lambda *a: got.append(a))) == (200, f"{CID}.m4a")
+        assert run(caps.finish(CID, 1, parse_opts(q), None, lambda *a, **k: got.append(a))) == (200, f"{CID}.m4a")
         assert len(got) == 1
         assert not (root / "captures" / f"{CID}.webm.part").exists()
 
@@ -226,3 +227,110 @@ def test_capture_stops_before_filling_the_disk(monkeypatch):
         monkeypatch.setattr(capture, "MAX_CAPTURE", 5)  # el tope de una grabación
         assert run(caps.part(CID, 1, chunks(b"bbb"), None))[0] == 507
         assert (root / "captures" / f"{CID}.webm.part").read_bytes() == b"aaa"  # lo grabado queda
+
+
+# ------------------------------------------------------------------ sonido de respaldo (vt/sysaudio.py)
+def _media(path: Path, secs: int, audio: str | None, video: bool = True):
+    """Un archivo de prueba: imagen (o no) y el audio que diga `audio` (filtro lavfi) o ninguno."""
+    cmd = ["ffmpeg", "-y", "-loglevel", "error"]
+    if video:
+        cmd += ["-f", "lavfi", "-i", f"testsrc=size=320x240:rate=15:d={secs}"]
+    if audio:
+        cmd += ["-f", "lavfi", "-i", audio]
+    cmd += (["-c:v", "libvpx", "-b:v", "300k"] if video else []) + (["-c:a", "libopus"] if audio else [])
+    subprocess.run(cmd + ["-t", str(secs), str(path)], check=True)
+
+
+def _db(path: Path, start: float, dur: float) -> float:
+    r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-ss", str(start), "-t", str(dur), "-i", str(path),
+                        "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+    return float(r.stderr.split("mean_volume:")[1].split()[0])
+
+
+def _finish_with_backup(root: Path, src: Path, backups: list[tuple[str, float]], q: str = "media"):
+    """Sube `src` por partes con respaldos (filtro lavfi, segundos desde t0 en que empezó cada uno) y la termina."""
+    t0 = 1_765_400_000.0
+    caps = make_caps(root)
+    d = root / "captures"
+    d.mkdir(exist_ok=True)
+    for i, (audio, off) in enumerate(backups):
+        _media(d / f"{CID}.sys{i}.ogg", 10, audio, video=False)
+        (d / f"{CID}.sys{i}.json").write_text(json.dumps({"start": t0 + off, "device": f"d{i}", "rate": 48000}))
+    data = src.read_bytes()
+    pieces = [data[i:i + 4096] for i in range(0, len(data), 4096)]
+    for i, b in enumerate(pieces):
+        run(caps.part(CID, i, chunks(b), None))
+    got = []
+    opts = parse_opts({"q": q, "t0": str(t0 * 1000)})
+    code, name = run(caps.finish(CID, len(pieces), opts, None, lambda *a, **k: got.append((a, k))))
+    assert code == 200, name
+    (out, _, dur), kw = got[0]
+    assert not list(d.glob(f"{CID}.sys*")), "el respaldo se borra con lo recibido"
+    return out, dur, kw["replaced"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
+def test_backup_fills_a_recording_without_sound():
+    """El navegador entregó la pista muda (Zoom sonaba en otra salida): el video final lleva el sonido del respaldo,
+    aunque este haya empezado antes que la grabación, y la cola sabe qué tramos transcribir de nuevo."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src = root / "src.webm"
+        _media(src, 6, "anullsrc=r=48000:cl=stereo")
+        out, dur, replaced = _finish_with_backup(root, src, [("anullsrc=r=48000:cl=stereo", -1), ("sine=f=440:d=10", -1)])
+        assert 5.5 < dur < 6.5
+        assert replaced and replaced[0][0] == 0 and replaced[-1][1] >= 5
+        assert _db(out, 0.5, 5) > -40
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
+@pytest.mark.parametrize("browser", ["sine=f=440:d=4,apad=whole_dur=8", "sine=f=440:d=4"])
+def test_backup_fills_only_where_the_sound_was_lost(browser):
+    """La pista del navegador quedó muda a la mitad (se desconectaron los audífonos), o terminó antes que la imagen:
+    lo que tenía sonido queda igual y desde el corte va el respaldo."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src = root / "src.webm"
+        _media(src, 8, browser)
+        out, _, replaced = _finish_with_backup(root, src, [("sine=f=1000:d=10", 0.5)])
+        assert len(replaced) == 1 and 3 <= replaced[0][0] <= 5 and replaced[0][1] >= 7
+        assert _db(out, 0.5, 3) > -40 and _db(out, 5, 2.5) > -40
+        # lo de antes del corte es el sonido del navegador (440 Hz), no la mezcla con el respaldo (1000 Hz)
+        r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-ss", "1", "-t", "2", "-i", str(out), "-vn",
+                            "-af", "highpass=f=900,highpass=f=900,highpass=f=900,volumedetect", "-f", "null", "-"], capture_output=True, text=True)
+        assert float(r.stderr.split("mean_volume:")[1].split()[0]) < -48
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
+def test_backup_is_left_out_when_the_recording_has_sound():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src = root / "src.webm"
+        _media(src, 5, "sine=f=440:d=5")
+        out, _, replaced = _finish_with_backup(root, src, [("sine=f=1000:d=10", 0)])
+        assert replaced == [] and _db(out, 0.5, 4) > -40
+        # y sin sonido en ningún lado: nada que reemplazar
+        root2 = root / "b"
+        root2.mkdir()
+        _media(root2 / "src.webm", 5, "anullsrc=r=48000:cl=stereo")
+        _, _, replaced = _finish_with_backup(root2, root2 / "src.webm", [("anullsrc=r=48000:cl=stereo", 0)])
+        assert replaced == []
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
+def test_backup_gives_sound_to_a_recording_without_an_audio_track():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        src = root / "src.webm"
+        _media(src, 5, None)
+        out, dur, replaced = _finish_with_backup(root, src, [("sine=f=440:d=10", 0)])
+        assert 4.5 < dur < 5.6 and replaced
+        assert _db(out, 0.5, 4) > -40
+
+
+def test_silent_ranges():
+    loud, mute = -20.0, -91.0
+    browser = [loud] * 3 + [mute] * 5 + [loud] * 2 + [mute] * 2 + [loud]
+    backup = [loud] * len(browser)
+    assert capture.silent_ranges(browser, backup) == [(3, 8)]  # la pausa de 2 s no cuenta
+    assert capture.silent_ranges(browser, [mute] * len(browser)) == []  # el respaldo tampoco tiene nada

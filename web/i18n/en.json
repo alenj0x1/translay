@@ -1541,5 +1541,10 @@
  "Área completa": "Full area",
  "Área completa · {w} × {h}": "Full area · {w} × {h}",
  "Última carpeta": "Last folder",
- "Últimos envíos": "Latest deliveries"
+ "Últimos envíos": "Latest deliveries",
+ "Se perdió el sonido de la grabación. Detenla y vuelve a elegir la fuente para recuperarlo.": "The recording lost its sound. Stop it and choose the source again to get it back.",
+ "La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo.": "The recording isn't getting any sound. Check that what you're recording can be heard on this computer.",
+ "Sin sonido de la fuente: se graba el del equipo": "No sound from the source: recording the computer's",
+ "Se perdió el sonido de la fuente": "The source's sound was lost",
+ "Sin sonido desde hace {time}": "No sound for {time}"
 }

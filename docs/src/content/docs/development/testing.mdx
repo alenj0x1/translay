@@ -27,6 +27,7 @@ They also run without pytest: `python tests/test_core.py` runs them all and prin
 | `test_cookies_import` | Only YouTube and Google cookies remain from a `cookies.txt`, and a signed-in session is detected. |
 | `test_playlist_library_and_srt` | Playlist id (`RD…` mixes do not count), import as a collection, automatic collections, re-importing without duplicates, deleting a playlist while keeping what was downloaded, SRT format and safe file names. |
 | `test_download_only_queue` | **Solo descargar** (Download only): it is not processed on its own, **Procesar** (Process) queues it, **Limpiar terminados** (Clear finished) removes it and **Descargar video** (Download video) downloads the full video without processing again. |
+| `test_capture` (`tests/test_capture.py`) | Screen recording parts in order, retries and gaps, the final file, the server finishing an abandoned recording, the disk reserve, and the backup sound: a silent recording, one whose track went silent or ended halfway (only that part gets the backup) and one with no audio track get it, lined up even if it started earlier; with sound, or with a silent backup, nothing changes. |
 | `test_vaults` | Create a library, move a video with its files, routes with the `/v/<library>` prefix, no route leaves its folder, persistence across restarts and deleting only what is inside the folder. |
 | `test_access_and_webhooks` | Owner from this machine but not through a tunnel; private, public and password-protected libraries; changing the password invalidates sessions; read-only API keys; webhooks filtered by library and event, signed with HMAC-SHA256. |
 | `test_hardware` (`tests/test_hardware.py`) | Shape of what is detected (GPU, RAM, CPU), no GPU, reading `nvidia-smi`, and a lab's machine with `TRANSLAY_EMULATE` (VRAM, RAM, threads, no GPU). |
@@ -275,11 +276,12 @@ python tools/lab/langs_silence.py --langs ja ko --models large-v3-turbo:float16 
 
 ### Screen recording lab
 
-`tools/lab/capture.py` checks that no screen recording is lost. It records for real with Chrome (no window, its own profile) a tab with a moving picture and a tone, against a Translay server of its own (temporary data folder, CPU, no voice), and causes each way a recording can be cut: stopped with the button, the recorded tab closed and then the browser, the recorded tab closed and then stopped, Translay closed and reopened, the browser killed and reopened, the server restarted halfway, Translay reopened at another address (`127.0.0.1` instead of `localhost`), nobody coming back, and audio only. It measures what the person sees: the video in the library with its file, and how long it lasts compared with what was recorded. Raw data goes to `data/labs/capture/`.
+`tools/lab/capture.py` checks that no screen recording is lost. It records for real with Chrome (no window, its own profile) a tab with a moving picture and a tone, against a Translay server of its own (temporary data folder, CPU, no voice), and causes each way a recording can be cut: stopped with the button, the recorded tab closed and then the browser, the recorded tab closed and then stopped, Translay closed and reopened, the browser killed and reopened, the server restarted halfway, Translay reopened at another address (`127.0.0.1` instead of `localhost`), nobody coming back, and audio only. Three more cover the sound, with the backup the page asks for a window or the screen and a low tone on the computer's output: the audio track arrives silent (`salida_otra`, Zoom on another output), it delivers nothing (`sin_cuadros`) or it ends halfway (`audio_se_corta`). It measures what the person sees: the video in the library with its file, how long it lasts compared with what was recorded, and that it has sound (whole and in its last third); with `--keep` the final files stay with the data. Raw data goes to `data/labs/capture/`. Headless Chrome doesn't deliver a tab's sound but a test beep of its own (about -52 dB at ~1 kHz), so a silent track is simulated with one of digital silence.
 
 ```powershell
 python tools/lab/capture.py
 python tools/lab/capture.py --only normal,nunca_vuelve --rounds 2
+python tools/lab/capture.py --only salida_otra,sin_cuadros,audio_se_corta --seconds 30 --keep
 ```
 
 <Aside>

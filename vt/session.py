@@ -70,7 +70,7 @@ from .vaults import VAULT_PREFS, RoutedStore
 OWNER_ONLY = {"prefs_set", "cookies_browsers", "cookies_import", "yt_connect", "yt_disconnect", "queue_pause", "queue_resume", "queue_clear",
               "queue_unblock", "queue_remove", "queue_hold", "lib_delete", "lib_clear", "lib_remove", "glossary_set", "people_set",
               "people_save", "people_forget", "power_info", "coll_create", "coll_toggle", "coll_rename", "coll_delete", "lib_rename",
-              "comment_add", "comment_edit", "comment_delete", "rec_mute",
+              "comment_add", "comment_edit", "comment_delete", "rec_mute", "rec_backup",
               "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take"}
 OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_")
 IMPORT_ONLY = {"youtube", "playlist", "video_lang", "yt_batch", "lib_register", "queue_add", "queue_video", "watch",
@@ -92,9 +92,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
     def __init__(self, ws, asr, gpu: ThreadPoolExecutor, store: Store,
                  translator: Translator, info: dict, dubber=None, tts_exec: ThreadPoolExecutor | None = None,
                  youtube=None, library=None, res=None, processor=None, prefs=None, notify=None, exporter=None,
-                 vaults=None, access: Access | None = None, admin=None, perf=None, storage=None, appmute=None):
+                 vaults=None, access: Access | None = None, admin=None, perf=None, storage=None, appmute=None,
+                 backup_audio=None):
         self.ws = ws
         self.appmute = appmute  # silenciar las otras apps mientras esta pestaña graba una ventana (vt/appmute.py)
+        self.backup_audio = backup_audio  # sonido de respaldo mientras esta pestaña graba (vt/sysaudio.py)
         self.perf = perf  # equipo, perfil y límites (vt/perf.py)
         self.storage = storage  # cuánto ocupa cada cosa y qué se puede liberar (vt/storage.py)
         self.gpu = gpu
@@ -384,11 +386,15 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         asyncio.create_task(self._diag_report())
                     elif m.get("type") == "rec_mute" and self.appmute:
                         asyncio.create_task(self._rec_mute(m))
+                    elif m.get("type") == "rec_backup" and self.backup_audio:
+                        asyncio.create_task(self._rec_backup(m))
                     else:
                         self.q.put_nowait((m.get("type"), m))
         finally:
             if self.appmute:  # la pestaña que grababa se cerró o se cortó: las otras apps recuperan el sonido
                 await asyncio.to_thread(self.appmute.restore, self)
+            if self.backup_audio:  # y su respaldo de sonido termina con lo que alcanzó a grabar
+                await asyncio.to_thread(self.backup_audio.stop, None, self)
             self.q.put_nowait(("close", None))
             await worker
             if self._backfill:
@@ -643,6 +649,25 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             except OSError as e:  # Descargas protegida o sin espacio: se descarga desde la página
                 diag.error("informe", f"no se pudo guardar en Descargas: {e}")
         await self.ws.send_json({"type": "diag_report", "name": name, "text": text})
+
+    async def _rec_backup(self, m: dict):
+        """{"type":"rec_backup","on":true,"id":<grabación>,"lib":<biblioteca>} al empezar a grabar una ventana o la
+        pantalla (lo que trae el sonido de todo el equipo); on=false al detenerla. Solo en este equipo y para quien
+        puede agregar: graba la salida de sus dispositivos de audio (vt/sysaudio.py). Mientras dura, cada 3 s
+        responde si alguna salida tiene sonido, para el aviso de la barra de grabación."""
+        cid = str(m.get("id", ""))
+        from .capture import ID_RE
+        if not self.access.local or not ID_RE.fullmatch(cid):
+            return await self.ws.send_json({"type": "rec_backup", "id": cid, "error": "remote"})
+        if not m.get("on"):
+            await asyncio.to_thread(self.backup_audio.stop, cid, self)
+            return
+        lib = str(m.get("lib") or "") or None
+        if not await asyncio.to_thread(self.backup_audio.start, cid, lib, self):
+            return await self.ws.send_json({"type": "rec_backup", "id": cid, "error": "unsupported"})
+        while self.backup_audio.recording(cid):
+            await self.ws.send_json({"type": "rec_backup", "id": cid, "sound": bool(self.backup_audio.sound(cid))})
+            await asyncio.sleep(3)
 
     async def _rec_mute(self, m: dict):
         """{"type":"rec_mute","on":true,"label":<etiqueta de la pista>} al empezar a grabar una ventana con

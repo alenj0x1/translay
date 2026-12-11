@@ -31,6 +31,12 @@ todos (el alto de la calidad y el ancho del más ancho) y cada parte se ajusta d
 deformarse, con franjas negras donde sobra. La zona elegida se descarta en ese caso (la
 interfaz no la manda: ya no corresponde a la nueva fuente).
 
+Sonido de respaldo (vt/sysaudio.py): al grabar una ventana o la pantalla completa en este equipo, el
+servidor graba también la salida de cada dispositivo de audio. Al armar el video se mide el audio del
+navegador segundo a segundo; en cada tramo mudo de al menos MIN_GAP_S en que el respaldo sí tiene sonido,
+se usa el respaldo (alineado por la hora de inicio de la grabación, `t0`). Esos tramos se le pasan a
+register() para que la cola los transcriba (en vivo se dieron por revisados, sin voz).
+
 El archivo final se comprime en la CPU según la calidad elegida (QUALITY): H.264
 con calidad constante (CRF) y un tope de tasa, recortado a la zona y escalado a
 la altura de la calidad; «Solo audio» queda en M4A. El tope es el que usa la
@@ -45,7 +51,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import i18n
+from . import i18n, sysaudio
 from .jsonio import read_json, write_json
 
 ID_RE = re.compile(r"cap_[A-Za-z0-9]{8,64}")
@@ -60,7 +66,11 @@ AUDIO_KBPS = {"audio": 96}  # el resto: 128
 THREADS = max(1, (os.cpu_count() or 2) // 2)
 IDLE_S = 60          # sin partes nuevas ni «terminar» por este tiempo: el servidor la termina solo
 KEEP_S = 24 * 3600   # lo recibido de una grabación que terminó el servidor (por si la página vuelve)
-OPT_KEYS = ("q", "fps", "crop", "sizes", "title", "lib")
+OPT_KEYS = ("q", "fps", "crop", "sizes", "title", "lib", "t0")
+SILENT_DB = -60.0    # un segundo del audio del navegador más bajo que esto: mudo
+SOUND_DB = -50.0     # un segundo del respaldo más fuerte que esto: tiene sonido
+MIN_GAP_S = 3        # tramo mudo más corto que se completa con el respaldo (una pausa no cuenta)
+MAX_RANGES = 200
 
 
 def parse_crop(s: str) -> tuple[int, int, int, int] | None:
@@ -101,8 +111,12 @@ def canvas(sizes: list[tuple[int, int]], height: int) -> tuple[int, int] | None:
 
 def parse_opts(query: dict) -> dict:
     q = query.get("q", "media")
+    try:
+        t0 = float(query.get("t0") or 0) / 1000  # Date.now() de la página al empezar a grabar
+    except ValueError:
+        t0 = 0.0
     return {"quality": q if q in QUALITY else "media", "fps": 15 if query.get("fps") == "15" else 30,
-            "crop": parse_crop(query.get("crop", "")), "sizes": parse_sizes(query.get("sizes", ""))}
+            "crop": parse_crop(query.get("crop", "")), "sizes": parse_sizes(query.get("sizes", "")), "t0": t0}
 
 
 def out_ext(quality: str) -> str:
@@ -114,8 +128,14 @@ def video_kbps(quality: str, fps: int) -> int:
     return kbps if fps >= 30 else kbps * 2 // 3
 
 
-def convert_cmd(src: Path, out: Path, quality: str, fps: int, crop, sizes=None) -> list[str]:
+def convert_cmd(src: Path, out: Path, quality: str, fps: int, crop, sizes=None, audio: dict | None = None) -> list[str]:
+    """audio: el sonido armado con el respaldo (backup_audio): sus archivos y el grafo que da [aout]."""
     cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-threads", str(THREADS), "-i", str(src)]
+    if audio:
+        for f in audio["inputs"]:
+            cmd += ["-i", str(f)]
+        cmd += ["-filter_complex", audio["graph"]] + ([] if quality == "audio" else ["-map", "0:v:0"])
+        cmd += ["-map", "[aout]"] + (["-shortest"] if audio.get("pad") else [])
     akbps = AUDIO_KBPS.get(quality, 128)
     if quality == "audio":
         return cmd + ["-vn", "-c:a", "aac", "-b:a", f"{akbps}k", "-movflags", "+faststart", "-f", "mp4", str(out)]
@@ -140,6 +160,98 @@ def convert_cmd(src: Path, out: Path, quality: str, fps: int, crop, sizes=None) 
     return cmd + ["-vf", ",".join(vf), "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
                   "-maxrate", f"{kbps}k", "-bufsize", f"{kbps * 2}k", "-pix_fmt", "yuv420p",
                   "-c:a", "aac", "-b:a", f"{akbps}k", "-movflags", "+faststart", "-f", "mp4", str(out)]
+
+
+def has_audio(path: Path) -> bool:
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                            "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=120)
+        return bool(r.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def db_per_second(args: list[str]) -> list[float]:
+    """Volumen (dB, RMS) de cada segundo del audio que da ffmpeg con `args` (entradas y -map/-filter_complex)."""
+    import numpy as np
+
+    out: list[float] = []
+    cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", *args, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    try:
+        while True:
+            buf = p.stdout.read(16000)  # 1 s
+            if len(buf) < 2:
+                break
+            a = np.frombuffer(buf[: len(buf) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768
+            out.append(round(20 * float(np.log10(max(1e-6, float(np.sqrt(np.mean(a * a)))))), 1))
+    finally:
+        p.stdout.close()
+        p.wait()
+    return out
+
+
+def backup_graph(backups: list[tuple[Path, float]], t0: float, first: int = 1) -> str:
+    """Los respaldos de cada dispositivo, alineados a la grabación (empezó en t0) y mezclados en [bk]."""
+    parts = []
+    for i, (_, start) in enumerate(backups):
+        off = start - t0
+        shift = f"adelay={int(off * 1000)}:all=1" if off > 0 else f"atrim=start={-off:.3f},asetpts=PTS-STARTPTS"
+        parts.append(f"[{first + i}:a]aresample=48000,aformat=channel_layouts=stereo,{shift}[b{i}]")
+    ins = "".join(f"[b{i}]" for i in range(len(backups)))
+    parts.append(f"{ins}amix=inputs={len(backups)}:normalize=0:duration=longest[bk]" if len(backups) > 1
+                 else "[b0]anull[bk]")
+    return ";".join(parts)
+
+
+def silent_ranges(browser: list[float], backup: list[float]) -> list[tuple[int, int]]:
+    """Tramos (segundos) en que el audio del navegador está mudo al menos MIN_GAP_S y el respaldo tiene
+    sonido en algún momento: ahí va el respaldo."""
+    out, i = [], 0
+    while i < len(browser):
+        if browser[i] >= SILENT_DB:
+            i += 1
+            continue
+        j = i
+        while j < len(browser) and browser[j] < SILENT_DB:
+            j += 1
+        if j - i >= MIN_GAP_S and any(x > SOUND_DB for x in backup[i:j]):
+            out.append((i, j))
+        i = j
+    if len(out) > MAX_RANGES:  # muy entrecortado: los más largos
+        out = sorted(sorted(out, key=lambda r: r[0] - r[1])[:MAX_RANGES])
+    return out
+
+
+def backup_audio(src: Path, backups: list[tuple[Path, float]], t0: float,
+                 video: bool = True) -> tuple[dict | None, list[tuple[int, int]]]:
+    """El sonido final con el respaldo donde el del navegador quedó mudo: (para convert_cmd, tramos) o
+    (None, []) si el del navegador está bien o el respaldo tampoco tiene nada. video: hay imagen (el sonido
+    se estira hasta donde llega ella: una pista de audio que se cortó termina antes que el video)."""
+    if not backups or not t0:
+        return None, []
+    inputs = [f for f, _ in backups]
+    graph = backup_graph(backups, t0)
+    backup = db_per_second([a for f in inputs for a in ("-i", str(f))] + ["-filter_complex", backup_graph(backups, t0, 0),
+                                                                          "-map", "[bk]"])
+    if not any(x > SOUND_DB for x in backup):
+        return None, []
+    if not has_audio(src):  # la grabación no trajo pista de audio: todo es respaldo
+        return {"inputs": inputs, "graph": graph + ";[bk]apad[aout]", "pad": True}, [(0, len(backup))]
+    browser = db_per_second(["-i", str(src), "-map", "0:a:0"])
+    if video:  # después de que la pista del navegador terminó, es silencio (hasta donde llega el respaldo)
+        browser += [-120.0] * max(0, len(backup) - len(browser))
+    ranges = silent_ranges(browser, backup)
+    if not ranges:
+        mid = sorted(browser)[len(browser) // 2] if browser else None
+        print(f"[captura] {src.stem}: el respaldo no hizo falta (audio de la grabación: mediana {mid} dB)", flush=True)
+        return None, []
+    on = "+".join(f"between(t,{a},{b})" for a, b in ranges)
+    pad = ",apad" if video else ""  # con imagen, el sonido dura lo que ella (-shortest)
+    graph += (f";[0:a:0]aresample=48000,aformat=channel_layouts=stereo{pad},volume=0:enable='{on}'[ba]"
+              f";[bk]volume=0:enable='not({on})'[bb];[ba][bb]amix=inputs=2:normalize=0:duration=first[aout]")
+    return {"inputs": inputs, "graph": graph, "pad": video}, ranges
 
 
 def probe_duration(path: Path) -> float:
@@ -172,8 +284,9 @@ def make_thumb(media: Path, out: Path, duration: float):
 
 
 class Captures:
-    def __init__(self, folder_of):
+    def __init__(self, folder_of, backup: "sysaudio.SysAudio | None" = None):
         self.folder_of = folder_of  # (id, biblioteca) → carpeta library/ de esa biblioteca
+        self.backup = backup  # el sonido de respaldo en curso (vt/sysaudio.py)
         self._locks: dict[str, asyncio.Lock] = {}
         self._finishing: dict[str, asyncio.Task] = {}
 
@@ -228,6 +341,7 @@ class Captures:
             if st.get("done") and not st.get("grew"):
                 if st.get("auto"):  # la página confirma lo que el servidor ya armó: lo recibido sobra
                     part.unlink(missing_ok=True)
+                    sysaudio.drop(d, cid)
                     await asyncio.to_thread(write_json, meta, {k: v for k, v in st.items() if k != "auto"})
                 return 200, st["done"]
             if st["next"] < parts:
@@ -252,7 +366,17 @@ class Captures:
         if opts["quality"] != "audio":
             sizes += [x for x in await asyncio.to_thread(probe_sizes, part) if x not in sizes]
         crop = opts["crop"] if not canvas(sizes, QUALITY[opts["quality"]][0]) else None  # otra fuente: la zona ya no vale
-        cmd = convert_cmd(part, tmp, opts["quality"], opts["fps"], crop, sizes)
+        if self.backup and self.backup.recording(cid):  # termina el respaldo antes de usarlo
+            await asyncio.to_thread(self.backup.stop, cid)
+        audio, replaced = None, []
+        backups = sysaudio.files(d, cid)
+        if backups:
+            try:
+                audio, replaced = await asyncio.to_thread(backup_audio, part, backups, opts.get("t0") or 0.0,
+                                                          opts["quality"] != "audio")
+            except (OSError, subprocess.SubprocessError) as e:  # sin respaldo, el video sale igual
+                print(f"[captura] {cid}: respaldo de sonido: {e}", flush=True)
+        cmd = convert_cmd(part, tmp, opts["quality"], opts["fps"], crop, sizes, audio)
         try:
             r = await asyncio.to_thread(subprocess.run, cmd, capture_output=True, text=True)
             if r.returncode != 0:
@@ -262,17 +386,23 @@ class Captures:
         finally:
             tmp.unlink(missing_ok=True)
         dur = await asyncio.to_thread(probe_duration, out)
+        # el respaldo puede seguir unos segundos después del final: lo que cae fuera del video no cuenta
+        replaced = [(a, min(b, round(dur, 1))) for a, b in replaced if min(b, dur) - a >= 1]
+        if replaced:
+            print(f"[captura] {cid}: sonido de respaldo en {round(sum(b - a for a, b in replaced))} s "
+                  f"({len(replaced)} tramos)", flush=True)
         thumb = lib_dir / f"{cid}.jpg" if opts["quality"] != "audio" else None
         if thumb:
             try:
                 await asyncio.to_thread(make_thumb, out, thumb, dur)
             except (OSError, subprocess.SubprocessError):
                 thumb = None
-        register(out, thumb, dur)
+        register(out, thumb, dur, replaced=replaced)
         base = {k: v for k, v in st.items() if k not in ("grew", "auto")}
         await asyncio.to_thread(write_json, meta, {**base, "done": out.name, **({"auto": True} if auto else {})})
         if not auto:
             part.unlink(missing_ok=True)  # lo recibido ya es el video final
+            sysaudio.drop(d, cid)
         return 200, out.name
 
     async def sweep(self, folders, register_for, now: float | None = None) -> list[str]:
@@ -295,6 +425,7 @@ class Captures:
                 if st.get("done") and not st.get("grew"):
                     if st.get("auto") and age > KEEP_S:
                         part.unlink(missing_ok=True)
+                        sysaudio.drop(d, cid)
                         write_json(meta, {k: v for k, v in st.items() if k != "auto"})
                     continue
                 if age < IDLE_S or not part.exists():
@@ -303,6 +434,7 @@ class Captures:
                     if age > KEEP_S:
                         meta.unlink(missing_ok=True)
                         part.unlink(missing_ok=True)
+                        sysaudio.drop(d, cid)
                     continue
                 q = st.get("opts") or {}
                 opts = parse_opts(q)

@@ -59,7 +59,11 @@
 .cap-bar.rec .cap-dot { display: block; animation: cap-blink 1.6s var(--ease) infinite; }
 @keyframes cap-blink { 50% { opacity: .35; } }
 .cap-time { flex: none; font-variant-numeric: tabular-nums; }
-.cap-meta { flex: none; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.cap-meta {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--fg-muted); font-variant-numeric: tabular-nums;
+}
+.cap-bar.quiet .cap-meta { color: var(--warn); }  /* no llega sonido (capture.js, capQuietFor) */
 .cap-meta:empty, .cap-live:empty { display: none; }
 .cap-live {
   min-width: 0; flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
@@ -71,6 +75,7 @@
 @media (max-width: 640px) {
   .cap-bar { left: var(--s4); right: var(--s4); bottom: var(--s4); max-width: none; }
   .cap-live { display: none; }
+  .cap-meta { white-space: normal; text-wrap: balance; }  /* el aviso de sonido se lee entero, en dos líneas */
 }
 
 /* ventana angosta: nada se sale del diálogo */

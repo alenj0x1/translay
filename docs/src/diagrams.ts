@@ -130,3 +130,28 @@ export const summary = (lang: Lang) => ({
     { from: "overview", to: "saved", label: "summary" },
   ],
 });
+
+// Screen recording sound: the browser brings only Windows' default output; while a window or the screen is
+// recorded, the server records every output too and uses it wherever the browser's sound went silent.
+export const captureSound = (lang: Lang) => ({
+  width: 520,
+  height: 720,
+  label: t(lang,
+    "The browser records the window or screen with the sound of Windows' default output, one part per second; the server records every audio output at the same time, one file each. When the video is put together, the stretches where the browser's sound is silent for 3 seconds or more get the backup's sound.",
+    "El navegador graba la ventana o la pantalla con el sonido de la salida predeterminada de Windows, una parte por segundo; el servidor graba a la vez cada salida de audio, un archivo por salida. Al armar el video, los tramos en que el sonido del navegador está mudo 3 segundos o más llevan el sonido del respaldo."),
+  nodes: [
+    { id: "src", x: 130, y: 70, icon: "screen-share", label: t(lang, "Window or screen\n(default output)", "Ventana o pantalla\n(salida predeterminada)") },
+    { id: "outs", x: 390, y: 70, icon: "headphones", label: t(lang, "Every output\n(speakers, headphones)", "Cada salida\n(parlantes, audífonos)") },
+    { id: "rec", x: 130, y: 260, icon: "player-record", label: t(lang, "MediaRecorder\n(capture.js)", "MediaRecorder\n(capture.js)") },
+    { id: "build", x: 130, y: 450, icon: "stack-2", label: t(lang, "Put together\n(capture.py)", "Armado\n(capture.py)") },
+    { id: "sys", x: 390, y: 450, icon: "wave-sine", label: t(lang, "Backup sound\n(sysaudio.py)", "Sonido de respaldo\n(sysaudio.py)") },
+    { id: "lib", x: 130, y: 650, icon: "movie", label: t(lang, "Video with sound\n+ queue", "Video con sonido\n+ cola") },
+  ],
+  edges: [
+    { from: "src", to: "rec", label: t(lang, "picture + sound", "imagen + sonido") },
+    { from: "rec", to: "build", label: t(lang, "1 s parts", "partes de 1 s") },
+    { from: "outs", to: "sys", label: "WASAPI loopback" },
+    { from: "sys", to: "build", label: "Opus" },
+    { from: "build", to: "lib", label: t(lang, "silent ≥ 3 s → backup", "mudo ≥ 3 s → respaldo") },
+  ],
+});

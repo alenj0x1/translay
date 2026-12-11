@@ -118,6 +118,7 @@ function onMessage(m) {
       if (state.videoId && state.serverSide && canImport() && (currentView() === "player" || lib.mini)) send({ type: "watch", video: state.videoId, t: vEn.currentTime || 0 });
       send({ type: "library" });
       send({ type: "glossary_get" });
+      if (typeof capBackupAgain === "function") capBackupAgain();  // la grabación en curso sigue con su respaldo
       break;
     case "library":
       libraryUpdate(m);
@@ -158,6 +159,9 @@ function onMessage(m) {
       break;
     case "denied":
       toast(t("No tienes permiso para esta acción en esta biblioteca"), "warn");
+      break;
+    case "rec_backup":  // sonido de respaldo de la grabación (capture.js, vt/sysaudio.py)
+      capBackupState(m);
       break;
     case "rec_mute":  // «Silenciar las otras apps al grabar una ventana» (capture.js)
       if (m.error === "no_window") toast(t("No se reconoció la ventana. Las otras apps siguen con sonido."), "warn");

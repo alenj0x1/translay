@@ -222,6 +222,20 @@ class Transcript:
         if b - a > 0.05:
             self.data["covered"] = merge_ranges(self.covered + [[a, b]])
 
+    def uncover(self, a: float, b: float):
+        """Saca [a, b] de lo revisado: la cola lo vuelve a transcribir (una grabación cuyo sonido se completó
+        con el respaldo: en vivo ese tramo llegó mudo y se dio por revisado sin voz)."""
+        out = []
+        for x, y in self.covered:
+            if y <= a or x >= b:
+                out.append([x, y])
+                continue
+            if x < a:
+                out.append([x, a])
+            if y > b:
+                out.append([b, y])
+        self.data["covered"] = [r for r in out if r[1] - r[0] > 0.05]
+
     def save(self):
         if self.deleted:
             return

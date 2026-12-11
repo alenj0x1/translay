@@ -4,6 +4,17 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Added
+
+- Screen recording: the sound is no longer lost. The browser only records the sound of Windows' default output, so a Zoom class in headphones chosen inside Zoom (or set as the communications device), or an output that disconnects halfway, left the video whole and silent. While a window or the whole screen is recorded on the computer where Translay runs, the server also records every audio output, and when the video is put together, every stretch where the browser's sound went silent for 3 seconds or more gets that backup, lined up with the recording; the queue transcribes those stretches again. A tab doesn't get a backup (it brings only its own sound).
+- Screen recording: the bar says when no sound is arriving: **Sin sonido de la fuente: se graba el del equipo** when the backup covers it, **Sin sonido desde hace…** when nothing sounds anywhere (with a notice after a minute), and **Se perdió el sonido de la fuente** when the audio track ends.
+
+### Fixed
+
+- Screen recording: a recording whose audio track delivers nothing is no longer empty. The browser waits for every track before recording anything; now, if no second has arrived after 3 s, it goes on with the picture alone and the backup puts in the sound.
+
 ## 1.15.0 · 2026-11-25
 
 ### Added

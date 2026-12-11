@@ -12,6 +12,7 @@ from pathlib import Path
 from . import __version__, capture
 from .capture import Captures
 from .appmute import AppMute
+from .sysaudio import SysAudio
 from .asr import WhisperASR
 from .httpws import AppServer
 from .session import Session
@@ -185,7 +186,9 @@ def main():
         library.set_field(vid, media=f"/media/lib/{out.name}")
         return 200, "OK"
 
-    captures = Captures(lambda vid, lib: vault_dir(vid, {"lib": lib}))
+    # sonido de respaldo mientras se graba una ventana o la pantalla en este equipo (vt/sysaudio.py)
+    backup_audio = SysAudio(lambda cid, lib: vault_dir(cid, {"lib": lib}) / "captures")
+    captures = Captures(lambda vid, lib: vault_dir(vid, {"lib": lib}), backup=backup_audio)
 
     async def put_capture(rest, query, headers, body):
         """Grabación de pantalla por partes, reanudable (vt/capture.py)."""
@@ -208,8 +211,13 @@ def main():
         página no volvió), así que también la pone en la cola como haría la página y avisa a las pestañas."""
         title = (title or "Grabación de pantalla")[:200]
 
-        def register(out, thumb, duration):
+        def register(out, thumb, duration, replaced=()):
             v = vaults.get(lib) or vaults.main
+            if replaced:  # tramos con el sonido del respaldo: en vivo llegaron mudos, la cola los transcribe
+                tr = store.open(cid)
+                for a, b in replaced:
+                    tr.uncover(a, b)
+                tr.save()
             v.library.register(cid, title=title, duration=duration, source="file", media=f"/media/lib/{out.name}",
                                thumb=f"/media/lib/{thumb.name}" if thumb else "")
             if quality == "audio":
@@ -514,7 +522,7 @@ def main():
         loop_ref["loop"] = asyncio.get_running_loop()
         session = Session(ws, asr, gpu, store, translator, info, dubber, tts_exec, youtube, library, res,
                           processor, prefs, notify, exporter, vaults=vaults, access=auth.access(ws.request),
-                          admin=admin, perf=perf, storage=storage, appmute=appmute)
+                          admin=admin, perf=perf, storage=storage, appmute=appmute, backup_audio=backup_audio)
         sessions.add(session)
         try:
             await session.run()

@@ -91,6 +91,7 @@ La interfaz no usa framework ni compilación: `web/index.html` carga los CSS y l
 | `session.py` | Una sesión por pestaña: protocolo WebSocket y permisos. Sus métodos se reparten por área en `session_dub.py` (procesamiento en vivo y cola de voz de la pestaña), `session_import.py`, `session_agent.py`, `session_library.py` y `session_admin.py`. |
 | `dialogs.py` | Cuadros del sistema en este equipo: elegir carpeta, dónde guardar, mostrar un archivo en su carpeta. |
 | `appmute.py` | Silencia las otras apps mientras se graba una ventana y las restaura (Core Audio de Windows por ctypes). |
+| `sysaudio.py` | Sonido de respaldo mientras se graba una ventana o la pantalla: cada salida de audio con WASAPI *loopback* (ctypes), un archivo Opus por salida, para que la grabación conserve el sonido cuando el del navegador llega mudo. |
 | `processor.py` | Cola del servidor: procesa videos guardados y descarga los de YouTube. Estado en `data/queue.json`. |
 | `vad.py` | Detector de voz por energía con piso de ruido adaptativo. |
 | `langs.py` | Registro de idiomas: códigos y nombres de cada idioma para Whisper, NLLB, Opus-MT, FFmpeg y la interfaz. |
@@ -120,7 +121,7 @@ La interfaz no usa framework ni compilación: `web/index.html` carga los CSS y l
 | `youtube.py` | Descargas con yt-dlp, miniaturas, canales y categorías. |
 | `cookies.py` | Importa la sesión de YouTube (navegador o `cookies.txt`). |
 | `ytsession.py` | Cuenta de YouTube conectada: perfil de navegador propio, cookies cifradas y renovación automática. |
-| `capture.py` | Grabaciones de pantalla: recibe las partes en orden (reanudable tras un corte) y arma el archivo final, recortado y comprimido. |
+| `capture.py` | Grabaciones de pantalla: recibe las partes en orden (reanudable tras un corte) y arma el archivo final, recortado y comprimido, con el sonido de respaldo donde el del navegador quedó mudo. |
 | `exporter.py` | Exporta video y audio traducidos u originales, subtítulos y transcripción. |
 | `storage.py` | Ajustes › Almacenamiento: cuánto ocupa cada cosa y qué se puede liberar. |
 | `modelset.py` | Qué modelos usa cada perfil, cuáles faltan y bajarlos (también `python -m vt.modelset` para el instalador de escritorio). |

@@ -1541,5 +1541,10 @@
  "Área completa": "Área completa",
  "Área completa · {w} × {h}": "Área completa · {w} × {h}",
  "Última carpeta": "Última pasta",
- "Últimos envíos": "Últimos envios"
+ "Últimos envíos": "Últimos envios",
+ "Se perdió el sonido de la grabación. Detenla y vuelve a elegir la fuente para recuperarlo.": "A gravação perdeu o som. Pare-a e escolha a fonte de novo para recuperá-lo.",
+ "La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo.": "A gravação não está recebendo som. Verifique se o que você grava pode ser ouvido neste computador.",
+ "Sin sonido de la fuente: se graba el del equipo": "Sem som da fonte: gravando o do computador",
+ "Se perdió el sonido de la fuente": "O som da fonte foi perdido",
+ "Sin sonido desde hace {time}": "Sem som há {time}"
 }

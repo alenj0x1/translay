@@ -17,6 +17,11 @@
 // (record.sizes) y el servidor arma el video en un lienzo que entra a todos, sin deformar nada. Si la
 // fuente deja de enviar imagen o se desconecta, la barra lo dice y la grabación se guarda sola.
 //
+// Sonido: el navegador trae el de la salida predeterminada de Windows y nada más. Lo que suena en otra salida
+// (Zoom en los audífonos) no llega, y un dispositivo que se desconecta deja la pista muda. Al grabar una ventana
+// o la pantalla en este equipo, el servidor graba además la salida de cada dispositivo (vt/sysaudio.py) y la
+// usa donde la grabación quedó muda. La barra avisa cuando no llega sonido (capBar).
+//
 // Zona: al pasar el cursor sobre la vista previa se resaltan los recuadros detectados
 // (detectBoxes): donde la imagen se mueve sin parar (un video) y las cajas de bordes
 // rectos (ventanas, paneles, reproductores). Clic elige, la rueda pasa al recuadro que
@@ -33,6 +38,10 @@ const CAP_Q = {
 i18nTrack(CAP_Q);  // al cambiar de idioma, sus textos también cambian (i18n.js)
 const CAP_PART_MS = 1000;
 const CAP_LIVE_KEEP = 600;  // segundos de audio sin confirmar que se guardan para reenviar
+const CAP_NO_DATA_MS = 3000;  // sin ninguna parte en este tiempo, el grabador está trabado (startRecording)
+const CAP_QUIET_DB = -60;    // un tramo más bajo que esto (dBFS) es silencio: no llega sonido
+const CAP_QUIET_S = 20;      // sin sonido por este tiempo, la barra lo dice
+const CAP_QUIET_WARN_S = 60; // y sin respaldo que lo cubra, también un aviso
 
 const capOpts = { q: "media", fps: 30 };
 try { Object.assign(capOpts, JSON.parse(localStorage.getItem("capOpts") || "{}")); } catch { /* sin almacenamiento */ }
@@ -493,7 +502,8 @@ capDlg.addEventListener("close", () => {
 });
 
 /* ------------------------------------------------------------ grabar */
-const capRec = { rec: null, id: null, t0: 0, tick: 0, seq: 0, kbps: 0, chain: null, track: null, mutedAt: 0, record: null };
+const capRec = { rec: null, id: null, t0: 0, tick: 0, seq: 0, kbps: 0, chain: null, track: null, mutedAt: 0, record: null,
+  backup: false, backupSound: false, soundAt: 0, audioLost: false, warned: false };
 
 function capMime(audioOnly) {
   const list = audioOnly ? ["audio/webm;codecs=opus", "audio/webm"]
@@ -530,12 +540,13 @@ async function startRecording(stream, crop) {
     return toast(t("No se puede guardar la grabación en este navegador (sin espacio o en modo privado)."));
   }
   const track = audioOnly ? null : stream.getVideoTracks()[0] || null;
-  Object.assign(capRec, { rec, id, t0: performance.now(), seq: 0, kbps: kbps + capAudioKbps(q), track, mutedAt: 0, record });
+  Object.assign(capRec, { rec, id, t0: performance.now(), seq: 0, kbps: kbps + capAudioKbps(q), track, mutedAt: 0, record,
+    backup: false, backupSound: false, soundAt: 0, audioLost: false, warned: false });
   // el dueño de esta grabación es esta pestaña mientras viva (otra no la sube a la vez)
   capOwn(id, () => new Promise((done) => { capRec.release = done; }));
   // cada parte se guarda en orden (y antes de subirla)
   capRec.chain = Promise.resolve();
-  rec.ondataavailable = (e) => {
+  const onData = (e) => {
     if (!e.data.size) return;
     capRec.chain = capRec.chain.then(async () => {
       const seq = capRec.seq++;
@@ -552,12 +563,13 @@ async function startRecording(stream, crop) {
     });
   };
   // el grabador se cae (la fuente se desconectó de golpe): lo grabado ya está guardado por partes
-  rec.onerror = () => {
+  const onError = () => {
     toast(t("La grabación se interrumpió. Se guardó lo grabado hasta ese momento."), "warn");
     stopRecording();
   };
-  rec.onstop = async () => {
+  const onStop = async () => {
     if (capRec.muted) { capRec.muted = false; send({ type: "rec_mute", on: false }); }
+    if (capRec.backup) { capRec.backup = false; send({ type: "rec_backup", on: false, id }); }
     capStopStream(stream);
     capRec.track = null;
     clearInterval(capRec.tick);
@@ -568,6 +580,28 @@ async function startRecording(stream, crop) {
     capRec.rec = null;
     capUpload(record);
   };
+  Object.assign(rec, { ondataavailable: onData, onerror: onError, onstop: onStop });
+  // La pista de audio no entrega nada (una salida que no envía datos): MediaRecorder espera a todas las pistas y
+  // no graba ni la imagen; la grabación quedaría vacía. Si no llegó ninguna parte, sigue con la imagen sola (el
+  // sonido lo pone el respaldo, si lo hay) y la barra avisa que no hay sonido
+  if (!audioOnly && stream.getAudioTracks().length && stream.getVideoTracks().length) {
+    setTimeout(() => {
+      if (capRec.rec !== rec || capRec.seq > 0 || rec.state !== "recording") return;
+      let only;
+      try {
+        only = new MediaRecorder(new MediaStream(stream.getVideoTracks()), { mimeType: capMime(false), videoBitsPerSecond: recKbps * 1000 || undefined });
+      } catch { return; }
+      Object.assign(rec, { ondataavailable: null, onerror: null, onstop: null });
+      rec.stop();
+      Object.assign(only, { ondataavailable: onData, onerror: onError, onstop: onStop });
+      capRec.rec = only;
+      only.start(CAP_PART_MS);
+      record.t0 = Date.now();  // el video empieza aquí: el respaldo se alinea con esto
+      capPut(record).catch(() => {});
+      capRec.audioLost = true;
+      capBar();
+    }, CAP_NO_DATA_MS);
+  }
   // «Dejar de compartir» del navegador, o la ventana o el dispositivo que se grababa ya no existe
   stream.getVideoTracks()[0]?.addEventListener("ended", () => {
     if (capRec.rec?.state === "recording") toast(t("Se dejó de compartir la fuente. La grabación se guardó."), "ok");
@@ -576,8 +610,16 @@ async function startRecording(stream, crop) {
   // sin imagen un rato (ventana minimizada, celular bloqueado o desconectado): se avisa en la barra
   track?.addEventListener("mute", () => { capRec.mutedAt = performance.now(); capBar(); });
   track?.addEventListener("unmute", () => { capRec.mutedAt = 0; capBar(); });
-  stream.getAudioTracks()[0]?.addEventListener("ended", () => { if (audioOnly) stopRecording(); });
+  // la pista de audio se cae (se desconectó la salida que se grababa): sin respaldo, el resto quedaría mudo
+  stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+    if (audioOnly) return stopRecording();
+    capRec.audioLost = true;
+    capBar();
+  });
+  capBackupStart(stream, record);
   rec.start(CAP_PART_MS);
+  record.t0 = Date.now();  // con esto el servidor alinea el respaldo con lo grabado
+  capPut(record).catch(() => {});
   capMuteOthers(stream);
   liveStart(id, title, record.lib, stream);
   capRec.tick = setInterval(capBar, 500);
@@ -594,6 +636,35 @@ function capMuteOthers(stream) {
   if (track?.getSettings?.().displaySurface !== "window" || !(state.access?.local && state.access?.owner)) return;
   capRec.muted = true;
   send({ type: "rec_mute", on: true, label: track.label });
+}
+
+// Sonido de respaldo (vt/sysaudio.py): solo cuando lo grabado trae el sonido de todo el equipo (la pantalla, o una
+// ventana en Windows 10) y Translay corre en este equipo. Una pestaña (o una ventana en Windows 11) trae solo el
+// suyo: el respaldo le metería el de otras aplicaciones.
+function capBackupStart(stream, record) {
+  const surface = stream.getVideoTracks()[0]?.getSettings?.().displaySurface;
+  if (!stream.getAudioTracks().length || !surface || surface === "browser" || (surface === "window" && capWinAudio)) return;
+  if (!(state.access?.local && state.access?.owner)) return;
+  capRec.backup = true;
+  send({ type: "rec_backup", on: true, id: record.id, lib: record.lib });
+}
+// el servidor se reinició a mitad: la sesión nueva no sabe del respaldo, se pide otra vez (sigue en otro archivo)
+function capBackupAgain() {
+  if (capRec.rec && capRec.backup) send({ type: "rec_backup", on: true, id: capRec.id, lib: capRec.record?.lib || "" });
+}
+function capBackupState(m) {
+  if (m.id !== capRec.id) return;
+  if (m.error) capRec.backup = false;
+  else capRec.backupSound = !!m.sound;
+  capBar();
+}
+
+// ¿Cuánto hace que no llega sonido de la fuente? (0: llega). Se mide en livePcm; sin esa medida, no se sabe.
+function capQuietFor() {
+  if (!capRec.rec || !live.node) return 0;
+  if (capRec.audioLost) return Infinity;
+  const since = (performance.now() - Math.max(capRec.soundAt, capRec.t0)) / 1000;
+  return since >= CAP_QUIET_S ? since : 0;
 }
 
 function stopRecording() {
@@ -698,7 +769,7 @@ async function capUpload(record) {
 function capQs(record, extra = {}) {
   const sizes = record.sizes || [];
   return new URLSearchParams({ q: record.q, fps: record.fps, crop: sizes.length > 1 ? "" : record.crop,
-    sizes: sizes.join(","), title: record.title, lib: record.lib, ...extra });
+    sizes: sizes.join(","), title: record.title, lib: record.lib, t0: record.t0 || "", ...extra });
 }
 
 async function capFinish(record, u) {
@@ -766,6 +837,10 @@ function liveStart(id, title, libId, stream) {
 }
 
 function livePcm(pcm) {
+  // ¿hay sonido? (para el aviso de la barra): una muestra de cada 8 alcanza
+  let sum = 0, n = 0;
+  for (let i = 0; i < pcm.length; i += 8, n++) sum += pcm[i] * pcm[i];
+  if (n && 20 * Math.log10(Math.sqrt(sum / n) / 32768 || 1e-9) > CAP_QUIET_DB) capRec.soundAt = performance.now();
   const t = live.samples / SR;
   live.samples += pcm.length;
   const buf = new ArrayBuffer(8 + pcm.byteLength);
@@ -839,6 +914,14 @@ function capBar() {
   const offline = ups.some((x) => x.state === "sin conexión");
   const full = ups.some((x) => x.state === "sin espacio");
   const noImage = recording && capRec.mutedAt && performance.now() - capRec.mutedAt > 2000;
+  const quiet = recording ? capQuietFor() : 0;
+  const covered = quiet && capRec.backup && capRec.backupSound;  // el respaldo sí tiene sonido: se usa ese
+  if (quiet && !covered && !capRec.warned && (capRec.audioLost || quiet >= CAP_QUIET_WARN_S)) {
+    capRec.warned = true;
+    toast(capRec.audioLost ? t("Se perdió el sonido de la grabación. Detenla y vuelve a elegir la fuente para recuperarlo.")
+      : t("La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo."), "warn");
+  }
+  bar.classList.toggle("quiet", !!quiet && !covered);
   bar.classList.toggle("rec", recording);
   $("#cap-stop").hidden = !recording;
   if (recording) {
@@ -847,6 +930,8 @@ function capBar() {
     $("#cap-time").textContent = fmtClock(secs);
     $("#cap-meta").textContent = noImage ? t("La fuente no envía imagen")
       : offline ? t("Sin conexión. Guardando en este equipo") : full ? t("Sin espacio en el disco. Guardando en este equipo")
+      : covered ? t("Sin sonido de la fuente: se graba el del equipo")
+      : quiet ? (capRec.audioLost ? t("Se perdió el sonido de la fuente") : t("Sin sonido desde hace {time}", { time: fmtClock(quiet) }))
       : t("hasta {size}", { size: fmtMB((capRec.kbps * secs) / 8 / 1000) });
   } else {
     const done = ups.find((x) => x.state === "armando"), u = ups[0];

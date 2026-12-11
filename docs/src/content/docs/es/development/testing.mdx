@@ -27,6 +27,7 @@ También corren sin pytest: `python tests/test_core.py` ejecuta todas e imprime 
 | `test_cookies_import` | De un `cookies.txt` solo quedan las cookies de YouTube y Google, y se detecta la sesión iniciada. |
 | `test_playlist_library_and_srt` | Id de playlist (los mix `RD…` no cuentan), importación como colección, colecciones automáticas, reimportar sin duplicar, eliminar una playlist conservando lo descargado, formato SRT y nombres de archivo seguros. |
 | `test_download_only_queue` | «Solo descargar»: no se procesa solo, «Procesar» lo pone en cola, «Limpiar terminados» lo quita y «Descargar video» descarga el video completo sin volver a procesar. |
+| `test_capture` (`tests/test_capture.py`) | Partes de la grabación de pantalla en orden, reintentos y huecos, el archivo final, el servidor terminando una grabación abandonada, la reserva del disco, y el sonido de respaldo: una grabación muda, una cuya pista quedó muda o terminó a la mitad (solo esa parte lleva el respaldo) y una sin pista de audio lo reciben, alineado aunque haya empezado antes; con sonido, o con un respaldo mudo, nada cambia. |
 | `test_vaults` | Crear una biblioteca, mover un video con sus archivos, rutas con prefijo `/v/<biblioteca>`, ninguna ruta sale de su carpeta, persistencia al reiniciar y eliminar solo lo propio de la carpeta. |
 | `test_access_and_webhooks` | Propietario desde este equipo pero no por un túnel; bibliotecas privadas, públicas y con contraseña; cambiar la contraseña invalida las sesiones; claves de API de lectura; webhooks filtrados por biblioteca y evento, firmados con HMAC-SHA256. |
 | `test_hardware` (`tests/test_hardware.py`) | Forma de lo detectado (GPU, RAM, CPU), sin GPU, la lectura de `nvidia-smi`, y el equipo de un lab con `TRANSLAY_EMULATE` (VRAM, RAM, hilos, sin GPU). |
@@ -275,11 +276,12 @@ python tools/lab/langs_silence.py --langs ja ko --models large-v3-turbo:float16 
 
 ### Lab de grabación de pantalla
 
-`tools/lab/capture.py` comprueba que ninguna grabación de pantalla se pierda. Graba de verdad con Chrome (sin ventana, con su propio perfil) una pestaña con imagen en movimiento y un tono, contra un servidor de Translay propio (carpeta de datos temporal, CPU, sin voz), y provoca cada forma de cortar una grabación: detenerla con el botón, cerrar la pestaña grabada y después el navegador, cerrar la pestaña grabada y después detenerla, cerrar Translay y volver a abrirlo, matar el navegador y volver a abrirlo, reiniciar el servidor a mitad, volver a abrir Translay en otra dirección (`127.0.0.1` en vez de `localhost`), que nadie vuelva y solo audio. Mide lo que ve la persona: el video en la biblioteca con su archivo, y cuánto dura frente a lo que se grabó. Los datos crudos van a `data/labs/capture/`.
+`tools/lab/capture.py` comprueba que ninguna grabación de pantalla se pierda. Graba de verdad con Chrome (sin ventana, con su propio perfil) una pestaña con imagen en movimiento y un tono, contra un servidor de Translay propio (carpeta de datos temporal, CPU, sin voz), y provoca cada forma de cortar una grabación: detenerla con el botón, cerrar la pestaña grabada y después el navegador, cerrar la pestaña grabada y después detenerla, cerrar Translay y volver a abrirlo, matar el navegador y volver a abrirlo, reiniciar el servidor a mitad, volver a abrir Translay en otra dirección (`127.0.0.1` en vez de `localhost`), que nadie vuelva y solo audio. Tres más cubren el sonido, con el respaldo que la página pide para una ventana o la pantalla y un tono bajo por la salida del equipo: la pista de audio llega muda (`salida_otra`, Zoom en otra salida), no entrega nada (`sin_cuadros`) o termina a la mitad (`audio_se_corta`). Mide lo que ve la persona: el video en la biblioteca con su archivo, cuánto dura frente a lo que se grabó y que tenga sonido (entero y en su último tercio); con `--keep` los archivos finales quedan con los datos. Los datos crudos van a `data/labs/capture/`. Chrome sin ventana no entrega el sonido de una pestaña sino un pitido de prueba propio (unos -52 dB a ~1 kHz), así que la pista muda se simula con una de silencio digital.
 
 ```powershell
 python tools/lab/capture.py
 python tools/lab/capture.py --only normal,nunca_vuelve --rounds 2
+python tools/lab/capture.py --only salida_otra,sin_cuadros,audio_se_corta --seconds 30 --keep
 ```
 
 <Aside>

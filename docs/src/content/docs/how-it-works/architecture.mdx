@@ -91,6 +91,7 @@ The interface uses no framework or build step: `web/index.html` loads the CSS an
 | `session.py` | One session per tab: WebSocket protocol and permissions. Its methods are split by area into `session_dub.py` (live processing and the tab's voice queue), `session_import.py`, `session_agent.py`, `session_library.py` and `session_admin.py`. |
 | `dialogs.py` | System dialogs on this computer: pick a folder, where to save, show a file in its folder. |
 | `appmute.py` | Mutes the other apps while a window is recorded and restores them (Windows Core Audio through ctypes). |
+| `sysaudio.py` | Backup sound while a window or the screen is recorded: every output device with WASAPI *loopback* (ctypes), one Opus file each, so the recording keeps its sound when the browser's comes in silent. |
 | `processor.py` | Server queue: processes saved videos and downloads YouTube ones. State in `data/queue.json`. |
 | `vad.py` | Energy-based voice detector with an adaptive noise floor. |
 | `langs.py` | Language registry: codes and names of each language for Whisper, NLLB, Opus-MT, FFmpeg and the interface. |
@@ -120,7 +121,7 @@ The interface uses no framework or build step: `web/index.html` loads the CSS an
 | `youtube.py` | Downloads with yt-dlp, thumbnails, channels and categories. |
 | `cookies.py` | Imports the YouTube session (browser or `cookies.txt`). |
 | `ytsession.py` | Connected YouTube account: its own browser profile, encrypted cookies and automatic renewal. |
-| `capture.py` | Screen recordings: receives the parts in order (resumable after a cut) and puts the final file together, cropped and compressed. |
+| `capture.py` | Screen recordings: receives the parts in order (resumable after a cut) and puts the final file together, cropped and compressed, with the backup sound wherever the browser's went silent. |
 | `exporter.py` | Exports translated or original video and audio, subtitles and transcript. |
 | `storage.py` | Settings › Storage: how much each thing takes and what can be freed. |
 | `modelset.py` | Which models each profile uses, what's missing and downloading it (also `python -m vt.modelset` for the desktop installer). |

@@ -7,6 +7,8 @@ sidebar:
 
 import { Aside } from "@astrojs/starlight/components";
 import Captura from "../../../../components/Captura.astro";
+import Diagram from "../../../../components/Diagram.astro";
+import { captureSound } from "../../../../diagrams";
 
 Todo lo que agregas va directo a la cola del servidor: aparece al instante en la biblioteca, atenuado y con su estado, y sigue descargándose y procesándose aunque recargues o cierres la página.
 
@@ -107,6 +109,18 @@ Si lo que grabas cambia de forma a mitad (pasas de compartir un celular a la pan
 Si la fuente deja de enviar imagen (una ventana minimizada, un celular bloqueado o desconectado), la barra dice «Lo que se graba no envía imagen». Si el navegador deja de compartirla, la grabación termina y se guarda sola, con un aviso. Cuando se cierra la pestaña o la ventana que se graba, Chrome no siempre lo avisa: la grabación sigue hasta que presionas «Detener» o cierras Translay, y lo grabado se guarda igual.
 
 En la app de escritorio, cerrar la ventana mientras se graba detiene la grabación y la guarda antes, y Translay no se cierra solo desde la bandeja mientras haya una grabación en curso o subiéndose.
+
+### El sonido no se pierde
+
+El navegador graba solo el sonido de la salida **predeterminada** de Windows. Lo que suena en otra salida no le llega: una clase de Zoom en audífonos elegidos dentro de Zoom (o como dispositivo de comunicaciones), unos parlantes que se conectan a mitad, una salida que se desconecta y deja la pista de audio muerta. El video se guardaba entero y sin sonido.
+
+Por eso, mientras grabas una ventana o la pantalla completa en el equipo donde corre Translay, el servidor graba también el sonido de **cada** salida de audio (`vt/sysaudio.py`) y revisa cada 2 s si aparece otra. Al armar el archivo compara segundo a segundo: donde el sonido del navegador quedó mudo al menos 3 segundos y el respaldo sí tiene sonido, va el respaldo, alineado con la grabación. Esos tramos los vuelve a transcribir la cola (en vivo llegaron mudos). Una pestaña no lleva respaldo: trae solo su propio sonido y el respaldo le sumaría el de otras aplicaciones.
+
+La barra avisa cuando no llega sonido: tras 20 s sin sonido dice **Sin sonido de la fuente: se graba el del equipo** si el respaldo sí tiene, o **Sin sonido desde hace…** si no suena nada en ningún lado; tras un minuto sin sonido y sin respaldo, un aviso pide revisar que lo que grabas se escuche en este equipo. Si la pista de audio del navegador termina, dice **Se perdió el sonido de la fuente**.
+
+Si la pista de audio no entrega nada, el navegador tampoco graba la imagen (espera a todas las pistas) y la grabación quedaba vacía. Si a los 3 s no llegó ningún segundo, la grabación sigue con la imagen sola y el respaldo pone el sonido.
+
+<Diagram {...captureSound("es")} />
 
 <Aside title="Nada se pierde si se corta la conexión">
 Cada segundo de grabación se guarda en el navegador antes de subirse y se borra solo cuando el servidor lo confirma. Sin conexión se sigue grabando («Sin conexión, se guarda en este equipo») y la subida se retoma al volver; la transcripción en vivo se reconecta sola y reenvía lo que no había confirmado (eso no cuenta como estar sin conexión: lo que no alcance, lo completa la cola con el archivo final). Si el servidor rechaza la grabación, lo dice en vez de reintentar sin fin. Si cierras la pestaña o se apaga el equipo, la próxima vez que abras Translay termina de subir lo grabado y lo arma.

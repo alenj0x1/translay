@@ -7,6 +7,8 @@ sidebar:
 
 import { Aside } from "@astrojs/starlight/components";
 import Captura from "../../../components/Captura.astro";
+import Diagram from "../../../components/Diagram.astro";
+import { captureSound } from "../../../diagrams";
 
 Everything you add goes straight to the server's queue: it appears instantly in the library, dimmed and with its status, and keeps downloading and processing even if you reload or close the page.
 
@@ -107,6 +109,18 @@ If what you record changes shape halfway (you switch from sharing a phone to a d
 If the source stops sending picture (a minimized window, a locked or disconnected phone), the bar says «Lo que se graba no envía imagen» (What is recorded sends no picture). If the browser stops sharing it, the recording ends and is saved on its own, with a notice. When a recorded tab or window is closed, Chrome doesn't always say so: the recording keeps going until you press «Detener» or close Translay, and what was recorded is kept either way.
 
 In the desktop app, closing the window while recording stops the recording and saves it first, and Translay doesn't quit from the tray while a recording is going on or still uploading.
+
+### The sound is never lost
+
+The browser records only the sound of Windows' **default** output. Whatever plays on another output doesn't reach it: a Zoom class in headphones chosen inside Zoom (or set as the communications device), speakers plugged in halfway, an output that disconnects and leaves the audio track dead. The video used to be saved whole and silent.
+
+So, while you record a window or the whole screen on the computer where Translay runs, the server also records the sound of **every** output device (`vt/sysaudio.py`), and checks every 2 s for new ones. When the file is put together, it compares second by second: wherever the browser's sound went silent for at least 3 seconds and the backup has sound, the backup goes in, lined up with the recording. Those stretches are transcribed again by the queue (live they arrived silent). A tab doesn't get a backup, since it brings only its own sound and the backup would add other applications'.
+
+The bar says when no sound is arriving: after 20 s without sound it shows **Sin sonido de la fuente: se graba el del equipo** (No sound from the source: recording the computer's) if the backup does have sound, or **Sin sonido desde hace…** (No sound for…) if nothing sounds anywhere; after a minute without sound and without a backup, a notice asks you to check that what you record can be heard on this computer. If the browser's audio track ends, it says **Se perdió el sonido de la fuente** (The source's sound was lost).
+
+If the audio track delivers nothing at all, the browser doesn't record the picture either (it waits for every track) and the recording used to come out empty. If no second has arrived after 3 s, the recording goes on with the picture alone, and the backup puts in the sound.
+
+<Diagram {...captureSound("en")} />
 
 <Aside title="Nothing is lost if the connection drops">
 Each second of recording is saved in the browser before it is uploaded, and deleted only once the server confirms it. Without a connection the recording continues («Sin conexión, se guarda en este equipo», No connection, saved on this computer) and the upload resumes when the connection is back; the live transcription reconnects on its own and resends what it had not confirmed (it doesn't count as being offline: whatever it misses, the queue completes with the final file). If the server rejects the recording, it says why instead of retrying forever. If you close the tab or the computer shuts down, the next time you open Translay it finishes uploading what was recorded and puts it together.
