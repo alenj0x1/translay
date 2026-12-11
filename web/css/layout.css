@@ -183,6 +183,13 @@ body:not(.view-library):not(.view-prefs):not(.view-queue) .library .libside { he
   .bar { column-gap: 6px; }
 }
 
+/* celular común (375-414 px): con la cola activa (punto y número) el engranaje bajaba de fila */
+@media (max-width: 420px) {
+  .bar .wordmark svg { height: 22px; }
+  .bar #queue-btn { padding: 0 7px; }
+  .bar { column-gap: 5px; }
+}
+
 /* celular muy angosto (320 px): la biblioteca solo con su avatar, así ningún botón baja de fila */
 @media (max-width: 360px) {
   .bar .vault-wrap { flex: none; min-width: 0; }

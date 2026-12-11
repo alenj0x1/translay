@@ -19,6 +19,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 - Grabar pantalla: una grabación cuya pista de audio no entrega nada ya no queda vacía. El navegador espera a todas las pistas antes de grabar; ahora, si a los 3 s no llegó ningún segundo, sigue con la imagen sola y el respaldo pone el sonido.
 - Cola: volver a agregar algo ya descargado con «Solo descargar» ya no lo deja esperando en la cola para siempre.
+- Celular: con la cola activa, los botones del encabezado quedan en una fila en pantallas de 375 a 414 px (el engranaje de Ajustes bajaba a una segunda fila).
 
 ## 1.15.0 · 2026-11-25
 

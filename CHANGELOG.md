@@ -19,6 +19,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 - Screen recording: a recording whose audio track delivers nothing is no longer empty. The browser waits for every track before recording anything; now, if no second has arrived after 3 s, it goes on with the picture alone and the backup puts in the sound.
 - Queue: adding again something already downloaded with **Solo descargar** no longer leaves it waiting in the queue forever.
+- Phone: while the queue is busy, the header's buttons stay on one row on 375-414 px screens (the settings gear used to drop to a second row).
 
 ## 1.15.0 · 2026-11-25
 
