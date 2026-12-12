@@ -3,7 +3,7 @@
 Por frase:
   1. huella de voz → persona (SpeakerTracker); su audio mejora su referencia
   2. TTS clonando la referencia de esa persona (o la más parecida)
-  3. ajuste de duración al espacio de la frase original (WSOLA, hasta ×1.3)
+  3. a su ritmo natural; si no cabe hasta la frase siguiente, algo más rápido y luego WSOLA (hasta ×1.25)
   4. sonoridad igualada a la voz original
   5. WAV en data/audio/<video>/<frase>.wav — al repetir, suena sincronizado
 
@@ -20,6 +20,10 @@ import numpy as np
 from .jsonio import write_json
 from .audiofx import active_rms_db, fade, match_loudness, read_wav, time_stretch, trim_silence, write_wav
 from .speakers import SR, SpeakerEmbedder, SpeakerTracker
+
+# cuánto puede acelerar el motor una frase que no cabe (más rápido se nota apurado; lo que sigue faltando lo
+# comprime WSOLA hasta Dubber.max_rate). Las que no caben a ritmo natural las acorta vt/fit.py al terminar el video.
+MAX_SPEEDUP = 1.15
 
 
 class VideoVoices:
@@ -79,6 +83,7 @@ class Dubber:
         self.max_rate = max_rate
         # parámetros de la voz (los perfiles de rendimiento bajan los pasos en equipos chicos)
         self.tts_params = {"num_step": 16}
+        self.timing = "natural"  # "fixed": la duración de la frase original (la política anterior, para el lab)
         self._videos: dict[str, VideoVoices] = {}
         self._lock = threading.Lock()
 
@@ -162,12 +167,17 @@ class Dubber:
         return (seg["end"] - seg["start"]) + 0.3
 
     def target_duration(self, seg: dict, slot: float) -> float:
-        """Duración pedida al motor: la de la frase original (+5 %), sin pasar de un
-        ritmo de ~20 caracteres/s en español y sin salirse del espacio disponible."""
+        """Política anterior (timing="fixed", solo para comparar en tools/lab/timed_dub.py): la duración de la
+        frase original (+5 %), sin pasar de ~20 caracteres/s y sin salirse del espacio disponible."""
         text = seg.get("translation") or ""
         base = (seg["end"] - seg["start"]) * 1.05
         need = len(text) / 20.0
         return round(float(np.clip(max(base, need), 0.5, max(slot, 0.5))), 2)
+
+    def max_duration(self, slot: float) -> float:
+        """Tope que se le da al motor: el espacio hasta la frase siguiente. A su ritmo natural, si cabe; si no, habla
+        más rápido hasta MAX_SPEEDUP y lo que falte lo comprime WSOLA (hasta max_rate)."""
+        return round(max(slot, 0.4), 2)
 
     def synthesize(self, tr, seg: dict, orig_db: float | None = None, slot: float | None = None,
                    ref_override: tuple[str, str] | None = None, name_suffix: str = "") -> dict | None:
@@ -189,9 +199,16 @@ class Dubber:
         if ref is None:
             ref, ref_text = vv.ref_for(int(chosen) if chosen not in (None, "") and str(chosen).isdigit() else spk)
         slot = slot or self.slot(tr, seg)
-        target = self.target_duration(seg, slot)
-        y, sr, gpu = self.tts.synth(text, ref=ref, ref_text=ref_text, duration=target, lang=tr.target,
-                                    clean_ref="auto", **self.tts_params)
+        timing = {}
+        if self.timing == "fixed":
+            timing["duration"] = self.target_duration(seg, slot)
+        elif self.tts.engine == "omnivoice":
+            timing = {"max_duration": self.max_duration(slot), "max_speedup": MAX_SPEEDUP}
+        else:  # motores sin estimador de duración: el tope de antes
+            timing["duration"] = self.target_duration(seg, slot)
+        y, sr, gpu = self.tts.synth(text, ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",
+                                    **timing, **self.tts_params)
+        natural = (getattr(self.tts, "last", None) or {}).get("natural")
         y = trim_silence(y, sr, pad_s=0.03)
         room = slot
         dur = len(y) / sr
@@ -205,8 +222,11 @@ class Dubber:
         out.mkdir(parents=True, exist_ok=True)
         name = f"{seg['id']}.{tr.target}{name_suffix}.wav"  # una por idioma de destino (las de otro idioma se guardan)
         write_wav(out / name, y, sr)
-        return {"file": f"{tr.data['id']}/{name}", "dur": round(len(y) / sr, 3), "rate": round(rate, 3),
-                "gpu": round(gpu, 2), "engine": self.tts.engine, "voice": seg.get("speaker")}
+        info = {"file": f"{tr.data['id']}/{name}", "dur": round(len(y) / sr, 3), "rate": round(rate, 3),
+                "gpu": round(gpu, 2), "engine": self.tts.engine, "voice": seg.get("speaker"), "slot": round(slot, 2)}
+        if natural:  # a su ritmo habría durado esto: >1 = se aceleró para caber (vt/fit.py acorta esas frases)
+            info["natural"] = natural
+        return info
 
     @staticmethod
     def loudness(audio: np.ndarray | None) -> float | None:

@@ -6,16 +6,19 @@ sidebar:
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
+import Diagram from "../../../components/Diagram.astro";
+import { timedDub } from "../../../diagrams";
 
 Each sentence is dubbed with the voice of whoever says it. `vt/dub.py` (`Dubber`) takes the person assigned by [diarization](../pipeline/#diarization), looks up their reference voice and asks the voice process for the sentence in Spanish with that voice (a video that is [only transcribed](../languages/#translate-or-only-transcribe) is never dubbed):
 
 <Steps>
 
 1. Choose the reference: the person's own, that of another person you chose in "Personas" (People), or the most similar one if they don't have one yet.
-2. Compute the available space and the duration requested from the engine.
+2. Compute the available space until the next sentence.
 3. Synthesize with OmniVoice (16 steps), cleaning the reference first if it is noisy.
-4. Trim silences and, if it didn't fit, compress with WSOLA.
+4. At its natural pace; if it doesn't fit, a little faster and then WSOLA. Trim silences.
 5. Match the loudness to that of the original voice and save the WAV.
+6. When the video finishes, say the sentences that didn't fit with fewer words and dub them again ([Duration](#duration)).
 
 </Steps>
 
@@ -49,7 +52,7 @@ Length has a direct cost: with Whisper occupying the GPU, a 15 s reference made 
 
 ## Synthesis
 
-The voice process loads `k2-fsa/OmniVoice` in `float16` and generates with 16 steps and `guidance_scale` 2.0, passing it the desired duration. The computed voice of each reference is cached (the 8 most recent).
+The voice process loads `k2-fsa/OmniVoice` in `float16` and generates with 16 steps and `guidance_scale` 2.0, at its natural pace (or a maximum duration, when the sentence doesn't fit). The computed voice of each reference is cached (the 8 most recent).
 
 The first cloning takes 25 to 50 s when Whisper already occupies the GPU; later ones, about 2 s. That cost is paid when loading the engine, with a short test sentence (`OmniVoice.warm`), and not on the video's first sentence. It repeats every time the model returns from RAM to the GPU.
 
@@ -69,14 +72,32 @@ While you listen dubbed, the player plays that background in sync with the video
 
 ## Duration
 
-Spanish tends to be longer than English. So that each sentence fits without being distorted, the duration is requested from the engine and WSOLA stays as a fallback:
+Spanish tends to be longer than English, and a voice that speeds up to fit sounds rushed (and, compressed enough, garbled). So each sentence is said at the voice's natural pace, and the ones that don't fit are said with fewer words, not faster:
 
-| Step | Rule (`vt/dub.py`) |
+<Diagram {...timedDub("en")} />
+
+| Step | Rule |
 |---|---|
-| Available space | Up to the start of the next sentence, minus 0.08 s (at least 0.4 s). If there is no next sentence yet, the sentence's duration plus 0.3 s. |
-| Requested duration | That of the original sentence + 5%, or the one given by a pace of 20 characters per second if greater; between 0.5 s and the available space. |
+| Available space | Up to the start of the next sentence, minus 0.08 s (at least 0.4 s). If there is no next sentence yet, the sentence's duration plus 0.3 s (`vt/dub.py` › `slot`). |
+| Natural pace | OmniVoice estimates how long the text takes with that voice, from the length of the text against that of the reference and the reference's duration, without generating audio (`estimate` in `vt/tts_worker.py`). It is never asked for more than that: stretching a short sentence to the original's length filled it with breaths and bits of syllables at the end. |
+| If it doesn't fit | The engine speeds up to 1.15 times; what is still missing, WSOLA compresses up to 1.25 times. The sentence records `dub.natural` (how long it would have taken) and `dub.slot`. |
 | Trimming | Silences at the edges, leaving 0.03 s. |
-| Compression | If the audio exceeds the space by more than 2%, WSOLA compresses it up to 1.25 times. |
+| Shorter wording | When the video finishes processing, `vt/fit.py` takes the sentences whose natural pace exceeds their space by more than 8% and asks the agent's model for 4 shorter versions, with the two sentences before as context and examples of how a dubbing writer shortens. The voice engine estimates each version's duration with that person's voice, and the translator scores how faithful it is to the original (`Translator.score`: mean log-probability per token). The most faithful one that fits wins; if none fits, the shortest among those almost as faithful as the best, if it lasts at least 10% less. Versions that lose a name, a number or a term the draft keeps from the original (code, brands) are discarded. The sentence is dubbed again with it. |
+
+The full translation stays in `fit.draft`: right-click › **Usar la traducción completa** (Use the full translation) brings it back as a hand-fixed sentence. A sentence fixed by hand is never shortened, and any new translation (glossary, another translator) drops the adjustment. It needs the agent on the graphics card (Qwen3.5 4B or Gemma 4 E2B): the small models of the processor or the integrated graphics lose the meaning, so there the sentences stay at the faster pace. It can be turned off in Settings › Audio and subtitles › **Doblaje a tiempo** (Timed dubbing).
+
+Measured with `tools/lab/timed_dub.py` on 103 sentences of two English talks of the library (RTX 4060):
+
+| | Before | Natural pace | + shorter wording |
+|---|---|---|---|
+| Rushed (over 1.15× its pace) — fast speaker | 85% | 70% | 28% |
+| Average pace — fast speaker | 1.41× | 1.29× | 1.05× |
+| Rushed — calm speaker | 35% | 35% | 16% |
+| Stretched (under 0.85×) — calm speaker | 16% | 0% | 0% |
+| Sound after the last word | 2–3% | 0–2% | 0–2% |
+| Naturalness (UTMOS) — fast speaker | 3.62 | 3.62 | 3.76 |
+
+`tools/lab/timed_fit.py` compared the models on the 60 sentences that didn't fit: Qwen3.5 4B fits 73% at their natural pace (and shortens 90%) with the smallest loss of faithfulness, in 1.3 s per sentence; Gemma 4 E2B, 75% in 0.7 s; Gemma 4 E4B, 75% in 1.3 s.
 
 `time_stretch` (`vt/audiofx.py`) is a custom WSOLA: 30 ms Hann windows with a 15 ms hop and a ±10 ms search by correlation to continue the waveform. It changes the duration without changing the pitch; `tests/test_core.py` checks it with a 150 Hz tone compressed 1.3 times.
 

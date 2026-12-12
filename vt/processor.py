@@ -673,6 +673,7 @@ class Processor:
                 if not seg.get("translation") and tr.translates:
                     seg["translation"] = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
                     seg["tr_model"] = mt_name
+                    seg.pop("fit", None)
                     self._bg(vid, {"type": "translations", "items": [{"id": seg["id"], "translation": seg["translation"]}]})
                 if needs_dub(seg):
                     while sum(not f.done() for f in dubs) > MAX_PENDING_DUBS:

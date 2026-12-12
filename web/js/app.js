@@ -358,8 +358,14 @@ function onMessage(m) {
       renderTranscript();
       break;
     case "translations": {
-      const byId = new Map(m.items.map((x) => [x.id, x.translation]));
-      for (const s of state.segments) if (byId.has(s.id)) s.translation = byId.get(s.id);
+      const byId = new Map(m.items.map((x) => [x.id, x]));
+      for (const s of state.segments) {
+        const x = byId.get(s.id);
+        if (!x) continue;
+        s.translation = x.translation;
+        if (x.fit) s.fit = x.fit;           // acortada para caber en su tiempo (vt/fit.py)
+        else delete s.fit;                  // otra traducción: el ajuste anterior ya no vale
+      }
       renderTranscript();
       renderTimeline();
       break;

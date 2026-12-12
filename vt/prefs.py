@@ -92,6 +92,8 @@ SCHEMA = [
      "options": [["es", "Doblado"], ["original", "Original"]]},
     # vt/separation.py: el fondo (música y efectos) separado de la voz original, debajo de la voz doblada
     {"key": "bg_separate", "section": "audio", "label": "Fondo sin la voz original", "type": "bool", "default": True},
+    # vt/fit.py: las traducciones que no caben en el tiempo de su frase se acortan al terminar el video
+    {"key": "dub_fit", "section": "audio", "label": "Doblaje a tiempo", "type": "bool", "default": True},
     {"key": "duck", "section": "audio", "label": "Volumen del audio original", "type": "choice",
      "default": "bajo", "options": [["silencio", "Silencio"], ["bajo", "Bajo"], ["medio", "Medio"]]},
     {"key": "sub_es", "section": "audio", "label": "Subtítulos traducidos", "type": "bool", "default": True},
@@ -167,6 +169,9 @@ DETAILS = {
     "audio": ("Voz", "Audio con el que empieza cada video. Puedes cambiarlo en cualquier momento desde el reproductor."),
     "bg_separate": ("Voz", "Separa la música y los efectos de la voz original al terminar de doblar un video, para que "
                     "la voz doblada suene sobre el fondo entero sin el idioma original debajo. Necesita el motor de voz."),
+    "dub_fit": ("Voz", "Cada frase doblada va a su ritmo natural. Cuando una traducción no cabe en el tiempo de la frase "
+                "original, al terminar el video el agente la dice con menos palabras y esa frase se vuelve a doblar, en "
+                "vez de acelerarla. Necesita el agente en la tarjeta gráfica."),
     "duck": ("Voz", "Volumen del audio original bajo la voz doblada, en lo que aún no tiene el fondo separado."),
     "sub_es": ("Subtítulos", "La traducción, en la parte inferior del video."),
     "sub_orig": ("Subtítulos", "La transcripción en el idioma original, en la parte superior del video."),
@@ -208,7 +213,7 @@ DETAILS = {
     "yt_session": ("Sesión", "Con tu sesión, YouTube permite descargar videos con restricción de edad y solicita menos verificaciones."),
 }
 # solo en un modo de la app (las de traducción y voz no aparecen al solo transcribir)
-ONLY = {k: "traducir" for k in ("layout", "wait_ready", "ready_chip", "audio", "duck", "bg_separate", "sub_es", "transcribe_lang",
+ONLY = {k: "traducir" for k in ("layout", "wait_ready", "ready_chip", "audio", "duck", "bg_separate", "dub_fit", "sub_es", "transcribe_lang",
                                  "screen_text")}
 # otro texto en el modo «transcribir»: {clave: {"label", "desc", "options"}}
 ALT = {

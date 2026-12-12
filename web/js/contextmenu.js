@@ -174,6 +174,10 @@ function lineMenu(li) {
     { label: t("Copiar todo para un agente"), icon: "agent", onClick: () => copyForAgent(state.videoId, true) },
     "sep",
     canEditSeg() && s.translation && { label: t("Editar traducción"), icon: "pencil", onClick: () => openSegEdit(s.id) },
+    // doblaje a tiempo (vt/fit.py): la frase se dijo más corta para caber; vuelve la traducción completa (queda como
+    // corregida a mano y se vuelve a doblar)
+    canEditSeg() && s.fit?.draft && s.fit.draft !== s.translation && { label: t("Usar la traducción completa"), icon: "undo",
+      onClick: () => send({ type: "seg_edit", video: state.videoId, seg: s.id, translation: s.fit.draft, takes: 0 }) },
     isOwner() && { label: t("Comentar"), icon: "comment", onClick: () => {
       state.editing = { seg: s.id, id: null, draft: "" };
       renderTranscript();

@@ -155,3 +155,26 @@ export const captureSound = (lang: Lang) => ({
     { from: "build", to: "lib", label: t(lang, "silent ≥ 3 s → backup", "mudo ≥ 3 s → respaldo") },
   ],
 });
+
+// Timed dubbing (vt/dub.py + vt/fit.py): each line at its natural pace; the ones that don't fit are said with
+// fewer words once the video finishes, and dubbed again.
+export const timedDub = (lang: Lang) => ({
+  width: 520,
+  height: 720,
+  label: t(lang,
+    "Each translated sentence is dubbed at the voice's natural pace. If it doesn't fit before the next sentence, it is sped up a little and marked. When the video finishes, the agent writes shorter versions of the marked sentences; the voice engine estimates how long each would last and the translator scores how faithful it is; the most faithful one that fits is dubbed again.",
+    "Cada frase traducida se dobla al ritmo natural de la voz. Si no cabe antes de la frase siguiente, se acelera un poco y queda marcada. Al terminar el video, el agente escribe versiones más cortas de las marcadas; el motor de voz estima cuánto duraría cada una y el traductor puntúa qué tan fiel es; la más fiel de las que caben se vuelve a doblar."),
+  nodes: [
+    { id: "mt", x: 260, y: 70, icon: "language", label: t(lang, "Translated sentence\n(translate.py)", "Frase traducida\n(translate.py)") },
+    { id: "dub", x: 260, y: 250, icon: "microphone", label: t(lang, "Voice at its natural pace\n(dub.py)", "Voz a su ritmo natural\n(dub.py)") },
+    { id: "agent", x: 130, y: 450, icon: "sparkles", label: t(lang, "Shorter versions\n(agent, fit.py)", "Versiones más cortas\n(agente, fit.py)") },
+    { id: "pick", x: 390, y: 450, icon: "scale", label: t(lang, "Fits + faithful\n(voice engine + translator)", "Cabe + es fiel\n(motor de voz + traductor)") },
+    { id: "redub", x: 260, y: 650, icon: "player-play", label: t(lang, "Dubbed again", "Se vuelve a doblar") },
+  ],
+  edges: [
+    { from: "mt", to: "dub" },
+    { from: "dub", to: "agent", label: t(lang, "doesn't fit", "no cabe") },
+    { from: "agent", to: "pick", label: t(lang, "4 versions", "4 versiones") },
+    { from: "pick", to: "redub" },
+  ],
+});

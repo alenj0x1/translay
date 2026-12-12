@@ -105,7 +105,9 @@ La interfaz no usa framework ni compilación: `web/index.html` carga los CSS y l
 | `ocr.py` | Lee el texto de una imagen: PP-OCRv5 en ONNX en la CPU, con su post-proceso propio. |
 | `textkind.py` | Registro de tipos de texto (texto, comentario, código, comando, enlace…): qué se traduce. |
 | `screentext.py` | [Texto en el video](../screen-text/): lo lee a lo largo del video, lo sigue, lo traduce y lo escribe como ASS para exportar. |
-| `dub.py` | Doblaje por frase: persona, referencia, síntesis, ajuste de duración y sonoridad. |
+| `dub.py` | Doblaje por frase: persona, referencia, síntesis a su ritmo natural, ajuste a su espacio y sonoridad. |
+| `fit.py` | [Doblaje a tiempo](../voice/#duración): al terminar un video, las frases que no cupieron se dicen con menos palabras (modelo del agente) y se vuelven a doblar. |
+| `syllables.py` | Sílabas de un texto en español, portugués o inglés (el largo hablado de una frase). |
 | `tts.py` | Cliente del proceso de voz. |
 | `tts_worker.py` | Proceso de voz: OmniVoice (y Chatterbox o VoxCPM, para comparar). |
 | `enhance_df.py` | DeepFilterNet3 para limpiar referencias ruidosas (corre en el proceso de voz). |

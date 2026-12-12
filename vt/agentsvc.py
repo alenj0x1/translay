@@ -28,6 +28,7 @@ from . import agent, hardware, i18n, llm
 from . import diag
 
 IDLE_S = 300
+FIT_PLANS = ("gpu-big", "gpu")  # los que acortan traducciones para el doblaje a tiempo (vt/fit.py)
 DESCRIBE_MODEL = "qwen3.5-0.8b"  # la descripción corta: el más chico basta (~0,5 GB, unos segundos)
 HISTORY = 60   # mensajes que se guardan por video
 # plan → (build, modelo por defecto, presupuesto de tokens del video, contexto del servidor)
@@ -339,6 +340,38 @@ class AgentService:
         self.last = time.time()
         self._set(vid, state="listo", pct=0, detail="")
         self._power()
+
+    # ------------------------------------------------------------- doblaje a tiempo (vt/fit.py)
+    def can_fit(self) -> bool:
+        """¿El modelo de este equipo sirve para acortar traducciones? Solo los de la GPU (tools/lab/timed_dub.py:
+        los chicos de la CPU o la gráfica integrada pierden el sentido)."""
+        return self.choose()["plan"] in FIT_PLANS
+
+    def complete(self, vid: str, prompts: list[list[dict]], max_tokens: int = 256, temperature: float = 0.3,
+                 cancelled=lambda: False) -> list[str]:
+        """Varios pedidos sueltos, de a uno, con el modelo del agente y en segundo plano (descansa entre pedidos
+        según «Uso del equipo»). Devuelve el texto de cada uno ("" si se canceló o falló)."""
+        out: list[str] = []
+        with self.lock:
+            plan = self.choose()
+            srv = self._paced(self._ensure(vid, plan), cancelled)
+            try:
+                for p in prompts:
+                    if cancelled():
+                        out.append("")
+                        continue
+                    try:
+                        r = srv.chat(p, max_tokens=max_tokens, temperature=temperature,
+                                     chat_template_kwargs={"enable_thinking": False})
+                        out.append(agent.clean(r.get("text") or ""))
+                    except Exception:  # noqa: BLE001 — un pedido que falla deja esa frase como estaba
+                        diag.exception("agente.completar")
+                        out.append("")
+            finally:
+                self.last = time.time()
+                self._set(vid, state="listo", pct=0, detail="")
+                self._power()
+        return out
 
     # ------------------------------------------------------------- resumen (vt/digest.py)
     def summarize(self, vid: str, progress=None, cancelled=lambda: False) -> dict | None:

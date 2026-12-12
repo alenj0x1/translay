@@ -220,6 +220,16 @@ python tools/lab/dub_quality.py --variant base ref-frase --samples podcast panel
 
 Clonar cada frase con su propio audio original como referencia (`ref-frase`, frases de 2,5 s o más) en vez de una referencia por persona, sobre los seis diálogos (2026-11-25): en una primera vuelta la correlación de la entonación con el original pasó de 0,20 a 0,31 en promedio, pero una segunda dio de 0,18 a 0,20, con la naturalidad de 3,74 a 3,70 y el parecido de la voz de 0,563 a 0,550. La ganancia no se sostiene y la voz se parece un poco menos a la persona, así que Translay sigue con una referencia por persona; el modo queda en el lab.
 
+### Laboratorio de doblaje a tiempo
+
+`tools/lab/timed_dub.py` vuelve a doblar frases reales de la biblioteca (de `--data`) con el `Dubber.synthesize` del servidor bajo varias políticas, en `data/labs/timed_dub/<variante>/<video>/`: `fixed` (la duración que se pedía antes: la de la original + 5 %, o 20 caracteres por segundo), `natural` (el ritmo propio de la voz, hasta 1,15× más rápido si no cabe) y `fit` (`natural` con las versiones más cortas que eligió `timed_fit.py`). Por frase mide el ritmo frente al natural (`apuradas` sobre 1,15×, `estiradas` bajo 0,85×), el desborde sobre el espacio, el sonido después de la última palabra (`cola`: tiempos por palabra de Whisper, más de 0,35 s sobre −45 dBFS tras la última palabra, o palabras que no estaban en el texto), los errores de pronunciación y la naturalidad (UTMOS). `tools/lab/timed_fit.py` toma las frases que no caben, hace que cada modelo local escriba 4 versiones más cortas con el prompt de la app, estima su duración con el motor de voz, puntúa su fidelidad con el traductor y elige con `vt/fit.py` › `choose`; `report-<modelo>.md` muestra cada versión para leerla.
+
+```powershell
+python tools/lab/timed_dub.py --data C:/Users/yo/Videos/Translay --videos yt_SxdOUGdseq4 --variant fixed natural
+python tools/lab/timed_fit.py --models qwen3.5-4b gemma4-e2b gemma4-e4b --use qwen3.5-4b
+python tools/lab/timed_dub.py --data C:/Users/yo/Videos/Translay --videos yt_SxdOUGdseq4 --variant fit
+```
+
 ### Labs de hardware
 
 `tools/lab/` corre el pipeline de la cola **como si fuera otro equipo**, con límites reales en esta máquina (no estimaciones). De ahí salen los perfiles y las velocidades de [Rendimiento](../../guide/performance/).

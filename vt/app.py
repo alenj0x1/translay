@@ -449,7 +449,14 @@ def main():
 
     separator = Separator(DATA, vaults, prefs, notify, processor._media, library, enabled=dubber is not None)
 
-    def on_done(vid: str):  # un video terminó: su resumen (si es automático), la descripción corta y su fondo
+    # doblaje a tiempo (vt/fit.py): las frases que no cupieron se dicen con menos palabras, al terminar el video
+    from .fit import Fitter
+
+    fitter = Fitter(vaults, prefs, notify, processor.agent, translator, dubber, res, gpu, tts_exec, url=processor._url)
+    processor.fitter = fitter
+
+    def on_done(vid: str):  # un video terminó: sus frases a tiempo, su resumen (si es automático), la descripción y su fondo
+        fitter.request(vid)
         summaries.auto(vid)
         processor.agent.describe(vid)
         separator.request(vid)

@@ -43,6 +43,7 @@ class TTSClient:
         self.device = device
         self.proc = None
         self.sr = None
+        self.last: dict = {}
         self._lock = threading.RLock()
         self._log = log or (lambda s: print(s, file=sys.stderr, flush=True))
         if not lazy:
@@ -129,7 +130,21 @@ class TTSClient:
                                   "lang": lang, "params": params})
             if not h.get("ok"):
                 raise RuntimeError(h.get("error"))
+            self.last = {k: v for k, v in h.items() if k not in ("ok", "sr")}  # p. ej. «natural»: s a su ritmo
             return np.frombuffer(data, np.float32).copy(), h["sr"], time.perf_counter() - t
+
+    def estimate(self, texts: list[str], ref: str | None = None, ref_text: str | None = None,
+                 **params) -> list[float] | None:
+        """Segundos que tardaría la voz en decir cada texto a su ritmo natural (sin generar audio), o None si el
+        motor no sabe estimarlo."""
+        with self._lock:
+            if not self._alive():
+                self._start()
+            h, _ = self._call({"op": "estimate", "texts": list(texts), "ref": ref, "ref_text": ref_text,
+                               "params": params}, timeout=60)
+            if not h.get("ok"):
+                raise RuntimeError(h.get("error"))
+            return h.get("seconds")
 
     def close(self):
         if not self._alive():

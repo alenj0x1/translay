@@ -4,6 +4,17 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Added
+
+- Dubbing: timed dubbing. Each sentence is said at the voice's natural pace, and the translations too long for their time are said with fewer words instead of faster: when a video finishes processing, the agent's model writes shorter versions of those sentences, the voice engine estimates how long each would last with that person's voice, the translator scores how faithful it is, and the most faithful one that fits is dubbed again. On two English talks, rushed sentences went from 85% to 28% (fast speaker) and from 35% to 16% (calm speaker), and naturalness rose. Needs the agent on the graphics card; it can be turned off in Settings › Audio and subtitles › **Doblaje a tiempo** (Timed dubbing).
+- Transcript: right-click a shortened sentence › **Usar la traducción completa** (Use the full translation) brings back the full one and dubs it again.
+
+### Fixed
+
+- Dubbing: short sentences no longer end with a breath or a piece of the speaker's syllable. The voice engine was asked to stretch them to the length of the original sentence and filled the extra time with noises; now it is never asked for more than its natural pace (16% of a calm speaker's sentences were stretched; now none).
+
 ## 1.16.0 · 2026-12-10
 
 ### Added

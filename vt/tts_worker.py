@@ -131,19 +131,41 @@ class OmniVoice:
                 self._clean[key] = ref
         return self._clean[key]
 
+    def _prompt(self, ref, ref_text, clean):
+        ref = self._clean_ref(ref, clean)
+        key = (ref, os.path.getmtime(ref))
+        if key not in self._prompts:
+            self._prompts[key] = self.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text)
+            while len(self._prompts) > 8:  # las referencias cambian de versión: solo las recientes
+                self._prompts.pop(next(iter(self._prompts)))
+        return self._prompts[key]
+
+    def estimate(self, texts, ref, ref_text, p) -> list[float]:
+        """Segundos que el motor usaría para cada texto a su ritmo natural, con esa voz (su propio estimador:
+        el largo del texto respecto del de la referencia, por la duración de la referencia). Sin generar audio."""
+        prompt = self._prompt(ref, ref_text, p.get("clean_ref", "auto")) if ref else None
+        rate = self.model.audio_tokenizer.config.frame_rate
+        ref_tokens = prompt.ref_audio_tokens.size(-1) if prompt is not None else None
+        rt = prompt.ref_text if prompt is not None else None
+        return [self.model._estimate_target_tokens(t, rt, ref_tokens) / rate for t in texts]
+
     def synth(self, text, lang, ref, ref_text, p):
         kw = dict(text=text, language=LANG_NAMES.get(lang, lang), num_step=p.get("num_step", 16),
                   guidance_scale=p.get("guidance_scale", 2.0))
-        if p.get("duration"):
+        prompt = self._prompt(ref, ref_text, p.get("clean_ref", "auto")) if ref else None
+        if prompt is not None:
+            kw["voice_clone_prompt"] = prompt
+        self.info = {}
+        if p.get("duration"):  # duración fija (la política anterior; el laboratorio la compara)
             kw["duration"] = float(p["duration"])
-        if ref:
-            ref = self._clean_ref(ref, p.get("clean_ref", "auto"))
-            key = (ref, os.path.getmtime(ref))
-            if key not in self._prompts:
-                self._prompts[key] = self.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text)
-                while len(self._prompts) > 8:  # las referencias cambian de versión: solo las recientes
-                    self._prompts.pop(next(iter(self._prompts)))
-            kw["voice_clone_prompt"] = self._prompts[key]
+        elif p.get("max_duration"):
+            # a su ritmo natural; solo si no cabe en el tope se le pide ese tope (habla más rápido). Nunca se le
+            # pide más de lo natural: estirar una frase corta la llenaba de suspiros y pedazos de sílaba al final
+            nat = self.estimate([text], ref, ref_text, p)[0]
+            self.info["natural"] = round(nat, 3)
+            top = float(p["max_duration"])
+            if nat > top:  # más rápido, pero no más de max_speedup (el resto lo comprime el servidor)
+                kw["duration"] = max(top, nat / float(p.get("max_speedup") or 1e9))
         y = np.asarray(self.model.generate(**kw)[0], np.float32).reshape(-1)
         _trim_gpu_cache()
         return y
@@ -205,9 +227,22 @@ def main():
             except Exception as e:
                 write_msg(_OUT, {"ok": False, "error": str(e)})
             continue
+        if h.get("op") == "estimate":
+            try:
+                if not hasattr(eng, "estimate"):  # motores sin estimador propio: el servidor estima por su cuenta
+                    write_msg(_OUT, {"ok": True, "seconds": None})
+                else:
+                    secs = eng.estimate(h["texts"], h.get("ref"), h.get("ref_text"), h.get("params") or {})
+                    write_msg(_OUT, {"ok": True, "seconds": [round(float(s), 3) for s in secs]})
+            except Exception as e:
+                traceback.print_exc()
+                write_msg(_OUT, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+            continue
         try:
+            eng.info = {}
             y = eng.synth(h["text"], h.get("lang", "es"), h.get("ref"), h.get("ref_text"), h.get("params") or {})
-            write_msg(_OUT, {"ok": True, "sr": int(eng.sr)}, np.asarray(y, np.float32).tobytes())
+            write_msg(_OUT, {"ok": True, "sr": int(eng.sr), **(getattr(eng, "info", None) or {})},
+                      np.asarray(y, np.float32).tobytes())
         except Exception as e:
             traceback.print_exc()
             write_msg(_OUT, {"ok": False, "error": f"{type(e).__name__}: {e}"})

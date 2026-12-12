@@ -205,6 +205,18 @@ class CT2Translator:
             )
         return [self._decode(r.hypotheses[0]) for r in res]
 
+    def score(self, sources: list[str], targets: list[str]) -> list[float] | None:
+        """Qué tan probable le parece al modelo cada traducción para su original (log-probabilidad media por token):
+        cuanto más alta, más fiel. Lo usa vt/fit.py para elegir, entre versiones más cortas, la que conserva el
+        sentido. None para NLLB (no se usa como traductor principal)."""
+        if self.family == "nllb" or not sources:
+            return None
+        src = [self._encode(s) for s in sources]
+        tgt = [self._tgt.encode(t, out_type=str) for t in targets]
+        with self._lock:
+            res = self.model.score_batch(src, tgt)
+        return [round(sum(r.log_probs) / max(1, len(r.log_probs)), 4) for r in res]
+
     def translate_many(self, texts: list[str], batch: int = 24, glossary=None) -> list[str | None]:
         """Traduce varias frases; cada una se divide en oraciones y se re-arma."""
         modelusage.mark(self.repo)
@@ -319,6 +331,10 @@ class Translators:
 
     def translate_many(self, texts: list[str], glossary=None, src: str = "en") -> list[str | None]:
         return self.get(src).translate_many(texts, glossary=glossary)
+
+    def score(self, sources: list[str], targets: list[str], src: str = "en") -> list[float] | None:
+        t = self.get(src)
+        return t.score(sources, targets) if hasattr(t, "score") else None
 
     def load(self):
         with self._lock:

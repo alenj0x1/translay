@@ -4,6 +4,17 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Agregado
+
+- Doblaje: doblaje a tiempo. Cada frase se dice al ritmo natural de la voz, y las traducciones demasiado largas para su tiempo se dicen con menos palabras en vez de más rápido: al terminar de procesarse un video, el modelo del agente escribe versiones más cortas de esas frases, el motor de voz estima cuánto duraría cada una con la voz de esa persona, el traductor puntúa qué tan fiel es y la más fiel de las que caben se vuelve a doblar. En dos charlas en inglés, las frases apuradas bajaron del 85 % al 28 % (orador rápido) y del 35 % al 16 % (orador pausado), y subió la naturalidad. Necesita el agente en la tarjeta gráfica; se apaga en Ajustes › Audio y subtítulos › **Doblaje a tiempo**.
+- Transcripción: clic derecho en una frase acortada › **Usar la traducción completa** vuelve a poner la completa y la dobla de nuevo.
+
+### Arreglado
+
+- Doblaje: las frases cortas ya no terminan con un suspiro o un pedazo de sílaba del orador. Al motor de voz se le pedía estirarlas a la duración de la frase original y llenaba el tiempo de más con ruidos; ahora nunca se le pide más que su ritmo natural (el 16 % de las frases de un orador pausado quedaban estiradas; ahora ninguna).
+
 ## 1.16.0 · 2026-12-10
 
 ### Agregado
