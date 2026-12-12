@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from .jsonio import write_json
-from .audiofx import active_rms_db, fade, match_loudness, read_wav, time_stretch, trim_silence, write_wav
+from .audiofx import active_rms_db, fade, match_loudness, read_wav, time_stretch, trim_silence, trim_tail, write_wav
 from .speakers import SR, SpeakerEmbedder, SpeakerTracker
 
 # cuánto puede acelerar el motor una frase que no cabe (más rápido se nota apurado; lo que sigue faltando lo
@@ -209,7 +209,7 @@ class Dubber:
         y, sr, gpu = self.tts.synth(text, ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",
                                     **timing, **self.tts_params)
         natural = (getattr(self.tts, "last", None) or {}).get("natural")
-        y = trim_silence(y, sr, pad_s=0.03)
+        y = trim_tail(trim_silence(y, sr, pad_s=0.03), sr)  # y el ruido de sala que la voz clonada deja al final
         room = slot
         dur = len(y) / sr
         rate = 1.0

@@ -13,7 +13,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 ### Arreglado
 
-- Doblaje: las frases cortas ya no terminan con un suspiro o un pedazo de sílaba del orador. Al motor de voz se le pedía estirarlas a la duración de la frase original y llenaba el tiempo de más con ruidos; ahora nunca se le pide más que su ritmo natural (el 16 % de las frases de un orador pausado quedaban estiradas; ahora ninguna).
+- Doblaje: las frases ya no terminan con un suspiro, un pedazo de sílaba o un segundo de ruido de sala. Al motor de voz se le pedía estirar las frases cortas a la duración de la original y llenaba el tiempo de más con ruidos; ahora nunca se le pide más que su ritmo natural (el 16 % de las frases de un orador pausado quedaban estiradas; ahora ninguna). Y se corta el ruido de sala que una voz clonada deja después de la última palabra: en una charla de una hora, las frases con sonido después de la última palabra bajaron del 7,5 % al 2,5 %.
 
 ## 1.16.0 · 2026-12-10
 

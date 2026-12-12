@@ -13,7 +13,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 ### Fixed
 
-- Dubbing: short sentences no longer end with a breath or a piece of the speaker's syllable. The voice engine was asked to stretch them to the length of the original sentence and filled the extra time with noises; now it is never asked for more than its natural pace (16% of a calm speaker's sentences were stretched; now none).
+- Dubbing: sentences no longer end with a breath, a piece of a syllable or a second of room noise. The voice engine was asked to stretch short sentences to the length of the original and filled the extra time with noises; now it is never asked for more than its natural pace (16% of a calm speaker's sentences were stretched; now none). And the room noise a cloned voice leaves after the last word is cut: on a one-hour talk, sentences with sound after the last word went from 7.5% to 2.5%.
 
 ## 1.16.0 · 2026-12-10
 

@@ -71,6 +71,32 @@ def trim_silence(x: np.ndarray, sr: int, thresh_db: float = 40, pad_s: float = 0
     return x[a:b]
 
 
+def trim_tail(x: np.ndarray, sr: int, below_db: float = 18, flat_db: float = 3, rise_db: float = 6,
+              look_s: float = 0.3, pad_s: float = 0.06, min_cut_s: float = 0.15) -> np.ndarray:
+    """Quita el ruido de fondo que queda al final de una frase doblada. Con una referencia grabada en una sala, el
+    motor clona también su ruido y, cuando la frase termina antes que el audio, deja 0,5–1 s de ese piso (unos 25 dB
+    bajo la voz: trim_silence no lo ve). Si el final es plano (variación < flat_db) y está below_db bajo la voz, corta
+    donde el sonido vuelve a pasar el piso por rise_db, dejando pad_s."""
+    n = int(sr * 0.02)
+    k = len(x) // n
+    look = max(3, int(look_s / 0.02))
+    if k < look + 9:
+        return x
+    db = 10 * np.log10(np.mean(x[: k * n].reshape(k, n) ** 2, axis=1) + 1e-12)
+    end = db[-(look + 4):-4]  # los últimos 80 ms pueden traer un fundido: no cuentan para ver si el final es plano
+    floor = float(np.median(end))
+    spread = float(np.percentile(end, 75) - np.percentile(end, 25))
+    if floor > np.percentile(db, 90) - below_db or spread > flat_db:
+        return x
+    # mediana de 5 tramas: un chasquido suelto dentro del ruido no es voz (en «La gente piensa en esto.» frenaba el corte)
+    smooth = np.array([np.median(db[max(0, j - 2):j + 3]) for j in range(k)])
+    i = k - 1
+    while i > 0 and smooth[i] < floor + rise_db:
+        i -= 1
+    b = min(len(x), (i + 1) * n + int(pad_s * sr))
+    return x[:b] if len(x) - b >= int(min_cut_s * sr) else x
+
+
 # --------------------------------------------------------------- resample
 def _kaiser_sinc(up: int, down: int, half_taps: int = 16, beta: float = 8.0) -> np.ndarray:
     cutoff = 0.95 / max(up, down)  # en fracción de la frecuencia de muestreo alta / 2

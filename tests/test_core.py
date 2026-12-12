@@ -807,3 +807,19 @@ def test_modelset_plan_and_prune(monkeypatch):
         assert st.free("unused_models") == 1000
         assert not modelset.path("openbmb/VoxCPM2").exists()
         assert modelset.path("Systran/faster-whisper-small").exists() and modelset.path("otra/app").exists()
+
+
+def test_trim_tail_cuts_room_noise_but_not_a_fading_voice():
+    import numpy as np
+
+    from vt.audiofx import trim_tail
+
+    sr = 24000
+    rng = np.random.default_rng(0)
+    t = np.arange(int(1.0 * sr)) / sr
+    voice = (0.3 * np.sin(2 * np.pi * 180 * t) * (1 + 0.5 * np.sin(2 * np.pi * 4 * t))).astype(np.float32)
+    room = (0.006 * rng.standard_normal(int(0.8 * sr))).astype(np.float32)  # ~25 dB bajo la voz, plano
+    y = trim_tail(np.concatenate([voice, room]), sr)
+    assert 1.0 <= len(y) / sr <= 1.15                   # la voz entera, sin los 0,8 s de ruido
+    fading = (voice * np.linspace(1, 0.02, len(voice))).astype(np.float32)
+    assert len(trim_tail(fading, sr)) == len(fading)    # una voz que se apaga no es un piso plano
