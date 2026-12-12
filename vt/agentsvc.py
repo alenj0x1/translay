@@ -90,15 +90,16 @@ class AgentService:
         atexit.register(self.unload)  # el servidor del modelo no queda corriendo al cerrar Translay
 
     # ------------------------------------------------------------- plan
-    def choose(self, hw: dict | None = None, auto: bool = False) -> dict:
+    def choose(self, hw: dict | None = None, auto: bool = False, whole: bool = False) -> dict:
         """Qué motor, GPU y modelo usar ahora (Ajustes › Agente puede fijar el modelo o el lugar).
-        auto: el que elegiría «Automático», aunque haya uno fijado."""
+        auto: el que elegiría «Automático», aunque haya uno fijado. whole: el que usaría con la GPU para sí (con
+        Whisper, el traductor y la voz dormidos, como el ajuste de vt/fit.py), no con lo que hay libre ahora."""
         hw = hw or self.hw() or hardware.detect()
         ram = ((hw.get("ram") or {}).get("limit_mb") or (hw.get("ram") or {}).get("total_mb") or 8192)
         where = self.prefs.values.get("agent_device", "auto")
         gpu = hw.get("gpu") or {}
         plan = None
-        vram = gpu.get("vram_free_mb") or 0
+        vram = (gpu.get("vram_total_mb") if whole else gpu.get("vram_free_mb")) or 0
         if where in ("auto", "gpu") and gpu and vram >= 3500:
             plan = "gpu-big" if vram >= 7000 else "gpu"
         if plan is None and where in ("auto", "igpu", "gpu"):
@@ -345,7 +346,12 @@ class AgentService:
     def can_fit(self) -> bool:
         """¿El modelo de este equipo sirve para acortar traducciones? Solo los de la GPU (tools/lab/timed_dub.py:
         los chicos de la CPU o la gráfica integrada pierden el sentido)."""
-        return self.choose()["plan"] in FIT_PLANS
+        return self.choose(whole=True)["plan"] in FIT_PLANS
+
+    def fit_need_mb(self) -> int:
+        """Cuánta VRAM libre necesita el ajuste: si no la hay, Resources.exclusive duerme los demás modelos."""
+        plan = self.choose(whole=True)
+        return int(llm.MODELS[plan["model"]].gb * 1024) + 600
 
     def complete(self, vid: str, prompts: list[list[dict]], max_tokens: int = 256, temperature: float = 0.3,
                  cancelled=lambda: False) -> list[str]:

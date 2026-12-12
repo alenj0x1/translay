@@ -26,7 +26,7 @@ from functools import partial
 import time
 import queue as _queue
 
-from . import diag
+from . import diag, hardware
 from .syllables import count as syllables
 
 TIGHT = 1.08        # a su ritmo dura más que esto × su espacio: se acorta (hasta ~8 % más rápido no se nota)
@@ -38,6 +38,7 @@ CLOSE = 0.8         # si ninguna cabe: «casi tan fiel» = hasta esto por debajo
 CANDIDATES = 4
 CONTEXT = 2         # frases anteriores que ve el modelo
 MAX_PER_VIDEO = 400
+BATCH = 60          # frases por tanda del modelo (~1,3 s cada una en una RTX 4060)
 
 _EXAMPLES = [
     ("And what I want to talk about today is basically how we went about building this thing.",
@@ -136,6 +137,11 @@ def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] 
     return c, {"natural": round(s, 3), "score": sc, "fits": bool(fits)}
 
 
+def _vram_free() -> int:
+    g = hardware._nvidia_smi()
+    return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else 0
+
+
 class Fitter:
     """Acorta, al terminar cada video, las frases que no cupieron (una cola, de a un video)."""
 
@@ -194,7 +200,17 @@ class Fitter:
             d = s["dub"]
             prompts.append(prompt(s["text"], s["translation"], target_syllables(s["translation"], d["natural"],
                                                                                   d["slot"], lang), before, lang))
-        answers = self.agent.complete(vid, prompts, max_tokens=320, temperature=0.7, cancelled=cancelled)
+        # el modelo del agente no cabe junto a Whisper, el traductor y la voz en la GPU: cada tanda corre con la GPU
+        # para sí (los demás duermen y vuelven al terminar, como el resumen). Tandas cortas, para que la cola y lo que
+        # estás viendo no esperen todo el video.
+        need = self.agent.fit_need_mb()
+        answers = []
+        for k in range(0, len(prompts), BATCH):
+            if cancelled():
+                break
+            answers += self.res.exclusive(need, _vram_free, partial(self.agent.complete, vid, prompts[k:k + BATCH],
+                                                                    max_tokens=320, temperature=0.7,
+                                                                    cancelled=cancelled), release=self.agent.unload)
         done = 0
         for s, ans in zip(todo, answers):
             if cancelled():
