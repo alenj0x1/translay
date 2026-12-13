@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calificar traducciones</title>
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 400; src: url("/fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; src: url("/fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+:root {
+  --font: "Plus Jakarta Sans", system-ui, "Segoe UI", sans-serif; --mono: "JetBrains Mono", Consolas, monospace;
+  --accent: #7d5ba6; --r-sm: 10px; --r-md: 14px; --h-md: 38px; --ease: cubic-bezier(.2, .7, .2, 1);
+  color-scheme: light;
+  --bg: #f8f8f9; --surface: #ffffff; --surface-2: #eef0f3; --surface-3: #e3e6ea;
+  --fg: #17181b; --fg-muted: #5f636b; --fg-faint: #7c8089; --line: rgba(17, 18, 22, .08);
+  --sel: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #161616; --surface: #1c1c1c; --surface-2: #1f1f1f; --surface-3: #242424;
+    --fg: #ecebe6; --fg-muted: #a6a49d; --fg-faint: #85837d; --line: rgba(255, 255, 255, .06);
+    --sel: color-mix(in srgb, var(--accent) 32%, var(--surface-2));
+  }
+}
+* { box-sizing: border-box; }
+::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 400 15px/1.5 var(--font); display: flex; flex-direction: column; }
+.bar { height: 3px; background: var(--surface-2); flex: none; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s var(--ease); }
+main { flex: 1; display: grid; place-items: center; padding: 24px 16px; }
+.card { width: min(880px, 100%); background: var(--surface); border-radius: var(--r-md); padding: 28px; display: grid; gap: 24px; }
+.meta { display: flex; align-items: center; gap: 12px; }
+.when { font: 400 12px/1 var(--mono); color: var(--fg-muted); }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+.btn { height: var(--h-md); padding: 0 16px; border-radius: var(--r-sm); background: var(--surface-2); display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.btn:hover { background: var(--surface-3); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn svg { width: 16px; height: 16px; flex: none; }
+.src { font-size: 22px; line-height: 1.4; }
+.ref { color: var(--fg-muted); }
+.label { font-size: 12px; color: var(--fg-faint); margin-bottom: 4px; }
+.opts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.opt { background: var(--surface-2); border-radius: var(--r-sm); padding: 16px; display: grid; gap: 14px; align-content: space-between; }
+.opt p { margin: 0; font-size: 16px; }
+.seg { display: inline-flex; background: var(--surface); border-radius: var(--r-sm); padding: 3px; gap: 2px; justify-self: start; }
+.seg button { height: 32px; padding: 0 12px; border-radius: 8px; background: transparent; font-size: 13px; color: var(--fg-muted); }
+.seg button:hover { color: var(--fg); }
+.seg button.on { background: var(--sel); color: var(--fg); }
+footer { display: flex; justify-content: space-between; gap: 12px; }
+.done { text-align: center; display: grid; gap: 8px; }
+.done h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.done p { margin: 0; color: var(--fg-muted); }
+@media (max-width: 640px) {
+  .card { padding: 20px; gap: 20px; }
+  .opts { grid-template-columns: minmax(0, 1fr); }
+  .src { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+<div class="bar"><i id="bar"></i></div>
+<main><section class="card" id="card"></section></main>
+<script>
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16l13-8z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 5v14M16 5v14"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+};
+const GRADES = [["bien", "Bien"], ["media", "A medias"], ["mal", "Mal"]];
+let items = [], grades = {}, at = 0;
+const audio = new Audio();
+const card = document.getElementById("card");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function seg(side, value) {
+  return `<div class="seg" role="radiogroup">${GRADES.map(([k, t]) =>
+    `<button role="radio" aria-checked="${value === k}" class="${value === k ? "on" : ""}" data-side="${side}" data-g="${k}">${t}</button>`).join("")}</div>`;
+}
+
+function render() {
+  const done = Object.values(grades).filter(g => g.a && g.b).length;
+  document.getElementById("bar").style.width = `${100 * done / Math.max(1, items.length)}%`;
+  if (at >= items.length) return summary();
+  const it = items[at], g = grades[it.n] || {};
+  card.innerHTML = `
+    <div class="meta"><button class="btn" id="play">${ICON.play}Escuchar</button><span class="when">${esc(it.title)} · ${clock(it.start)}</span></div>
+    <div><div class="src" lang="${esc(it.lang)}">${esc(it.src)}</div></div>
+    ${it.ref ? `<div><div class="label">Subtítulo oficial</div><div class="ref">${esc(it.ref)}</div></div>` : ""}
+    <div class="opts">
+      <div class="opt"><p>${esc(it.a)}</p>${seg("a", g.a)}</div>
+      <div class="opt"><p>${esc(it.b)}</p>${seg("b", g.b)}</div>
+    </div>
+    <footer>
+      <button class="btn" id="prev" ${at === 0 ? "disabled" : ""}>${ICON.prev}Anterior</button>
+      <button class="btn" id="next" ${g.a && g.b ? "" : "disabled"}>Siguiente${ICON.next}</button>
+    </footer>`;
+  card.querySelectorAll(".seg button").forEach(b => b.onclick = () => pick(b.dataset.side, b.dataset.g));
+  document.getElementById("prev").onclick = () => { at--; stop(); render(); };
+  document.getElementById("next").onclick = () => { at++; stop(); render(); };
+  document.getElementById("play").onclick = toggle;
+}
+
+async function pick(side, g) {
+  const it = items[at];
+  grades[it.n] = { ...(grades[it.n] || {}), [side]: g };
+  render();
+  await fetch("/grades", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(grades) });
+}
+
+function stop() { audio.pause(); }
+function toggle() {
+  const b = document.getElementById("play"), it = items[at];
+  if (!audio.paused) { audio.pause(); return; }
+  const src = `/clip/${it.video}/${it.start}/${it.end}`;
+  if (!audio.src.endsWith(src)) audio.src = src;
+  audio.currentTime = 0;
+  audio.play();
+  b.innerHTML = `${ICON.pause}Pausar`;
+}
+audio.onpause = audio.onended = () => { const b = document.getElementById("play"); if (b) b.innerHTML = `${ICON.play}Escuchar`; };
+
+async function summary() {
+  const s = await (await fetch("/summary")).json();
+  card.innerHTML = `<div class="done"><h2>Calificación guardada</h2>
+    <p>Revisada mejor en ${s.llm_better} · Igual en ${s.same} · Original mejor en ${s.mt_better}</p>
+    <p>Bien: revisada ${s.llm_ok} · original ${s.mt_ok}</p></div>
+    <footer><button class="btn" id="prev">${ICON.prev}Anterior</button><span></span></footer>`;
+  document.getElementById("prev").onclick = () => { at = items.length - 1; render(); };
+}
+
+document.addEventListener("keydown", e => {
+  if (at >= items.length) return;
+  const k = e.key.toLowerCase();
+  const map = { "1": ["a", "bien"], "2": ["a", "media"], "3": ["a", "mal"], "8": ["b", "bien"], "9": ["b", "media"], "0": ["b", "mal"] };
+  if (map[k]) pick(...map[k]);
+  else if (k === " ") { e.preventDefault(); toggle(); }
+  else if (k === "arrowright" && grades[items[at].n]?.a && grades[items[at].n]?.b) { at++; stop(); render(); }
+  else if (k === "arrowleft" && at > 0) { at--; stop(); render(); }
+});
+
+(async () => {
+  [items, grades] = await Promise.all([(await fetch("/items")).json(), (await fetch("/grades")).json()]);
+  at = items.findIndex(it => !(grades[it.n]?.a && grades[it.n]?.b));
+  if (at < 0) at = items.length;
+  render();
+})();
+</script>
+</body>
+</html>

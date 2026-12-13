@@ -1,0 +1,75 @@
+{
+ "about": "Ambiguous sentences for tools/lab/mt_context.py, written for the lab. Each pair repeats the same sentence after two different conversations that call for two different meanings. Sentence alone: at most one of the two can be right. ok: Spanish stems that show the right meaning; bad: stems of the other meaning. Matched lowercase, at the start of a word.",
+ "pairs": [
+  {"lang": "ko", "word": "감", "text": "감이 정말 좋네요.", "cases": [
+   {"sense": "caqui", "title": "가을 시장 브이로그", "ctx": ["시장에서 제철 과일을 잔뜩 샀어요.", "집에 와서 하나 깎아 먹었어요."],
+    "ok": ["caqui"], "bad": ["presentimiento", "sensación", "intuición", "corazonada", "instinto"]},
+   {"sense": "presentimiento", "title": "취업 준비 브이로그", "ctx": ["오늘 면접을 보고 나왔어요.", "왠지 합격할 것 같아요."],
+    "ok": ["presentimiento", "sensación", "intuición", "corazonada", "instinto", "feeling"], "bad": ["caqui"]}]},
+  {"lang": "ko", "word": "밤", "text": "저는 밤을 정말 좋아해요.", "cases": [
+   {"sense": "castaña", "title": "겨울 길거리 간식", "ctx": ["겨울이 되면 길거리에서 군고구마를 팔아요.", "옆에서 고소하게 구운 것도 같이 팔아요."],
+    "ok": ["castaña"], "bad": ["noche"]},
+   {"sense": "noche", "title": "새벽 감성 일상", "ctx": ["낮에는 사람이 너무 많아서 시끄러워요.", "모두 잠든 뒤의 조용한 시간이 좋아요."],
+    "ok": ["noche"], "bad": ["castaña"]}]},
+  {"lang": "ko", "word": "배", "text": "배가 생각보다 훨씬 커요.", "cases": [
+   {"sense": "barco", "title": "부산 항구 여행", "ctx": ["오늘은 항구에 구경을 갔어요.", "바다 위에 떠 있는 걸 가까이서 봤어요."],
+    "ok": ["barco", "bote", "buque", "embarcación", "navío", "crucero"], "bad": ["pera", "barriga", "vientre", "estómago", "panza"]},
+   {"sense": "pera", "title": "추석 선물 언박싱", "ctx": ["추석 선물로 과일 상자를 받았어요.", "상자를 열어 보니 하나하나 정말 크더라고요."],
+    "ok": ["pera"], "bad": ["barco", "bote", "buque", "barriga", "vientre", "estómago", "panza"]}]},
+  {"lang": "ko", "word": "눈", "text": "눈이 정말 예뻐요.", "cases": [
+   {"sense": "nieve", "title": "첫눈 오는 날", "ctx": ["아침에 일어나서 창문을 열었어요.", "온 세상이 하얗게 덮여 있었어요."],
+    "ok": ["nieve", "nevada"], "bad": ["ojo"]},
+   {"sense": "ojos", "title": "조카 첫 만남", "ctx": ["친구가 갓 태어난 아기 사진을 보내 줬어요.", "아기가 카메라를 똑바로 쳐다보고 있었어요."],
+    "ok": ["ojo"], "bad": ["nieve"]}]},
+  {"lang": "ko", "word": "차", "text": "차가 생각보다 비싸네요.", "cases": [
+   {"sense": "té", "title": "동네 카페 탐방", "ctx": ["새로 생긴 카페에 가서 메뉴판을 봤어요.", "커피 말고 따뜻한 걸 마시고 싶었어요."],
+    "ok": ["té"], "bad": ["auto", "coche", "carro", "vehículo", "automóvil"]},
+   {"sense": "auto", "title": "첫 자동차 구매기", "ctx": ["대리점에 가서 견적을 받아 봤어요.", "옵션을 몇 개 추가했더니 가격이 확 올랐어요."],
+    "ok": ["auto", "coche", "carro", "vehículo", "automóvil"], "bad": ["té"]}]},
+  {"lang": "ko", "word": "말", "text": "말이 너무 빨라요.", "cases": [
+   {"sense": "caballo", "title": "경마장 첫 방문", "ctx": ["주말에 처음으로 경마장에 가 봤어요.", "출발 신호가 울리자마자 다들 뛰어나갔어요."],
+    "ok": ["caballo"], "bad": ["habla", "hablar", "palabra"]},
+   {"sense": "habla", "title": "대학 수업 후기", "ctx": ["그 교수님 수업은 따라가기가 힘들어요.", "설명을 한 번만 하고 바로 넘어가거든요."],
+    "ok": ["habla", "hablar", "palabra", "dice", "explica"], "bad": ["caballo"]}]},
+  {"lang": "ko", "word": "다리", "text": "다리가 정말 길어요.", "cases": [
+   {"sense": "puente", "title": "한강 산책", "ctx": ["강을 건너려고 한참 걸었어요.", "끝이 안 보일 정도였어요."],
+    "ok": ["puente"], "bad": ["pierna"]},
+   {"sense": "piernas", "title": "패션쇼 백스테이지", "ctx": ["그 모델은 키가 190이 넘어요.", "청바지가 정말 잘 어울려요."],
+    "ok": ["pierna"], "bad": ["puente"]}]},
+  {"lang": "ko", "word": "사과", "text": "드디어 사과를 받았어요.", "cases": [
+   {"sense": "disculpa", "title": "친구랑 싸운 이야기", "ctx": ["그 친구가 약속을 또 어겨서 크게 싸웠어요.", "며칠 동안 연락도 안 했어요."],
+    "ok": ["disculpa", "perdón"], "bad": ["manzana"]},
+   {"sense": "manzana", "title": "시골 이웃 이야기", "ctx": ["이웃집 할머니가 과수원을 하세요.", "올해 처음 딴 걸 나눠 주셨어요."],
+    "ok": ["manzana"], "bad": ["disculpa", "perdón"]}]},
+  {"lang": "ja", "word": "甘い", "text": "それはちょっと甘いですね。", "cases": [
+   {"sense": "dulce", "title": "駅前ケーキ屋レビュー", "ctx": ["駅前の新しいケーキ屋さんで買ってきました。", "一口食べてみたんですけど。"],
+    "ok": ["dulce", "azucar", "azúcar", "empalagos"], "bad": ["ingenu", "optimist", "poco realista", "confiad"]},
+   {"sense": "ingenuo", "title": "締め切り前の作業配信", "ctx": ["来週の締め切りまでに全部終わらせるつもりです。", "徹夜すれば何とかなると思っています。"],
+    "ok": ["ingenu", "optimist", "poco realista", "confiad", "fácil", "simple", "ilus"], "bad": ["dulce", "azucar", "azúcar"]}]},
+  {"lang": "ja", "word": "落ちる", "text": "結局、落ちちゃいました。", "cases": [
+   {"sense": "reprobar", "title": "受験結果発表", "ctx": ["先週、第一志望の大学の合格発表がありました。", "朝からずっと緊張していました。"],
+    "ok": ["reprob", "suspend", "no pas", "no entr", "no qued", "rechaz", "no lo logr", "no me acept", "no aprob"], "bad": ["caí", "cayó", "caer", "me caí"]},
+   {"sense": "caer", "title": "雨の日の通勤", "ctx": ["雨の日に駅の階段を急いで下りていました。", "足が滑ってしまって。"],
+    "ok": ["caí", "caer", "cayó", "resbal"], "bad": ["reprob", "suspend", "no pas", "no aprob"]}]},
+  {"lang": "ja", "word": "うまい", "text": "これ、本当にうまいですね！", "cases": [
+   {"sense": "rico", "title": "ラーメン食べ歩き", "ctx": ["駅前の新しいラーメン屋に来ました。", "スープを一口飲んでみます。"],
+    "ok": ["rico", "delicios", "sabros", "buenísim", "bueno", "buena"], "bad": ["hábil", "habilidos", "talento", "toca"]},
+   {"sense": "hábil", "title": "ギター初心者の成長", "ctx": ["彼が弾くギターの動画を見ました。", "まだ始めて半年だそうです。"],
+    "ok": ["hábil", "habilidos", "talento", "toca", "bien", "bueno", "increíble", "genial", "impresionante"], "bad": ["delicios", "sabros", "rico", "rica"]}]},
+  {"lang": "ja", "word": "はし", "text": "はしを使ってください。", "cases": [
+   {"sense": "palillos", "title": "出前ラーメン", "ctx": ["ラーメンが届きました。", "フォークは入っていませんでした。"],
+    "ok": ["palillo"], "bad": ["puente", "borde"]},
+   {"sense": "puente", "title": "川沿い散歩ガイド", "ctx": ["川の向こうに公園があります。", "車道は危ないので、歩いて渡る人は気をつけてください。"],
+    "ok": ["puente"], "bad": ["palillo"]}]},
+  {"lang": "ja", "word": "あめ", "text": "あめが大好きなんです。", "cases": [
+   {"sense": "caramelo", "title": "子どもとお菓子作り", "ctx": ["うちの子はお菓子に目がありません。", "特にいちご味のものが好きで、"],
+    "ok": ["caramelo", "dulce", "golosina", "chuche"], "bad": ["lluvia"]},
+   {"sense": "lluvia", "title": "梅雨の散歩", "ctx": ["傘を持って散歩するのが好きです。", "窓を打つ音を聞くと落ち着きます。"],
+    "ok": ["lluvia"], "bad": ["caramelo", "golosina"]}]},
+  {"lang": "ja", "word": "かみ", "text": "かみがすごく大事なんです。", "cases": [
+   {"sense": "papel", "title": "和紙で描く水彩画", "ctx": ["この絵は伝統的な和紙に描いています。", "描き心地が全然違います。"],
+    "ok": ["papel"], "bad": ["pelo", "cabello", "dios"]},
+   {"sense": "pelo", "title": "美容室でイメチェン", "ctx": ["美容室でカットとトリートメントをしてもらいました。", "やっぱり見た目の印象が変わりますね。"],
+    "ok": ["pelo", "cabello"], "bad": ["papel", "dios"]}]}
+ ]
+}

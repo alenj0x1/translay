@@ -279,12 +279,19 @@ They measure each language with [FLEURS](https://huggingface.co/datasets/google/
 | `langs_mt.py` | Translators per language pair: chrF against the reference (alone and with Translay's text rules), ms per sentence one at a time, sentences per second in batches of 24, VRAM, and typical video sentences side by side for reading. |
 | `langs_asr.py` | Whisper per language: word error rate (WER) and character error rate (CER, the measure for Japanese, which has no spaces), language-detection accuracy and latency, and speed; `--noise babble:5 pink:5` mixes in chatter in other languages or pink noise at that signal-to-noise ratio. |
 | `langs_silence.py` | What Whisper writes on clips without voice (silence, noise, mains hum, chords) with the language given, counted per phrase with its confidence: the candidates for `HALLUCINATIONS` (`vt/streaming.py`). |
+| `mt_context.py` | Whether a translator uses the sentences before: the same Korean or Japanese sentence after two conversations that call for different meanings (`mt_context_cases.json`: 감, 밤, 배, 눈, 차, 말, 다리, 사과, 甘い, 落ちる, うまい, はし, あめ, かみ), with 0, 1 or 2 sentences before forced as the start of the output, plus chrF on FLEURS. |
+| `mt_context_llm.py` | The same cases with the translator's draft revised by a local language model (`vt/llm.py`) that reads the two sentences before, with a control without them (if the control also rises, the model guesses), and chrF on FLEURS before and after. |
+| `mt_real.py` | Real videos whose channel publishes its own Spanish subtitles (in `data/labs/twice/`, outside git): Translay's recognition, the translator and the model's revision, chrF against the official subtitles in 30 s windows, VRAM at each stage and ms per sentence. `--grade` serves a page on 127.0.0.1 to grade, blind and sentence by sentence, the ones the model changed. |
 
 ```sh
 python tools/lab/langs_mt.py --pair pt-es --models opus-itc nllb-1.3b madlad-3b
 python tools/lab/langs_asr.py --langs en pt it ja ko es --models large-v3-turbo:float16 small:int8_float16 -n 120
 python tools/lab/langs_asr.py --models large-v3-turbo:int8_float16 --noise babble:5 pink:5
 python tools/lab/langs_silence.py --langs ja ko --models large-v3-turbo:float16 small:int8_float16
+python tools/lab/mt_context.py --langs ko ja
+python tools/lab/mt_context_llm.py --models gemma4-e4b qwen3.5-4b
+python tools/lab/mt_real.py
+python tools/lab/mt_real.py --grade
 ```
 
 ### Screen recording lab
