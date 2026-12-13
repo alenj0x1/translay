@@ -33,12 +33,12 @@ def queue_ids(processor) -> set[str]:
     return {j["id"] for j in processor.data["jobs"] if j.get("state") in ("en cola", "procesando")}
 
 
-def final_ready(processor, vid: str, busy: set | None = None) -> bool:
+def final_ready(processor, vid: str, busy: set | None = None, dub: float | None = None) -> bool:
     """¿Listo para la pasada final (vt/fit.py)? Doblado entero y fuera de la cola: la cola la pide al terminarlo
-    (on_done). busy: queue_ids ya calculado (si no, se calcula)."""
+    (on_done). busy: queue_ids ya calculado (si no, se calcula); dub: el avance doblado ya calculado."""
     if vid in (queue_ids(processor) if busy is None else busy):
         return False
-    return processor.progress(vid)["dub"] >= 0.99
+    return (processor.progress(vid)["dub"] if dub is None else dub) >= 0.99
 
 
 def main():

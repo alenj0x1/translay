@@ -35,8 +35,8 @@ Cliente → servidor
   trash_list · trash_restore {id, vault} · trash_purge {id | all, vault}   papelera
   lib_rename {video, title}                          nombre propio de un video
   final_pass {videos:[ids]}                          «Mejorar doblaje»: la pasada final (vt/fit.py) de los videos de la
-                                                     biblioteca abierta que la necesitan; responde final_queued
-                                                     {count, skipped, off?: voice|pref} y avisa final_state {videos: {id: estado}}
+                                                     biblioteca abierta que la necesitan; responde final_queued y
+                                                     avisa final_state
   {"type":"library"} · lib_register · lib_remove · coll_create · coll_toggle · coll_rename · coll_delete
                                                      biblioteca y colecciones (responde "library")
   vault_open {id} · vault_create {name, folder, color, icon} · vault_open_folder {folder}
@@ -47,6 +47,11 @@ Cliente → servidor
 Servidor → cliente
   ready · transcript · partial (+ "es" en vivo) · segment · translations · dub · covered · stats
   lang {lang, mode, translates}                      idioma detectado (o cambiado) del video abierto
+  final_queued {count, skipped, why, off?}           «Mejorar doblaje»: cuántos quedaron en la cola y por qué se saltó
+                                                     el resto (why: {done|waiting|queue|unfinished|error: n}); off:
+                                                     "voice" sin motor de voz, "pref" con «Doblaje a tiempo» apagado
+  final_state {videos: {id: "need"|"queued"|""}}     la pasada final de esos videos quedó en espera o terminó (solo
+                                                     al dueño)
 
 Doblaje: cada frase final pasa por una cola de voz que atiende primero lo que
 se va a escuchar (las frases desde el punto de reproducción en adelante, en
@@ -465,8 +470,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     # la pasada final (vt/fit.py) de un video doblado antes de que existiera, con «Doblaje a tiempo»
                     # apagado o con una pasada de una versión anterior: al abrirlo, en segundo plano
                     fit = getattr(self.processor, "fitter", None) if self.access.owner else None
-                    if fit and fit.offer(self.tr.data["id"], auto=True):
-                        self.notify({"type": "final_state", "videos": {self.tr.data["id"]: "queued"}})
+                    try:
+                        if fit and fit.offer(self.tr.data["id"], auto=True):
+                            self.notify({"type": "final_state", "videos": {self.tr.data["id"]: "queued"}})
+                    except Exception:  # noqa: BLE001 — un archivo bloqueado no corta la sesión; queda en app.log
+                        diag.exception("ajuste.abrir")
                     if self._backfill:
                         self._backfill.cancel()
                     self._backfill = asyncio.create_task(self._translate_stale(self.tr))

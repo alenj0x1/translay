@@ -18,15 +18,17 @@ class Tr:
         self.path.write_text(json.dumps(self.data), encoding="utf-8")
 
 
-def _fitter(tmp_path, trs, ready=lambda vid: True, enabled=True):
+def _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: True, enabled=True):
     class Vault:
         id = "principal"
         root = tmp_path
-        library = type("L", (), {"data": {"videos": {v: {} for v in trs}}})()
+        library = type("L", (), {"data": {"videos": {v: {"media": f"/media/lib/{v}.mp4"} for v in trs}}})()
+        opened = []
 
         class store:
             @staticmethod
             def open(vid):
+                Vault.opened.append(vid)
                 return trs[vid]
 
     class Vaults:
@@ -38,6 +40,7 @@ def _fitter(tmp_path, trs, ready=lambda vid: True, enabled=True):
 
     f = fit.Fitter.__new__(fit.Fitter)
     f.vaults, f._pending, f.enabled, f.ready = Vaults(), set(), lambda: enabled, ready
+    f.queue_ids = lambda: set()
     f.queued = []
     f._q = type("Q", (), {"put": lambda self, v: f.queued.append(v)})()
     f.vault = Vault
@@ -77,7 +80,7 @@ def test_opening_or_choosing_a_video_queues_its_final_pass_once(tmp_path):
 def test_a_video_the_queue_is_processing_waits_for_its_own_end(tmp_path):
     """Lo que la cola procesa (o está a medias) la pide al terminar (Processor.on_done), no al abrirlo."""
     trs = _trs(tmp_path)
-    f = _fitter(tmp_path, trs, ready=lambda vid: vid != "viejo")
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: vid != "viejo")
     assert f.state("viejo") == "" and not f.offer("viejo") and f.queued == []
     off = _fitter(tmp_path, trs, enabled=False)  # «Doblaje a tiempo» apagado o sin voz
     assert off.state("raro") == "" and not off.offer("raro")
@@ -131,7 +134,8 @@ def test_the_bulk_action_takes_only_videos_of_the_open_library(tmp_path):
     asyncio.run(s._final_pass({"type": "final_pass",
                                "videos": ["viejo", "viejo", "hecho", "texto", "../x", "fuera", 7, {"a": 1}, "anterior"]}))
     assert f.queued == ["viejo", "anterior"]
-    assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 2}  # «hecho» y «texto»; lo ajeno no cuenta
+    assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 2,  # «hecho» y «texto»; lo ajeno no cuenta
+                             "why": {"done": 2}}
     assert s.notified == [{"type": "final_state", "videos": {"viejo": "queued", "anterior": "queued"}}]
     asyncio.run(s._final_pass({"type": "final_pass", "videos": "viejo"}))  # no es una lista: nada
     assert len(s.ws.sent) == 1
@@ -244,9 +248,100 @@ def test_final_ready_with_a_fake_processor():
 
 def test_the_library_asks_the_queue_once(tmp_path):
     trs = _trs(tmp_path)
-    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None: vid not in (busy or set()))
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: vid not in (busy or set()))
     n = []
     f.queue_ids = lambda: n.append(1) or {"viejo"}
     busy = f.queue_ids()
     states = {v: f.state(v, busy) for v in trs}
     assert n == [1] and states == {"viejo": "", "hecho": "", "anterior": "need", "texto": "", "raro": "need"}
+
+
+def test_a_video_without_media_is_never_opened(tmp_path):
+    """Una playlist importada de miles: sus videos sin descargar no se abren ni se crean en la caché del Store."""
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs)
+    f.vault.library.data["videos"]["viejo"] = {}  # sin descargar
+    f.vault.opened.clear()
+    assert f.state("viejo") == "" and not f.offer("viejo") and f.reason("viejo", set()) == "unfinished"
+    assert "viejo" not in f.vault.opened
+
+
+def test_the_library_reuses_the_progress_it_already_has(tmp_path):
+    trs = _trs(tmp_path)
+    seen = []
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: seen.append(dub) or dub >= 0.99)
+    assert f.state("viejo", set(), 1.0) == "need" and f.state("anterior", set(), 0.5) == ""
+    assert seen == [1.0, 0.5]
+
+
+def test_the_bulk_action_says_why_each_was_skipped_and_survives_a_locked_file(tmp_path, monkeypatch):
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: vid not in busy)
+    f.queue_ids = lambda: {"anterior"}
+    f._pending.add("raro")  # ya espera (pedida desde otra pestaña)
+    logged = []
+    monkeypatch.setattr("vt.session_library.diag.exception", lambda where: logged.append(where))
+    trs["nuevo"] = Tr(tmp_path / "transcripts" / "nuevo.json")
+    trs["roto"] = Tr(tmp_path / "transcripts" / "roto.json")
+    f.vault.library.data["videos"].update({"nuevo": {"media": "x"}, "roto": {"media": "x"}})
+
+    def locked():
+        raise PermissionError("otro programa tiene el archivo abierto")
+    trs["roto"].save = locked
+    s = _session(tmp_path, Access(owner=True), f)
+    asyncio.run(s._final_pass({"type": "final_pass", "videos": ["roto", "hecho", "raro", "anterior", "viejo", "nuevo"]}))
+    assert f.queued == ["viejo", "nuevo"] and "roto" not in f._pending
+    assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 4,
+                             "why": {"error": 1, "done": 1, "waiting": 1, "queue": 1}}
+    assert logged == ["ajuste.pedir"]
+    assert s.notified == [{"type": "final_state", "videos": {"viejo": "queued", "nuevo": "queued"}}]
+
+
+def test_bulk_asks_the_queue_once(tmp_path):
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: busy is not None)
+    n = []
+    f.queue_ids = lambda: n.append(1) or set()
+    s = _session(tmp_path, Access(owner=True), f)
+    asyncio.run(s._final_pass({"type": "final_pass", "videos": list(trs)}))
+    assert n == [1] and f.queued == ["viejo", "anterior", "raro"]
+
+
+def test_processing_again_clears_old_failures_but_forcing_does_not(tmp_path):
+    import time
+
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs)
+    trs["viejo"].data["final_fail"] = {"n": 2, "t": time.time()}
+    assert f.offer("viejo")  # «Mejorar doblaje»: los fallos siguen hasta que una pasada termine
+    assert trs["viejo"].data["final_fail"]["n"] == 2
+    f._pending.clear()
+    trs["anterior"].data.update(final_fail={"n": 3, "t": time.time()}, final_room=time.time(), final_pending=1)
+    assert f.request("anterior")  # la cola lo procesó de nuevo (on_done)
+    assert not {"final_fail", "final_room"} & trs["anterior"].data.keys()
+
+
+def test_marks_are_written_under_the_transcript_lock(tmp_path):
+    """Transcript.save() de otro hilo recorre el mismo dict: cambiarlo sin su candado rompía el guardado."""
+    import threading
+
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs)
+    f.notify = lambda m: None
+    held = []
+
+    class Dict(dict):
+        def __setitem__(self, k, v):
+            held.append(trs["viejo"]._lock.locked())
+            super().__setitem__(k, v)
+
+    for t in trs.values():
+        t._lock = threading.Lock()
+    trs["viejo"].data = Dict(trs["viejo"].data)
+    f.request("viejo")
+
+    def boom(vid, cancelled=lambda: False):
+        raise RuntimeError("falló")
+    f.run = boom
+    f._one("viejo")
+    assert held and all(held) and trs["viejo"].data["final_fail"]["n"] == 1

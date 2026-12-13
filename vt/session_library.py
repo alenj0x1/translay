@@ -7,7 +7,7 @@ import asyncio
 import json
 from functools import partial
 from pathlib import Path
-from . import events, i18n
+from . import diag, events, i18n
 from .store import _SAFE_ID as _SAFE_VID
 from .dialogs import _dialog_available, pick_folder, pick_save, reveal
 
@@ -266,7 +266,8 @@ class LibraryMixin:
             busy = fit.queue_ids()  # una vez por mensaje: O(videos + cola), no la cola por cada video
             for vid, v in data["videos"].items():
                 try:
-                    if st := fit.state(vid, busy):
+                    dub = (v.get("progress") or {}).get("dub")  # ya calculado arriba: no se calcula dos veces
+                    if st := fit.state(vid, busy, dub):
                         v["final"] = st
                 except Exception:  # noqa: BLE001
                     pass
@@ -288,10 +289,27 @@ class LibraryMixin:
             off = "voice" if not fit or fit.dubber is None else "pref"
             await self.ws.send_json({"type": "final_queued", "count": 0, "skipped": len(vids), "off": off})
             return
-        queued = await asyncio.get_running_loop().run_in_executor(None, lambda: [v for v in vids if fit.offer(v)])
+        def offer_all():
+            busy = fit.queue_ids()  # una vez por pedido, no por cada video
+            queued, why = [], {}
+            for vid in vids:
+                try:
+                    if fit.offer(vid, busy=busy):
+                        queued.append(vid)
+                        continue
+                    r = fit.reason(vid, busy)
+                except Exception:  # noqa: BLE001 — un archivo bloqueado no corta a los demás; queda en app.log
+                    diag.exception("ajuste.pedir")
+                    r = "error"
+                why[r] = why.get(r, 0) + 1
+            return queued, why
+
+        queued, why = await asyncio.get_running_loop().run_in_executor(None, offer_all)
         if queued:
             self.notify({"type": "final_state", "videos": {v: "queued" for v in queued}})
-        await self.ws.send_json({"type": "final_queued", "count": len(queued), "skipped": len(vids) - len(queued)})
+        # why: por qué se saltó cada uno (done · waiting · queue · unfinished · error), para que el aviso lo diga
+        await self.ws.send_json({"type": "final_queued", "count": len(queued), "skipped": len(vids) - len(queued),
+                                 "why": why})
 
     def _hero(self, videos: dict) -> dict | None:
         """Portada: el último video que se estaba viendo y la frase (inglés y español) donde quedó."""

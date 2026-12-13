@@ -475,12 +475,23 @@ const needsFinal = (ids) => ids.filter((id) => lib.videos[id]?.final === "need")
 function improveDub(ids) {
   if (ids.length) send({ type: "final_pass", videos: ids });
 }
+// por qué se saltó cada uno (vt/session_library.py: why): un video solo, uno entre varios o varios
+const FINAL_WHY = {
+  done: [() => t("Ya tiene el doblaje mejorado."), () => t("1 ya tiene el doblaje mejorado."), (n) => t("{n} ya tienen el doblaje mejorado.", { n })],
+  waiting: [() => t("Ya se está mejorando."), () => t("1 ya se está mejorando."), (n) => t("{n} ya se están mejorando.", { n })],
+  queue: [() => t("Está en la cola: se mejora al terminar."), () => t("1 está en la cola: se mejora al terminar."),
+    (n) => t("{n} están en la cola: se mejoran al terminar.", { n })],
+  unfinished: [() => t("Aún no termina de doblarse."), () => t("1 aún no termina de doblarse."), (n) => t("{n} aún no terminan de doblarse.", { n })],
+  error: [() => t("No se pudo pedir. Revisa el registro."), () => t("1 no se pudo pedir."), (n) => t("{n} no se pudieron pedir.", { n })],
+};
 function finalQueued(m) {
   if (m.off === "voice") return toast(t("Mejorar el doblaje necesita el motor de voz."), "warn");
   if (m.off) return toast(t("Activa «Doblaje a tiempo» en Ajustes para mejorar el doblaje."), "warn");
-  if (!m.count) return toast(t("Su doblaje ya está mejorado."), "warn");
-  toast((m.count === 1 ? t("Mejorando el doblaje en segundo plano.") : t("Mejorando el doblaje de {n} videos en segundo plano.", { n: m.count }))
-    + (m.skipped ? " " + (m.skipped === 1 ? t("1 no lo necesita.") : t("{n} no lo necesitan.", { n: m.skipped })) : ""), "ok");
+  const alone = m.count + m.skipped === 1;
+  const why = Object.entries(m.why || {}).filter(([k, n]) => n && FINAL_WHY[k])
+    .map(([k, n]) => FINAL_WHY[k][alone ? 0 : n === 1 ? 1 : 2](n));
+  const head = !m.count ? "" : m.count === 1 ? t("Mejorando el doblaje en segundo plano.") : t("Mejorando el doblaje de {n} videos en segundo plano.", { n: m.count });
+  toast([head, ...why].filter(Boolean).join(" "), m.count ? "ok" : "warn");
 }
 // la pasada final quedó en espera o terminó: el menú y las acciones de la selección lo reflejan
 function finalState(m) {
