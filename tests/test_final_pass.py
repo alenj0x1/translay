@@ -287,3 +287,38 @@ def test_moving_to_plural_never_changes_who_does_what():
     assert not revise.needs_address("You know, I was creating skills and finding it hard.")
     assert not revise.needs_address("Thank you so much for joining us.")
     assert revise.needs_address("If you are watching this, this is a live show.")
+
+
+def test_a_voice_without_an_estimate_speaks_at_its_own_pace():
+    from vt.tts_worker import pick_duration
+
+    assert pick_duration(0.0, {"max_duration": 4.0, "max_slowdown": 1.45, "speech": 4.0}) is None
+
+
+def test_a_sentence_you_edit_while_the_final_pass_runs_is_never_overwritten():
+    """La pasada final tarda minutos: si editas una frase mientras el modelo la revisa o la pasa a plural, queda la
+    tuya (antes la respuesta del modelo, hecha sobre el texto viejo, la pisaba)."""
+    import threading
+
+    from vt import fit
+
+    class Tr:
+        lang, target, data, _lock = "en", "es", {"name": "Live"}, threading.Lock()
+        segments = [{"id": 1, "start": 0.0, "text": "If you are watching this, subscribe.",
+                     "translation": "Si estás viendo esto, suscríbete.", "rev": {"draft": "x"}}]
+
+        def save(self):
+            pass
+
+    tr = Tr()
+
+    def ask(vid, prompts, plan, cancelled, **kw):
+        if kw["max_tokens"] == 4:
+            return ["GROUP"]
+        tr.segments[0].update(translation="Si estás mirando esto, suscríbete ya.", manual=True)  # la editas ahora
+        return ["Si están viendo esto, suscríbanse."]
+
+    f = fit.Fitter.__new__(fit.Fitter)
+    f._ask, f.notify = ask, lambda m: None
+    assert f._address("v", tr, {}, lambda: False) == 0
+    assert tr.segments[0]["translation"] == "Si estás mirando esto, suscríbete ya."

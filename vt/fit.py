@@ -165,7 +165,14 @@ def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] 
 
 def _vram_free() -> int:
     g = hardware._nvidia_smi()
-    return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else 0
+    return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else None  # None: sin dato
+
+
+ROOM_TRIES = 5  # turnos sin lugar en la gráfica (uno por minuto) antes de dejar la pasada para el próximo inicio
+
+
+class NoRoom(RuntimeError):
+    """Otro programa ocupa la gráfica: la pasada queda pendiente (final_pending) y se retoma al abrir la app."""
 
 
 FINAL_PASS = 1  # la pasada final terminó (si la app se cierra en medio, resume() la retoma)
@@ -220,8 +227,9 @@ class Fitter:
         if mark:  # queda anotada en la transcripción: si la app se cierra antes de empezarla, resume() la encuentra
             v = self.vaults.of(vid)
             tr = v.store.open(vid) if v else None
-            if tr and not tr.data.get("final_pending"):
+            if tr and (not tr.data.get("final_pending") or "final_pass" in tr.data):
                 tr.data["final_pending"] = 1
+                tr.data.pop("final_pass", None)  # un video vuelto a procesar: su pasada anterior ya no vale
                 tr.save()
         self._pending.add(vid)
         self._q.put(vid)
@@ -231,6 +239,8 @@ class Fitter:
             vid = self._q.get()
             try:
                 self.run(vid)
+            except NoRoom:
+                pass  # queda con final_pending: se retoma al abrir la app (ya se avisó en la consola)
             except Exception:  # noqa: BLE001 — un video que falla no frena a los demás; queda en app.log
                 diag.exception("ajuste.video")
             finally:
@@ -323,9 +333,10 @@ class Fitter:
         title = getattr(self, "_title", "") or tr.data.get("name", "")
         if getattr(self, "_channel", ""):
             title += f" ({self._channel})"
-        prompts = []
+        prompts, asked = [], []
         for i, s in todo:
             draft = (s.get("fit") or {}).get("draft") or s["translation"]  # lo ya acortado se revisa completo
+            asked.append((draft, s["translation"]))
             before = [x["text"] for x in order[max(0, i - revise.CONTEXT):i]]
             after = [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
             prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after))
@@ -336,12 +347,13 @@ class Fitter:
                 break
             answers = self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=200, temperature=0.0)
             items = []
-            for (_, s), ans in zip(todo[k:k + BATCH], answers):
-                draft = (s.get("fit") or {}).get("draft") or s["translation"]
+            for (_, s), ans, (draft, now) in zip(todo[k:k + BATCH], answers, asked[k:k + BATCH]):
                 new = revise.clean(ans, draft)
-                if not new or s.get("manual"):
+                if not new:
                     continue
                 with tr._lock:
+                    if s.get("manual") or s["translation"] != now:
+                        continue  # la editaste o se volvió a traducir mientras se revisaba: queda la de ahora
                     s["rev"] = {"draft": draft}
                     s.pop("fit", None)
                     s["translation"] = new
@@ -369,6 +381,7 @@ class Fitter:
         who = self._ask(vid, prompts, plan, cancelled, max_tokens=4, temperature=0.0)
         if cancelled():
             return 0
+        asked = {s["id"]: s["translation"] for _, s in todo}
         group = [s for (_, s), w in zip(todo, who) if revise.is_group(w)]
         fixed = self._ask(vid, [revise.plural_prompt(s["text"], s["translation"], tr.target) for s in group], plan,
                           cancelled, max_tokens=200, temperature=0.0) if group else []
@@ -377,9 +390,12 @@ class Fitter:
         items, done = [], 0
         with tr._lock:
             for (_, s), w in zip(todo, who):
-                if w.strip():  # sin respuesta (se acabó el turno): se pregunta la próxima vez
+                # sin respuesta (se acabó el turno) o la frase cambió mientras tanto: se pregunta la próxima vez
+                if w.strip() and s.get("rev") and s["translation"] == asked[s["id"]]:
                     s["rev"]["addr"] = "group" if revise.is_group(w) else "one"
             for s, ans in zip(group, fixed):
+                if s.get("manual") or s["translation"] != asked[s["id"]]:
+                    continue
                 new = revise.clean(ans, s["translation"])
                 # solo si cambió lo que le habla al oyente: «estaba creando» → «estaban creando» cambiaba quién hace qué
                 if new and new != s["translation"] and not s.get("manual") and revise.plural_only(s["translation"], new):
@@ -397,6 +413,7 @@ class Fitter:
         # vuelven al terminar) en turnos de SLICE_S como mucho. Entre turno y turno la GPU pasa por orden de llegada
         # (FairLock) a la cola: el video que estás viendo no espera la pasada final de otro.
         out: list[str] = []
+        misses = 0
         while len(out) < len(prompts) and not cancelled():
             self._wait(cancelled)
             if cancelled():
@@ -405,7 +422,14 @@ class Fitter:
                                      partial(self.agent.complete, vid, prompts[len(out):], cancelled=cancelled,
                                              plan=plan, budget_s=SLICE_S, **kw),
                                      release=self.agent.unload, cancelled=cancelled)
-            if got is None:  # la gráfica no tiene lugar (otro programa): se espera, no se desborda
+            if got is None:  # la gráfica no tiene lugar (otro programa): se reintenta sin frenar a la cola
+                misses += 1
+                if misses > ROOM_TRIES:
+                    print(f"[final] {vid}: la gráfica no tiene lugar; la pasada queda para después", flush=True)
+                    raise NoRoom(vid)
+                t0 = time.monotonic()
+                while time.monotonic() - t0 < 60 and not cancelled():
+                    time.sleep(1)
                 continue
             if not got:
                 break
@@ -447,6 +471,7 @@ class Fitter:
         if not todo:
             return {"tight": 0, "fitted": 0}
         print(f"[final] {vid}: {len(todo)} frases no caben en su tiempo", flush=True)
+        asked = {s["id"]: s["translation"] for s in todo}
         order = sorted(tr.segments, key=lambda s: s["start"])
         pos = {s["id"]: i for i, s in enumerate(order)}
         lang = tr.target
@@ -491,6 +516,8 @@ class Fitter:
             if not verified(v):
                 continue
             with tr._lock:
+                if s.get("manual") or s["translation"] != asked[s["id"]]:
+                    continue  # la editaste (o cambió) mientras se acortaba: queda la tuya
                 s["fit"] = {"draft": s["translation"], **info}
                 s["translation"] = text
             nat[s["id"]] = info["natural"]

@@ -258,7 +258,7 @@ def test_loading_a_model_without_room_asks_the_agent_to_let_go_of_the_gpu():
     free = {"mb": 1500}
     asked = []
 
-    def make_room():
+    def make_room(force=False):
         asked.append(1)
         free["mb"] = 6000
         return True
@@ -270,3 +270,34 @@ def test_loading_a_model_without_room_asks_the_agent_to_let_go_of_the_gpu():
     with res.use("mt"):  # ya hay lugar: no se le pide nada
         pass
     assert asked == [1]
+
+
+def test_a_failure_while_taking_the_gpu_never_leaves_the_queue_waiting():
+    """Si dormir a los demás falla (la voz se cayó), la GPU vuelve a quedar compartida: si no, Whisper, el traductor
+    y la voz esperaban para siempre a que el resumen la soltara."""
+    import pytest
+
+    from vt.resources import Resources
+
+    class M:
+        def load(self): pass
+        def unload(self): raise RuntimeError("voz caída")
+
+    res = Resources(M(), M())
+    with res.use("asr"):
+        pass
+    with pytest.raises(RuntimeError):
+        res.exclusive(4000, lambda: 100, lambda: 1)
+    assert res._shared.is_set()
+
+
+def test_without_a_reading_of_the_card_the_gpu_turn_does_not_wait():
+    """Sin dato de nvidia-smi (None) se duerme a los demás y se corre: no se espera a un lugar que no se puede medir."""
+    from vt.resources import Resources
+
+    class M:
+        def load(self): pass
+        def unload(self): pass
+
+    res = Resources(M(), M())
+    assert res.exclusive(4000, lambda: None, lambda: 7, wait_s=0) == 7

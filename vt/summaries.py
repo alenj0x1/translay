@@ -192,10 +192,11 @@ class Summaries:
                                cancelled=lambda: job.get("cancel", False))
 
         if s.device == "cuda":
-            def free():
-                g = hardware._nvidia_smi()
-                return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else 0
-            result = self.res.exclusive(s.model.vram_mb + summarize.MARGIN_MB, free, work, release=s.unload)
+            from .fit import _vram_free
+
+            # lo pediste tú: se espera hasta 2 minutos a que otro programa suelte la gráfica
+            result = self.res.exclusive(s.model.vram_mb + summarize.MARGIN_MB, _vram_free, work, release=s.unload,
+                                        wait_s=120)
         else:
             result = work()
         if result is None or job.get("cancel"):

@@ -31,6 +31,8 @@ def pick_duration(nat: float, p: dict) -> float | None:
     max_speedup (el resto lo comprime el servidor). Si le sobra tiempo y la persona habla más lento (speech: lo que
     dura la frase original), más pausado hasta max_slowdown, sin pasar de lo que ella habla ni del tope."""
     top = float(p["max_duration"])
+    if nat <= 0:  # sin estimación: a su ritmo
+        return None
     if nat > top:
         return max(top, nat / float(p.get("max_speedup") or 1e9))
     room = min(top, float(p.get("speech") or top))

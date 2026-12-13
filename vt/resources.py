@@ -25,7 +25,7 @@ from contextlib import contextmanager
 DESKTOP_MB = 768
 # lo que ocupa cada modelo al cargarse en la GPU (aprox., con su pico al calcular)
 LOAD_MB = {"asr": 1800, "mt": 700, "tts": 2800}
-ROOM_WAIT_S = 15
+ROOM_WAIT_S = 30
 
 class FairLock:
     """Candado por orden de llegada (el de Python no garantiza turnos): el
@@ -71,7 +71,7 @@ class Resources:
         # Windows, se le pide al agente que suelte la suya (vt/app.py conecta gpu_free y make_room). Sin esto, el agente
         # que conversa y la voz juntos podían pasar los 8 GB y congelar la PC.
         self.gpu_free = None
-        self.make_room = lambda: False
+        self.make_room = lambda force=False: False
         # últimos cálculos (parte, segundos, momento): Rendimiento muestra si algo va lento (vt/perf.py)
         self.recent: deque = deque(maxlen=200)
         threading.Thread(target=self._watch, daemon=True).start()
@@ -106,7 +106,7 @@ class Resources:
                 finally:
                     self.recent.append((parts[0] if parts else "", time.perf_counter() - t, time.time()))
 
-    def exclusive(self, need_mb: int, free_mb, fn, release=None, cancelled=lambda: False, wait_s: float = 600):
+    def exclusive(self, need_mb: int, free_mb, fn, release=None, cancelled=lambda: False, wait_s: float = 20):
         """Ejecuta `fn()` con la GPU para sí (el resumen, vt/summaries.py): nada más calcula mientras
         tanto. Si no hay `need_mb` libres (`free_mb()`), duerme los modelos cargados y los vuelve a
         cargar al terminar: el resumen no cabe junto a la voz en 8 GB, y si no cabe, la GPU desborda a
@@ -117,44 +117,51 @@ class Resources:
         Siempre deja DESKTOP_MB libres para Windows, y si ni durmiendo a los demás hay lugar (otro programa ocupa la
         gráfica), espera hasta wait_s y devuelve None sin cargar nada."""
         need_mb += DESKTOP_MB
+
+        def short() -> bool:  # sin dato de nvidia-smi (None) se toma como falta de lugar: se duerme a los demás
+            f = free_mb()
+            return f is None or f < need_mb
+
         with self.use():
             with self._compute:
                 was: list[str] = []
                 self._shared.clear()
-                if free_mb() < need_mb:
+                try:  # pase lo que pase (una voz caída al dormirla), la GPU vuelve a quedar compartida al salir
+                    # un modelo que ya empezó a cargarse (pasó _shared.wait antes del clear) termina antes de medir
                     for lk in self._part_locks.values():
                         lk.acquire()
                     try:
-                        was = [p for p, on in self._loaded.items() if on]
-                        if "asr" in was:
-                            self.asr.unload()
-                        if "mt" in was:
-                            self.translator.unload()
-                        if "tts" in was and self.tts:
-                            self.tts.offload()
-                        self._loaded = {p: False for p in self._loaded}
+                        if short():
+                            was = [p for p, on in self._loaded.items() if on]
+                            if "asr" in was:
+                                self.asr.unload()
+                            if "mt" in was:
+                                self.translator.unload()
+                            if "tts" in was and self.tts:
+                                self.tts.offload()
+                            self._loaded = {p: False for p in self._loaded}
                     finally:
                         for lk in self._part_locks.values():
                             lk.release()
-                if free_mb() < need_mb and self.tts:
-                    # la voz dormida conserva su contexto de CUDA (~900 MB): si eso falta, se cierra el proceso (el
-                    # próximo uso lo abre de nuevo)
-                    self.tts.offload(deep=True)
-                t0 = time.monotonic()
-                while free_mb() < need_mb:  # otro programa ocupa la gráfica: nunca cargar por encima de lo que hay
-                    if cancelled() or time.monotonic() - t0 > wait_s:
-                        self._shared.set()
-                        if was:
-                            self._wake(was)
-                        return None
-                    time.sleep(5)
-                t = time.perf_counter()
-                try:
-                    return fn()
+                    if short() and self.tts:
+                        # la voz dormida conserva su contexto de CUDA (~900 MB): si eso falta, se cierra el proceso
+                        # (el próximo uso lo abre de nuevo)
+                        self.tts.offload(deep=True)
+                    t0 = time.monotonic()
+                    while (f := free_mb()) is not None and f < need_mb:
+                        # otro programa ocupa la gráfica: nunca cargar por encima de lo que hay. Se espera poco (lo
+                        # que tarda el driver en liberar): quien llama reintenta más tarde sin frenar a la cola
+                        if cancelled() or time.monotonic() - t0 > wait_s:
+                            return None
+                        time.sleep(1)
+                    t = time.perf_counter()
+                    try:
+                        return fn()
+                    finally:
+                        self.recent.append(("sum", time.perf_counter() - t, time.time()))
+                        if release:
+                            release()
                 finally:
-                    self.recent.append(("sum", time.perf_counter() - t, time.time()))
-                    if release:
-                        release()
                     self._shared.set()
                     if was:  # quien los tenía cargados los espera así
                         self._wake(was)
@@ -174,12 +181,17 @@ class Resources:
         try:
             if self.gpu_free() >= need:
                 return
-            self.make_room()
             # el driver libera la memoria de un proceso cerrado (el modelo del agente, la voz) con algo de demora:
-            # cargar enseguida juntaba los dos un instante (el vigilante vio 154 MB libres)
+            # cargar enseguida juntaba los dos un instante (el vigilante vio 154 MB libres). Si el agente está
+            # respondiendo, se le pide de nuevo; pasada la mitad de la espera se corta su respuesta: lo que se
+            # pierde es una respuesta, no la gráfica de Windows
             t0 = time.monotonic()
             while self.gpu_free() < need and time.monotonic() - t0 < ROOM_WAIT_S:
+                self.make_room(force=time.monotonic() - t0 > ROOM_WAIT_S / 2)
                 time.sleep(0.5)
+            if self.gpu_free() < need:
+                print(f"[recursos] {part}: se carga con {self.gpu_free()} MB libres (otro programa ocupa la gráfica)",
+                      flush=True)
         except Exception:
             pass  # sin nvidia-smi: se carga como siempre
 
@@ -189,6 +201,13 @@ class Resources:
         # un candado por modelo: cargar la voz (~20 s la primera vez) no frena a Whisper
         for p in parts:
             with self._part_locks[p]:
+                while not self._loaded[p] and not self._shared.is_set():
+                    # el resumen tomó la GPU entre el wait de arriba y este candado: se espera a que la suelte
+                    self._part_locks[p].release()
+                    try:
+                        self._shared.wait()
+                    finally:
+                        self._part_locks[p].acquire()
                 if self._loaded[p]:
                     continue
                 before = self.state
