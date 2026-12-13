@@ -188,6 +188,12 @@ function onMessage(m) {
         : t("{n} videos completos en la cola de descargas, sin volver a traducir.", { n: m.count }))
         : t("Ya tienen el video completo"), m.count ? "ok" : "warn");
       break;
+    case "final_queued":  // «Mejorar doblaje» (web/js/library.js)
+      finalQueued(m);
+      break;
+    case "final_state":
+      finalState(m);
+      break;
     case "people_saved":
       if (m.vault === state.videoVault) { state.peopleSaved = m.items; renderPeople(); }
       break;

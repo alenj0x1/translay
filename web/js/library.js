@@ -188,7 +188,7 @@ function pendingText(v) {
 // las tarjetas se actualizan en su lugar.
 function shelfSignature() {
   const c = lib.collections.find((x) => x.id === lib.sel);
-  return JSON.stringify([lib.sel, c?.items, [...lib.picked], prefs.lib_channels,
+  return JSON.stringify([lib.sel, c?.items, [...lib.picked], [...lib.picked].map((id) => lib.videos[id]?.final), prefs.lib_channels,
     lib.collections.map((x) => [x.id, x.name, x.items.length]),
     c?.items.map((id) => [lib.videos[id]?.title, lib.videos[id]?.thumb, !!lib.videos[id]?.media])]);
 }
@@ -397,6 +397,8 @@ function renderShelfHead(c) {
         audioOnly(pickedIn(c)).length ? btn(t("Descargar video ({n})", { n: audioOnly(pickedIn(c)).length }), { icon: "film", cls: "import-only",
           title: t("Descarga el video completo de los seleccionados que solo tienen audio"),
           onClick: () => { send({ type: "queue_video", videos: audioOnly(pickedIn(c)) }); lib.picked.clear(); renderLibrary(); } }) : null,
+        needsFinal(pickedIn(c)).length ? btn(t("Mejorar doblaje ({n})", { n: needsFinal(pickedIn(c)).length }), { icon: "mic", cls: "owner-only",
+          onClick: () => { improveDub(needsFinal(pickedIn(c))); lib.picked.clear(); renderLibrary(); } }) : null,
         moveMenu(() => pickedIn(c), () => { lib.picked.clear(); renderLibrary(); }),
         btn(t("Eliminar"), { icon: "trash", variant: "danger", cls: "owner-only", onClick: async () => {
           const ids = pickedIn(c);
@@ -466,6 +468,40 @@ const pickedIn = (c) => c.items.filter((id) => lib.picked.has(id));
 const downloaded = (ids) => ids.filter((id) => lib.videos[id]?.media);
 // los que se descargaron solo con el audio (y aún no se pidió su video)
 const audioOnly = (ids) => ids.filter((id) => lib.videos[id]?.audio_only && isRemote(lib.videos[id]) && !jobOf(id)?.fetch_video);
+
+// los ya doblados a los que les falta la pasada final (vt/fit.py: personas, traducción revisada, frases a tiempo)
+const needsFinal = (ids) => ids.filter((id) => lib.videos[id]?.final === "need");
+// «Mejorar doblaje»: el servidor salta los que no la necesitan y responde final_queued
+function improveDub(ids) {
+  if (ids.length) send({ type: "final_pass", videos: ids });
+}
+// por qué se saltó cada uno (vt/session_library.py: why): un video solo, uno entre varios o varios
+const FINAL_WHY = {
+  done: [() => t("Ya tiene el doblaje mejorado."), () => t("1 ya tiene el doblaje mejorado."), (n) => t("{n} ya tienen el doblaje mejorado.", { n })],
+  waiting: [() => t("Ya se está mejorando."), () => t("1 ya se está mejorando."), (n) => t("{n} ya se están mejorando.", { n })],
+  queue: [() => t("Está en la cola: se mejora al terminar."), () => t("1 está en la cola: se mejora al terminar."),
+    (n) => t("{n} están en la cola: se mejoran al terminar.", { n })],
+  unfinished: [() => t("Aún no termina de doblarse."), () => t("1 aún no termina de doblarse."), (n) => t("{n} aún no terminan de doblarse.", { n })],
+  error: [() => t("No se pudo pedir. Revisa el registro."), () => t("1 no se pudo pedir."), (n) => t("{n} no se pudieron pedir.", { n })],
+};
+function finalQueued(m) {
+  if (m.off === "voice") return toast(t("Mejorar el doblaje necesita el motor de voz."), "warn");
+  if (m.off) return toast(t("Activa «Doblaje a tiempo» en Ajustes para mejorar el doblaje."), "warn");
+  const alone = m.count + m.skipped === 1;
+  const why = Object.entries(m.why || {}).filter(([k, n]) => n && FINAL_WHY[k])
+    .map(([k, n]) => FINAL_WHY[k][alone ? 0 : n === 1 ? 1 : 2](n));
+  const head = !m.count ? "" : m.count === 1 ? t("Mejorando el doblaje en segundo plano.") : t("Mejorando el doblaje de {n} videos en segundo plano.", { n: m.count });
+  toast([head, ...why].filter(Boolean).join(" "), m.count ? "ok" : "warn");
+}
+// la pasada final quedó en espera o terminó: el menú y las acciones de la selección lo reflejan
+function finalState(m) {
+  for (const [id, st] of Object.entries(m.videos || {})) {
+    const v = lib.videos[id];
+    if (!v) continue;
+    if (st) v.final = st; else delete v.final;
+  }
+  if (lib.picked.size) softRenderLibrary();
+}
 
 function openPicked(c) {
   const ids = pickedIn(c);

@@ -7,7 +7,7 @@ import asyncio
 import json
 from functools import partial
 from pathlib import Path
-from . import events, i18n
+from . import diag, events, i18n
 from .store import _SAFE_ID as _SAFE_VID
 from .dialogs import _dialog_available, pick_folder, pick_save, reveal
 
@@ -261,7 +261,55 @@ class LibraryMixin:
                     v["progress"] = self.processor.progress(vid)
                 except Exception:
                     v["progress"] = {"asr": 0, "dub": 0}
+        fit = getattr(self.processor, "fitter", None) if self.access.owner else None
+        if fit:  # «Mejorar doblaje»: los que necesitan la pasada final o la esperan (solo el dueño la pide)
+            busy = fit.queue_ids()  # una vez por mensaje: O(videos + cola), no la cola por cada video
+            for vid, v in data["videos"].items():
+                try:
+                    dub = (v.get("progress") or {}).get("dub")  # ya calculado arriba: no se calcula dos veces
+                    if st := fit.state(vid, busy, dub):
+                        v["final"] = st
+                except Exception:  # noqa: BLE001
+                    pass
         await self.ws.send_json({"type": "library", **data})
+
+    async def _final_pass(self, m: dict):
+        """«Mejorar doblaje»: la pasada final (vt/fit.py) de los videos elegidos que la necesitan; el resto se salta.
+        Solo ids de la biblioteca abierta, sin repetir y hasta MAX_OFFER (el dueño: OWNER_ONLY en vt/session.py)."""
+        from .fit import MAX_OFFER
+
+        fit = getattr(self.processor, "fitter", None)
+        raw = m.get("videos")
+        if not isinstance(raw, list):
+            return
+        lib = self.vault.library.data["videos"]
+        vids = list(dict.fromkeys(v for v in raw[:MAX_OFFER] if isinstance(v, str) and v in lib))
+        if not fit or not fit.enabled():
+            # off: sin motor de voz no hay con qué doblar de nuevo; si no, «Doblaje a tiempo» está apagado
+            off = "voice" if not fit or fit.dubber is None else "pref"
+            await self.ws.send_json({"type": "final_queued", "count": 0, "skipped": len(vids), "off": off})
+            return
+        def offer_all():
+            busy = fit.queue_ids()  # una vez por pedido, no por cada video
+            queued, why = [], {}
+            for vid in vids:
+                try:
+                    if fit.offer(vid, busy=busy):
+                        queued.append(vid)
+                        continue
+                    r = fit.reason(vid, busy)
+                except Exception:  # noqa: BLE001 — un archivo bloqueado no corta a los demás; queda en app.log
+                    diag.exception("ajuste.pedir")
+                    r = "error"
+                why[r] = why.get(r, 0) + 1
+            return queued, why
+
+        queued, why = await asyncio.get_running_loop().run_in_executor(None, offer_all)
+        if queued:
+            self.notify({"type": "final_state", "videos": {v: "queued" for v in queued}})
+        # why: por qué se saltó cada uno (done · waiting · queue · unfinished · error), para que el aviso lo diga
+        await self.ws.send_json({"type": "final_queued", "count": len(queued), "skipped": len(vids) - len(queued),
+                                 "why": why})
 
     def _hero(self, videos: dict) -> dict | None:
         """Portada: el último video que se estaba viendo y la frase (inglés y español) donde quedó."""

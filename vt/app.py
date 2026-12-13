@@ -7,6 +7,7 @@ import re
 import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 from . import __version__, capture
@@ -25,6 +26,19 @@ from .resources import Resources
 from .vaults import Vaults
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def queue_ids(processor) -> set[str]:
+    """Los videos que la cola tiene en espera o procesando (una vez por mensaje de la biblioteca, vt/session_library.py)."""
+    return {j["id"] for j in processor.data["jobs"] if j.get("state") in ("en cola", "procesando")}
+
+
+def final_ready(processor, vid: str, busy: set | None = None, dub: float | None = None) -> bool:
+    """¿Listo para la pasada final (vt/fit.py)? Doblado entero y fuera de la cola: la cola la pide al terminarlo
+    (on_done). busy: queue_ids ya calculado (si no, se calcula); dub: el avance doblado ya calculado."""
+    if vid in (queue_ids(processor) if busy is None else busy):
+        return False
+    return (processor.progress(vid)["dub"] if dub is None else dub) >= 0.99
 
 
 def main():
@@ -456,6 +470,8 @@ def main():
                     media=processor._media)
     processor.fitter = fitter
     fitter.queue_busy = lambda vid: processor.current not in (None, vid)  # la cola va primero
+    fitter.ready = partial(final_ready, processor)
+    fitter.queue_ids = partial(queue_ids, processor)
     if hw.get("gpu"):  # sin lugar en la gráfica para Whisper o la voz: el agente suelta la suya (vt/resources.py)
         res.gpu_free, res.make_room = _vram_free, processor.agent.yield_gpu
     resume = threading.Timer(30, fitter.resume)  # las pasadas finales que quedaron a medias
