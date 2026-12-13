@@ -267,6 +267,7 @@ class Fitter:
             print(f"[final] {vid}: el modelo de este equipo no revisa ni acorta traducciones", flush=True)
         else:
             out["revised"] = self._revise(vid, tr, plan, cancelled)
+            out["plural"] = self._address(vid, tr, plan, cancelled)
         mark("revise")
         nat = self._natural(tr, cancelled)
         mark("natural")
@@ -349,6 +350,46 @@ class Fitter:
             tr.save()
             if items:
                 self.notify({"type": "bg", "video": vid, "msg": {"type": "translations", "items": items}})
+        return done
+
+    def _address(self, vid: str, tr, plan: dict, cancelled) -> int:
+        """El trato: en cada frase revisada que le habla a alguien («you»), pregunta si es a una persona o a varias (el
+        público del video); si es a varias, la pasa a plural sin cambiar nada más (vt/revise.py, tools/lab/address.py).
+        Queda anotado en rev["addr"] para no preguntar de nuevo."""
+        from . import revise
+
+        title = getattr(self, "_title", "") or tr.data.get("name", "")
+        order = sorted(tr.segments, key=lambda s: s["start"])
+        todo = [(i, s) for i, s in enumerate(order) if s.get("rev") and not s.get("manual") and "addr" not in s["rev"]
+                and revise.needs_address(s["text"])]
+        if not todo or cancelled() or tr.lang != "en" or tr.target not in revise.PLURAL:
+            return 0
+        prompts = [revise.address_prompt(title, [x["text"] for x in order[max(0, i - revise.CONTEXT):i]], s["text"],
+                                         [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]) for i, s in todo]
+        who = self._ask(vid, prompts, plan, cancelled, max_tokens=4, temperature=0.0)
+        if cancelled():
+            return 0
+        group = [s for (_, s), w in zip(todo, who) if revise.is_group(w)]
+        fixed = self._ask(vid, [revise.plural_prompt(s["text"], s["translation"], tr.target) for s in group], plan,
+                          cancelled, max_tokens=200, temperature=0.0) if group else []
+        if cancelled():
+            return 0
+        items, done = [], 0
+        with tr._lock:
+            for (_, s), w in zip(todo, who):
+                if w.strip():  # sin respuesta (se acabó el turno): se pregunta la próxima vez
+                    s["rev"]["addr"] = "group" if revise.is_group(w) else "one"
+            for s, ans in zip(group, fixed):
+                new = revise.clean(ans, s["translation"])
+                # solo si cambió lo que le habla al oyente: «estaba creando» → «estaban creando» cambiaba quién hace qué
+                if new and new != s["translation"] and not s.get("manual") and revise.plural_only(s["translation"], new):
+                    s["translation"] = new
+                    items.append({"id": s["id"], "translation": new})
+                    done += 1
+        tr.save()
+        if items:
+            self.notify({"type": "bg", "video": vid, "msg": {"type": "translations", "items": items}})
+        print(f"[final] {vid}: {len(group)} frases le hablan a varios, {done} pasadas a plural", flush=True)
         return done
 
     def _ask(self, vid, prompts, plan, cancelled, **kw) -> list[str]:

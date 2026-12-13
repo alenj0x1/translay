@@ -219,6 +219,45 @@ def test_a_finished_video_waits_for_its_final_pass_across_restarts(tmp_path):
     assert queued == ["new"]  # ni la terminada ni una vieja de antes de esta versión
 
 
+def test_a_sentence_said_to_the_audience_is_moved_to_plural():
+    """«If you're watching this» en un en vivo: el paso de trato pregunta a quién le habla y, si es a varios, la pasa a
+    plural; la que le habla a una persona queda igual y ninguna se pregunta dos veces."""
+    import threading
+
+    from vt import fit
+
+    class Tr:
+        lang, target, data, _lock = "en", "es", {"name": "Live from AI Engineer Paris!"}, threading.Lock()
+        segments = [
+            {"id": 1, "start": 0.0, "text": "But if you are watching this, this is a live show.",
+             "translation": "Pero si estás viendo esto, es un programa en vivo.", "rev": {"draft": "x"}},
+            {"id": 2, "start": 3.0, "text": "Very glad to meet you, Michael.",
+             "translation": "Me alegro de conocerte, Michael.", "rev": {"draft": "y"}},
+            {"id": 3, "start": 6.0, "text": "We are building crazy things.", "translation": "Construimos cosas.",
+             "rev": {"draft": "z"}},
+        ]
+
+        def save(self):
+            pass
+
+    asked = []
+
+    def ask(vid, prompts, plan, cancelled, **kw):
+        asked.append(len(prompts))
+        if kw["max_tokens"] == 4:
+            return ["GROUP" if "watching" in p[0]["content"].split("Sentence:")[1] else "PERSON" for p in prompts]
+        return ["Pero si están viendo esto, es un programa en vivo." for _ in prompts]
+
+    f = fit.Fitter.__new__(fit.Fitter)
+    f._ask, f.notify = ask, lambda m: None
+    tr = Tr()
+    assert f._address("v", tr, {}, lambda: False) == 1
+    assert tr.segments[0]["translation"].startswith("Pero si están viendo")
+    assert tr.segments[1]["translation"] == "Me alegro de conocerte, Michael."
+    assert asked == [2, 1]  # la tercera no le habla a nadie: ni se pregunta
+    assert f._address("v", tr, {}, lambda: False) == 0 and asked == [2, 1]  # ya preguntadas
+
+
 def test_a_slow_speaker_gets_a_slower_dub_up_to_what_they_speak():
     """La voz se pide más pausada cuando a la frase le sobra tiempo (hasta ×1,45), nunca más allá de lo que habla la
     persona ni del espacio; si no cabe, más rápida."""
@@ -230,3 +269,21 @@ def test_a_slow_speaker_gets_a_slower_dub_up_to_what_they_speak():
     assert pick_duration(5.6, {**p, "speech": 5.7}) is None  # ya cabe justo: a su ritmo
     assert pick_duration(14.0, p) == 12.0  # no cabe: más rápida
     assert pick_duration(5.6, {"max_duration": 12.0}) is None  # sin max_slowdown, a su ritmo
+
+
+def test_moving_to_plural_never_changes_who_does_what():
+    """La reescritura a plural solo puede cambiar lo que le habla al oyente: «estaba creando… me resultaba» pasado a
+    «estaban creando… les resultaba» cambiaba quién hace qué y se descarta. Y «you know» no es hablarle a alguien."""
+    from vt import revise
+
+    assert revise.plural_only("Pero si estás viendo esto, es en vivo.", "Pero si están viendo esto, es en vivo.")
+    assert revise.plural_only("Si quieres usarlo, te diría que deberías.", "Si quieren usarlo, les diría que deberían.")
+    assert not revise.plural_only("Sabes, estaba creando habilidades y me costaba.",
+                                  "Sabes, estaban creando habilidades y les costaba.")
+    assert not revise.plural_only("Así que estaba improvisando.", "Así que estaban improvisando.")
+    assert revise.plural_only("Si no puedes asistir, espero que te des una idea y aprendas algo.",
+                              "Si no pueden asistir, espero que se den una idea y aprendan algo.")
+    assert not revise.plural_only("Ser muy eficiente con el contexto.", "Ser muy eficientes con el contexto.")
+    assert not revise.needs_address("You know, I was creating skills and finding it hard.")
+    assert not revise.needs_address("Thank you so much for joining us.")
+    assert revise.needs_address("If you are watching this, this is a live show.")

@@ -20,14 +20,19 @@ AFTER = 1  # la frase siguiente: aclara una palabra mal oída («Jack's leader»
 _LANGS = {"es": "Latin American Spanish", "pt": "Brazilian Portuguese", "en": "English", "ja": "Japanese",
           "ko": "Korean", "it": "Italian"}
 RULES = ("Keep names of people, nicknames, companies, products, models and code exactly as in the source; never "
-         "translate a name. Address one listener with «{you}», but keep «{yall}» when the speaker talks to several "
-         "people (all of you, you guys, listeners, an audience). Keep every idea of the source: do not drop, add or "
-         "soften anything.")
-# «tú» a secas convertía «all of you» en «a ti» y «listeners» en «ti»: el plural se conserva
+         "translate a name. Address the one person the speaker talks to with «{you}», and a general «you» meaning "
+         "anyone too. Use «{yall}» when the speaker talks to several people: you guys, all of you, everyone here, "
+         "and the audience or the viewers of the video or the live stream («if you're watching this», «if you "
+         "can't attend», «for those of you», «let us know», «we'll show you», «subscribe»). Keep every idea of the "
+         "source: do not drop, add or soften anything.")
+# «tú» a secas convertía «all of you» en «a ti» y «listeners» en «ti»; y sin ejemplos del público, «if you're watching
+# this» y «if you aren't able to attend» de un en vivo quedaban en singular (tools/lab/address.py)
 _YOU = {"es": ("tú", "ustedes"), "pt": ("você", "vocês")}
+PLURAL = _YOU  # idiomas de destino con un trato plural que el paso de trato sabe pedir
 # variante de cada idioma (tools/lab/final_check.py: «Vale», «al cien por cien», «personas que están molestos»)
-LANG_RULES = {"es": "Use neutral Latin American Spanish, never words only used in Spain (vale as «okay», vosotros, "
-                    "cien por cien, coger, ordenador, móvil). Check gender and number agreement.",
+LANG_RULES = {"es": "Use neutral Latin American Spanish, never words only used in Spain (vale as «okay», cien por "
+                    "cien, coger, ordenador, móvil) and never vosotros or its forms (os, contaros, vuestro). Check "
+                    "gender and number agreement and object pronouns («que te ayude a ti», not «que ayude a ti»).",
               "pt": "Use Brazilian Portuguese, never European Portuguese words or forms."}
 
 
@@ -47,6 +52,91 @@ def prompt(title: str, before: list[str], src: str, draft: str, src_lang: str, l
             f"a dropped negation, unnatural or literal wording. Then write the corrected {name} translation as a "
             f"native speaker would say it, changing only what is wrong. {rules} Reply with the translation only.")
     return [{"role": "user", "content": text}]
+
+
+# Trato: la revisión casi nunca corregía un «tú» del borrador dicho al público («if you're watching this», «if you
+# can't attend», «let us take you»): un paso aparte pregunta a quién le habla y, si es a varios, pasa la frase a plural
+# (tools/lab/address.py).
+_YOU_EN = re.compile(r"\b(you|your|yours|yourself|yourselves)\b", re.I)
+
+
+# muletillas y fórmulas que no le hablan a nadie en particular: «you know» en una charla de dos quedaba «ya saben»
+_FILLER = re.compile(r"\b(you know|you see|mind you|if you will|thank you|see you)\b", re.I)
+
+
+def needs_address(src: str) -> bool:
+    """Frases en que vale la pena preguntar: el original le habla a alguien («you», sin contar las muletillas). La
+    respuesta es una palabra."""
+    return bool(_YOU_EN.search(_FILLER.sub(" ", src)))
+
+
+def address_prompt(title: str, before: list[str], src: str, after: list[str] | None = None) -> list[dict]:
+    ctx = "\n".join(f"- {b}" for b in before)
+    nxt = "".join(f"\nNext sentence: {a}" for a in after or [])
+    text = (f"Video: {title}\nSentences before:\n{ctx}\n\nSentence: {src}{nxt}\n\nWho does «you» in the sentence "
+            f"refer to? PERSON: the one person the speaker is talking with. GROUP: several people the speaker talks to, "
+            f"or the audience, the listeners or the viewers of the video or the live stream. ANYONE: people in "
+            f"general, not someone in particular. Answer with one word: PERSON, GROUP or ANYONE.")
+    return [{"role": "user", "content": text}]
+
+
+_SECOND = {"tu", "tus", "te", "ti", "contigo", "tuyo", "tuya", "tuyos", "tuyas"}
+_PLURAL_WORDS = {"ustedes", "les", "los", "las", "su", "sus", "a", "se"}
+
+
+def _norm(w: str) -> str:
+    import unicodedata
+
+    w = unicodedata.normalize("NFKD", w.lower())
+    return "".join(c for c in w if not unicodedata.combining(c))
+
+
+def _words(t: str) -> list[str]:
+    return [_norm(w) for w in re.findall(r"\w+", t)]
+
+
+def plural_only(old: str, new: str) -> bool:
+    """La reescritura a plural cambió solo lo que le habla al oyente. En una charla, «I was creating skills… I was
+    finding it difficult» pasó de «estaba creando… me resultaba» a «estaban creando… les resultaba»: cambió quién
+    hace qué. Cada palabra cambiada del original tiene que ser de segunda persona (tú, te, tu…, o un verbo como
+    puedes, sabes, mira) y cada palabra nueva, su plural (pueden, saben, miren, ustedes, les, su…)."""
+    import difflib
+
+    a, b = _words(old), _words(new)
+
+    def second(w: str) -> bool:
+        return w in _SECOND or (len(w) >= 3 and w.endswith("s"))  # «des», «vas», «das»
+
+    def plural(w: str, like: str | None) -> bool:
+        if w in _PLURAL_WORDS:
+            return True
+        return (w.endswith(("n", "nse", "nme", "nlo", "nla", "nles", "nnos")) and
+                (like is None or w[:2] == like[:2]))  # «des» → «den»: la raíz puede cambiar en la tercera letra
+
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        olds, news = a[i1:i2], b[j1:j2]
+        if any(not second(w) for w in olds):
+            return False
+        for k, w in enumerate(news):
+            if not plural(w, olds[k] if k < len(olds) else (olds[-1] if olds else None)):
+                return False
+    return True
+
+
+def is_group(answer: str) -> bool:
+    return (answer or "").strip().upper().startswith("GROUP")
+
+
+def plural_prompt(src: str, text: str, lang: str) -> list[dict]:
+    name = _LANGS.get(lang, lang)
+    _, yall = _YOU.get(lang, ("you", "you all"))
+    extra = f" {LANG_RULES[lang]}" if LANG_RULES.get(lang) else ""
+    msg = (f"Source: {src}\n{name} translation: {text}\n\nThe speaker is talking to several people (the audience). "
+           f"Rewrite the translation addressing them in plural with «{yall}» (its verb forms and pronouns), changing "
+           f"nothing else.{extra} Reply with the translation only.")
+    return [{"role": "user", "content": msg}]
 
 
 def clean(answer: str, draft: str) -> str | None:
