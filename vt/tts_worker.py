@@ -25,6 +25,19 @@ from vt.langs import LANGS  # noqa: E402
 LANG_NAMES = {c: l.tts for c, l in LANGS.items()}  # OmniVoice pide el nombre en inglés («Portuguese»)
 
 
+
+def pick_duration(nat: float, p: dict) -> float | None:
+    """Cuánto tiempo pedirle al motor (None: su ritmo natural). Si no cabe en max_duration, más rápido, pero no más de
+    max_speedup (el resto lo comprime el servidor). Si le sobra tiempo y la persona habla más lento (speech: lo que
+    dura la frase original), más pausado hasta max_slowdown, sin pasar de lo que ella habla ni del tope."""
+    top = float(p["max_duration"])
+    if nat > top:
+        return max(top, nat / float(p.get("max_speedup") or 1e9))
+    room = min(top, float(p.get("speech") or top))
+    if p.get("max_slowdown") and nat * 1.05 < room:
+        return min(room, nat * float(p["max_slowdown"]))
+    return None
+
 class Chatterbox:
     def __init__(self, device):
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
@@ -171,11 +184,9 @@ class OmniVoice:
             # pide más de lo natural: estirar una frase corta la llenaba de suspiros y pedazos de sílaba al final
             nat = self.estimate([text], ref, ref_text, p)[0]
             self.info["natural"] = round(nat, 3)
-            top = float(p["max_duration"])
-            if nat > top:  # más rápido, pero no más de max_speedup (el resto lo comprime el servidor)
-                kw["duration"] = max(top, nat / float(p.get("max_speedup") or 1e9))
-            elif p.get("max_slowdown") and nat * 1.05 < top:  # le sobra tiempo: un poco más pausado, sin pasar del tope
-                kw["duration"] = min(top, nat * float(p["max_slowdown"]))
+            d = pick_duration(nat, p)
+            if d is not None:
+                kw["duration"] = d
         y = np.asarray(self.model.generate(**kw)[0], np.float32).reshape(-1)
         _trim_gpu_cache()
         return y

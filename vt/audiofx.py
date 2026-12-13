@@ -97,6 +97,33 @@ def trim_tail(x: np.ndarray, sr: int, below_db: float = 18, flat_db: float = 3, 
     return x[:b] if len(x) - b >= int(min_cut_s * sr) else x
 
 
+def speech_runs(x: np.ndarray, sr: int, min_gap_s: float = 0.12, above_floor_db: float = 10,
+                below_peak_db: float = 32, frame_s: float = 0.02) -> list[tuple[float, float]]:
+    """Tramos con voz (en s): tramas sobre el piso del propio clip (percentil 10) y a menos de below_peak_db de su
+    máximo (ver thr); los huecos menores que min_gap_s se unen. Sirve igual para la frase original (con ruido de fondo) y para
+    el doblaje (casi en silencio entre palabras)."""
+    n = int(sr * frame_s)
+    k = len(x) // n
+    if k < 3:
+        return []
+    db = 10 * np.log10(np.mean(x[: k * n].reshape(k, n) ** 2, axis=1) + 1e-12)
+    # sobre el piso, pero nunca a menos de 18 dB del máximo: en un clip casi sin pausas el percentil 10 ya es voz
+    thr = max(db.max() - below_peak_db, min(np.percentile(db, 10) + above_floor_db, db.max() - 18))
+    on = db > thr
+    runs, start = [], None
+    for i, v in enumerate(np.append(on, False)):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            a, b = start * frame_s, i * frame_s
+            if runs and a - runs[-1][1] < min_gap_s:
+                runs[-1] = (runs[-1][0], b)
+            else:
+                runs.append((a, b))
+            start = None
+    return runs
+
+
 # --------------------------------------------------------------- resample
 def _kaiser_sinc(up: int, down: int, half_taps: int = 16, beta: float = 8.0) -> np.ndarray:
     cutoff = 0.95 / max(up, down)  # en fracción de la frecuencia de muestreo alta / 2

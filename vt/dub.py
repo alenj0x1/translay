@@ -96,7 +96,10 @@ class Dubber:
         self.audio_root = data_root / "audio"
         self.voice_root = data_root / "voices"
         self.max_rate = max_rate
-        self.max_slowdown = 1.0  # >1: a una frase que le sobra tiempo se le pide hasta esto más lenta (tools/lab/timed_dub.py «slow»)
+        # una persona que habla lento: a la frase que le sobra tiempo se le pide hasta un 45 % más (sin pasar de lo que
+        # la persona habla). En las 40 frases con más silencio de dos videos, la voz original sin doblar bajó de 35 % a
+        # 19 % y la naturalidad no bajó (UTMOS 2,97 → 3,08; Whisper sin palabras de más; tools/lab/follow_pauses.py)
+        self.max_slowdown = 1.45
         # parámetros de la voz (los perfiles de rendimiento bajan los pasos en equipos chicos)
         self.tts_params = {"num_step": 16}
         self.timing = "natural"  # "fixed": la duración de la frase original (la política anterior, para el lab)
@@ -222,6 +225,7 @@ class Dubber:
             timing = {"max_duration": self.max_duration(slot), "max_speedup": MAX_SPEEDUP}
             if self.max_slowdown > 1:
                 timing["max_slowdown"] = self.max_slowdown
+                timing["speech"] = round(seg["end"] - seg["start"], 2)
         else:  # motores sin estimador de duración: el tope de antes
             timing["duration"] = self.target_duration(seg, slot)
         y, sr, gpu = self.tts.synth(speakable(text), ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",

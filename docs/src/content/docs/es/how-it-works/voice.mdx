@@ -16,7 +16,7 @@ Cada frase se dobla con la voz de quien la dice. `vt/dub.py` (`Dubber`) toma la 
 1. Elegir la referencia: la de la persona, la de otra que elegiste en «Personas» o la más parecida si aún no tiene.
 2. Calcular el espacio disponible hasta la frase siguiente.
 3. Sintetizar con OmniVoice (16 pasos), limpiando antes la referencia si es ruidosa.
-4. A su ritmo natural; si no cabe, algo más rápido y luego WSOLA. Recortar silencios.
+4. A su ritmo natural, o más pausado si la persona habla lento; si no cabe, algo más rápido y luego WSOLA. Recortar silencios.
 5. Igualar la sonoridad a la de la voz original y guardar el WAV.
 6. Al terminar el video, decir con menos palabras las frases que no cupieron y volver a doblarlas ([Duración](#duración)).
 
@@ -81,7 +81,8 @@ El español suele ser más largo que el inglés, y una voz que se acelera para c
 | Paso | Regla |
 |---|---|
 | Espacio disponible | Hasta el inicio de la frase siguiente, menos 0,08 s (al menos 0,4 s). Si aún no hay frase siguiente, la duración de la frase más 0,3 s (`vt/dub.py` › `slot`). |
-| Ritmo natural | OmniVoice estima cuánto tarda el texto con esa voz, por el largo del texto frente al de la referencia y la duración de la referencia, sin generar audio (`estimate` en `vt/tts_worker.py`). Nunca se le pide más que eso: estirar una frase corta a la duración de la original la llenaba de suspiros y pedazos de sílaba al final. |
+| Ritmo natural | OmniVoice estima cuánto tarda el texto con esa voz, por el largo del texto frente al de la referencia y la duración de la referencia, sin generar audio (`estimate` en `vt/tts_worker.py`). Estirar una frase corta a la duración de la original, por larga que fuera, la llenaba de suspiros y pedazos de sílaba al final. |
+| Si la persona habla lento | Una persona que habla lento (11 s para una frase que la voz dice en 5,6) dejaba el doblaje callado mientras ella seguía. Cuando a una frase le sobra tiempo, al motor se le pide hasta 1,45 veces su ritmo natural, nunca más que lo que dura la frase original (`pick_duration` en `vt/tts_worker.py`, `Dubber.max_slowdown`). En las 40 frases con más silencio de dos videos (`tools/lab/follow_pauses.py`), la voz original sin doblaje bajó del 35 % al 19 %; la naturalidad no bajó (UTMOS 2,97 → 3,08) y Whisper no oyó palabras ni sonidos de más al final. Estirar con WSOLA en cambio la bajaba (`tools/lab/slow_dub.py`), y alargar solo las pausas del doblaje para seguir las de la persona sumaba menos de un punto una vez que el motor habla más lento. |
 | Si no cabe | El motor acelera hasta 1,15 veces; lo que aún falte, WSOLA lo comprime hasta 1,25 veces. La frase registra `dub.natural` (lo que habría durado) y `dub.slot`. |
 | Recorte | Silencios de los bordes, dejando 0,03 s, y el ruido de sala que la voz clonada deja al final: con una referencia grabada en una sala, el motor clona también su ruido y, cuando la frase termina antes que el audio, dejaba 0,5 a 1 s de ese piso, unos 25 dB bajo la voz. Si los últimos 0,3 s son planos y están 18 dB o más bajo la voz, `trim_tail` (`vt/audiofx.py`) corta donde el sonido vuelve a subir, dejando 0,06 s. En 80 frases de *Intro to LLMs*, el sonido después de la última palabra bajó del 7,5 % al 2,5 % sin perder ninguna palabra. |
 | Con menos palabras | Parte de la [pasada final](#la-pasada-final): las frases cuyo ritmo natural pasa su espacio en más de 15 % (hasta ahí no se nota la aceleración del motor). |

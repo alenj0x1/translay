@@ -217,3 +217,16 @@ def test_a_finished_video_waits_for_its_final_pass_across_restarts(tmp_path):
     f._pending.clear(), queued.clear()  # la app se cerró antes de empezarla
     f.resume()
     assert queued == ["new"]  # ni la terminada ni una vieja de antes de esta versión
+
+
+def test_a_slow_speaker_gets_a_slower_dub_up_to_what_they_speak():
+    """La voz se pide más pausada cuando a la frase le sobra tiempo (hasta ×1,45), nunca más allá de lo que habla la
+    persona ni del espacio; si no cabe, más rápida."""
+    from vt.tts_worker import pick_duration
+
+    p = {"max_duration": 12.0, "max_speedup": 1.2, "max_slowdown": 1.45}
+    assert pick_duration(5.6, {**p, "speech": 11.5}) == 5.6 * 1.45  # habla lento: 8,1 s en vez de 5,6
+    assert pick_duration(5.6, {**p, "speech": 6.5}) == 6.5  # hasta lo que habla, no la pausa que sigue
+    assert pick_duration(5.6, {**p, "speech": 5.7}) is None  # ya cabe justo: a su ritmo
+    assert pick_duration(14.0, p) == 12.0  # no cabe: más rápida
+    assert pick_duration(5.6, {"max_duration": 12.0}) is None  # sin max_slowdown, a su ritmo

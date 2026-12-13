@@ -16,7 +16,7 @@ Each sentence is dubbed with the voice of whoever says it. `vt/dub.py` (`Dubber`
 1. Choose the reference: the person's own, that of another person you chose in "Personas" (People), or the most similar one if they don't have one yet.
 2. Compute the available space until the next sentence.
 3. Synthesize with OmniVoice (16 steps), cleaning the reference first if it is noisy.
-4. At its natural pace; if it doesn't fit, a little faster and then WSOLA. Trim silences.
+4. At its natural pace, or slower for a slow speaker; if it doesn't fit, a little faster and then WSOLA. Trim silences.
 5. Match the loudness to that of the original voice and save the WAV.
 6. When the video finishes, say the sentences that didn't fit with fewer words and dub them again ([Duration](#duration)).
 
@@ -81,7 +81,8 @@ Spanish tends to be longer than English, and a voice that speeds up to fit sound
 | Step | Rule |
 |---|---|
 | Available space | Up to the start of the next sentence, minus 0.08 s (at least 0.4 s). If there is no next sentence yet, the sentence's duration plus 0.3 s (`vt/dub.py` › `slot`). |
-| Natural pace | OmniVoice estimates how long the text takes with that voice, from the length of the text against that of the reference and the reference's duration, without generating audio (`estimate` in `vt/tts_worker.py`). It is never asked for more than that: stretching a short sentence to the original's length filled it with breaths and bits of syllables at the end. |
+| Natural pace | OmniVoice estimates how long the text takes with that voice, from the length of the text against that of the reference and the reference's duration, without generating audio (`estimate` in `vt/tts_worker.py`). Stretching a short sentence to the original's length, however long, filled it with breaths and bits of syllables at the end. |
+| If the person speaks slowly | A slow speaker (11 s for a sentence the voice says in 5.6) left the dub silent while they kept talking. When a sentence has time to spare, the engine is asked for up to 1.45 times its natural pace, never longer than the original sentence (`pick_duration` in `vt/tts_worker.py`, `Dubber.max_slowdown`). On the 40 sentences with the most silence of two videos (`tools/lab/follow_pauses.py`), the original speech left without dub went from 35% to 19%; naturalness didn't drop (UTMOS 2.97 → 3.08) and Whisper heard no extra words or sounds at the end. Stretching with WSOLA instead lowered it (`tools/lab/slow_dub.py`), and lengthening only the dub's own pauses to follow the speaker's added less than a point once the engine speaks slower. |
 | If it doesn't fit | The engine speeds up to 1.15 times; what is still missing, WSOLA compresses up to 1.25 times. The sentence records `dub.natural` (how long it would have taken) and `dub.slot`. |
 | Trimming | Silences at the edges, leaving 0.03 s, and the room noise the cloned voice leaves at the end: with a reference recorded in a room, the engine also clones its noise, and when the sentence ends before the audio it left 0.5 to 1 s of that floor, about 25 dB under the voice. If the last 0.3 s are flat and 18 dB or more under the voice, `trim_tail` (`vt/audiofx.py`) cuts where the sound rises again, leaving 0.06 s. On 80 sentences of *Intro to LLMs*, sound after the last word went from 7.5% to 2.5% without losing a word. |
 | Shorter wording | Part of the [final pass](#the-final-pass): sentences whose natural pace exceeds their space by more than 15% (up to that, the engine's speed-up isn't noticed). |
