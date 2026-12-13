@@ -363,7 +363,9 @@ class Fitter:
             got = self.res.exclusive(self.agent.fit_need_mb(), _vram_free,
                                      partial(self.agent.complete, vid, prompts[len(out):], cancelled=cancelled,
                                              plan=plan, budget_s=SLICE_S, **kw),
-                                     release=self.agent.unload)
+                                     release=self.agent.unload, cancelled=cancelled)
+            if got is None:  # la gráfica no tiene lugar (otro programa): se espera, no se desborda
+                continue
             if not got:
                 break
             out += got

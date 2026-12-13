@@ -123,10 +123,21 @@ def test_exclusive_gpu_turn_sleeps_and_restores_models():
     with res.use("asr"):
         pass
     log.clear()
-    out = res.exclusive(5000, lambda: 1000, lambda: log.append(("sum",)) or 7, release=lambda: log.append(("free",)))
+
+    def free():  # 1 GB libre con Whisper cargado; 7 GB al dormirlo
+        return 7000 if ("unload", "asr") in log else 1000
+
+    out = res.exclusive(5000, free, lambda: log.append(("sum",)) or 7, release=lambda: log.append(("free",)))
     assert out == 7 and log == [("unload", "asr"), ("sum",), ("free",), ("load", "asr")]
     log.clear()
-    assert res.exclusive(500, lambda: 1000, lambda: 8) == 8 and log == []  # cabe: no se toca nada
+    # cabía sin dormir a nadie: igual suelta su modelo al terminar (si quedaba cargado, la voz se cargaba al lado, se
+    # pasaban los 8 GB y Windows se quedaba sin gráfica)
+    assert res.exclusive(500, lambda: 8000, lambda: 8, release=lambda: log.append(("free",))) == 8
+    assert log == [("free",)]
+    log.clear()
+    # deja 768 MB para Windows: 5 GB libres no alcanzan para 4,5 GB
+    assert res.exclusive(4500, lambda: 5000, lambda: log.append(("sum",)), wait_s=0) is None
+    assert ("sum",) not in log and log[-1] == ("load", "asr")  # no cargó nada y despertó a los que durmió
 
 
 def test_summaries_queue_and_prefs():
@@ -229,3 +240,33 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print("ok", name)
+
+
+def test_loading_a_model_without_room_asks_the_agent_to_let_go_of_the_gpu():
+    """Antes de cargar Whisper o la voz, si la VRAM libre no alcanza para él más la reserva para Windows, el agente suelta la
+    suya: los dos juntos pasaban los 8 GB y la PC se congelaba."""
+    from vt.resources import Resources
+
+    class M:
+        def load(self):
+            pass
+
+        def unload(self):
+            pass
+
+    res = Resources(M(), M())
+    free = {"mb": 1500}
+    asked = []
+
+    def make_room():
+        asked.append(1)
+        free["mb"] = 6000
+        return True
+
+    res.gpu_free, res.make_room = lambda: free["mb"], make_room
+    with res.use("asr"):
+        pass
+    assert asked == [1]
+    with res.use("mt"):  # ya hay lugar: no se le pide nada
+        pass
+    assert asked == [1]

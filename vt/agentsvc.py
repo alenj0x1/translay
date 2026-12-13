@@ -556,6 +556,17 @@ class AgentService:
         return srv, srv
 
     # ------------------------------------------------------------- reposo
+    def yield_gpu(self) -> bool:
+        """Suelta el modelo si está cargado en la GPU y no responde nada en este momento (Resources lo pide antes de
+        cargar Whisper o la voz sin lugar). Lo que se pregunte después lo vuelve a cargar."""
+        if not self.server or (self.key and self.key[0] == "cpu") or not self.lock.acquire(blocking=False):
+            return False
+        try:
+            self.unload()
+            return True
+        finally:
+            self.lock.release()
+
     def unload(self):
         if self.server:
             self.server.stop()

@@ -79,6 +79,7 @@ class OmniVoice:
         import torch
         from omnivoice import OmniVoice as O
 
+        _cap_gpu(device)
         self.model = O.from_pretrained("k2-fsa/OmniVoice", device_map=device, dtype=torch.float16)
         self.sr = self.model.sampling_rate
         self._prompts = {}
@@ -135,7 +136,12 @@ class OmniVoice:
         ref = self._clean_ref(ref, clean)
         key = (ref, os.path.getmtime(ref))
         if key not in self._prompts:
-            self._prompts[key] = self.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text)
+            import torch
+
+            # OmniVoice crea la voz sin inference_mode: cada voz guardada arrastraba el grafo del codificador de audio
+            # (cientos de MB por persona; con siete personas la voz llegaba a su tope de 4 GB y fallaba)
+            with torch.inference_mode():
+                self._prompts[key] = self.model.create_voice_clone_prompt(ref_audio=ref, ref_text=ref_text)
             while len(self._prompts) > 8:  # las referencias cambian de versión: solo las recientes
                 self._prompts.pop(next(iter(self._prompts)))
         return self._prompts[key]
@@ -147,7 +153,9 @@ class OmniVoice:
         rate = self.model.audio_tokenizer.config.frame_rate
         ref_tokens = prompt.ref_audio_tokens.size(-1) if prompt is not None else None
         rt = prompt.ref_text if prompt is not None else None
-        return [self.model._estimate_target_tokens(t, rt, ref_tokens) / rate for t in texts]
+        out = [self.model._estimate_target_tokens(t, rt, ref_tokens) / rate for t in texts]
+        _trim_gpu_cache()  # crear la voz (y limpiar una referencia ruidosa) dejaba ~2,8 GB reservados sin usar
+        return out
 
     def synth(self, text, lang, ref, ref_text, p):
         kw = dict(text=text, language=LANG_NAMES.get(lang, lang), num_step=p.get("num_step", 16),
@@ -171,6 +179,16 @@ class OmniVoice:
         y = np.asarray(self.model.generate(**kw)[0], np.float32).reshape(-1)
         _trim_gpu_cache()
         return y
+
+
+def _cap_gpu(device: str, share: float = 0.5):
+    """La voz nunca toma más de la mitad de la tarjeta (4 GB en una de 8): si un día pidiera más, esa frase falla con
+    un error en vez de que el driver desborde a la memoria compartida y Windows se quede sin gráfica (la PC congelada).
+    Medido: 2,5 GB cargada, 2,7 GB al sintetizar."""
+    import torch
+
+    if str(device).startswith("cuda") and torch.cuda.is_available():
+        torch.cuda.set_per_process_memory_fraction(share)
 
 
 def _trim_gpu_cache(limit_gb: float = 2.5):

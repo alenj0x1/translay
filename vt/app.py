@@ -450,12 +450,14 @@ def main():
     separator = Separator(DATA, vaults, prefs, notify, processor._media, library, enabled=dubber is not None)
 
     # doblaje a tiempo (vt/fit.py): las frases que no cupieron se dicen con menos palabras, al terminar el video
-    from .fit import Fitter
+    from .fit import Fitter, _vram_free
 
     fitter = Fitter(vaults, prefs, notify, processor.agent, translator, dubber, res, gpu, tts_exec, url=processor._url,
                     media=processor._media)
     processor.fitter = fitter
     fitter.queue_busy = lambda vid: processor.current not in (None, vid)  # la cola va primero
+    if hw.get("gpu"):  # sin lugar en la gráfica para Whisper o la voz: el agente suelta la suya (vt/resources.py)
+        res.gpu_free, res.make_room = _vram_free, processor.agent.yield_gpu
     resume = threading.Timer(30, fitter.resume)  # las pasadas finales que quedaron a medias
     resume.daemon = True
     resume.start()
