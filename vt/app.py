@@ -456,6 +456,11 @@ def main():
                     media=processor._media)
     processor.fitter = fitter
     fitter.queue_busy = lambda vid: processor.current not in (None, vid)  # la cola va primero
+
+    def final_ready(vid: str) -> bool:  # doblado entero y fuera de la cola (la cola la pide al terminarlo: on_done)
+        j = processor._job(vid)
+        return not (j and j.get("state") in ("en cola", "procesando")) and processor.progress(vid)["dub"] >= 0.99
+    fitter.ready = final_ready
     if hw.get("gpu"):  # sin lugar en la gráfica para Whisper o la voz: el agente suelta la suya (vt/resources.py)
         res.gpu_free, res.make_room = _vram_free, processor.agent.yield_gpu
     resume = threading.Timer(30, fitter.resume)  # las pasadas finales que quedaron a medias

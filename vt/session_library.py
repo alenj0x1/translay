@@ -261,7 +261,36 @@ class LibraryMixin:
                     v["progress"] = self.processor.progress(vid)
                 except Exception:
                     v["progress"] = {"asr": 0, "dub": 0}
+        fit = getattr(self.processor, "fitter", None) if self.access.owner else None
+        if fit:  # «Mejorar doblaje»: los que necesitan la pasada final o la esperan (solo el dueño la pide)
+            for vid, v in data["videos"].items():
+                try:
+                    if st := fit.state(vid):
+                        v["final"] = st
+                except Exception:  # noqa: BLE001
+                    pass
         await self.ws.send_json({"type": "library", **data})
+
+    async def _final_pass(self, m: dict):
+        """«Mejorar doblaje»: la pasada final (vt/fit.py) de los videos elegidos que la necesitan; el resto se salta.
+        Solo ids de la biblioteca abierta, sin repetir y hasta MAX_OFFER (el dueño: OWNER_ONLY en vt/session.py)."""
+        from .fit import MAX_OFFER
+
+        fit = getattr(self.processor, "fitter", None)
+        raw = m.get("videos")
+        if not isinstance(raw, list):
+            return
+        lib = self.vault.library.data["videos"]
+        vids = list(dict.fromkeys(v for v in raw[:MAX_OFFER] if isinstance(v, str) and v in lib))
+        if not fit or not fit.enabled():
+            # off: sin motor de voz no hay con qué doblar de nuevo; si no, «Doblaje a tiempo» está apagado
+            off = "voice" if not fit or fit.dubber is None else "pref"
+            await self.ws.send_json({"type": "final_queued", "count": 0, "skipped": len(vids), "off": off})
+            return
+        queued = await asyncio.get_running_loop().run_in_executor(None, lambda: [v for v in vids if fit.offer(v)])
+        if queued:
+            self.notify({"type": "final_state", "videos": {v: "queued" for v in queued}})
+        await self.ws.send_json({"type": "final_queued", "count": len(queued), "skipped": len(vids) - len(queued)})
 
     def _hero(self, videos: dict) -> dict | None:
         """Portada: el último video que se estaba viendo y la frase (inglés y español) donde quedó."""

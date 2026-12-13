@@ -34,6 +34,9 @@ Cliente → servidor
   lib_delete {videos:[ids]} · lib_clear              videos o toda la biblioteca a la papelera (30 días)
   trash_list · trash_restore {id, vault} · trash_purge {id | all, vault}   papelera
   lib_rename {video, title}                          nombre propio de un video
+  final_pass {videos:[ids]}                          «Mejorar doblaje»: la pasada final (vt/fit.py) de los videos de la
+                                                     biblioteca abierta que la necesitan; responde final_queued
+                                                     {count, skipped, off?: voice|pref} y avisa final_state {videos: {id: estado}}
   {"type":"library"} · lib_register · lib_remove · coll_create · coll_toggle · coll_rename · coll_delete
                                                      biblioteca y colecciones (responde "library")
   vault_open {id} · vault_create {name, folder, color, icon} · vault_open_folder {folder}
@@ -71,7 +74,7 @@ OWNER_ONLY = {"prefs_set", "cookies_browsers", "cookies_import", "yt_connect", "
               "queue_unblock", "queue_remove", "queue_hold", "lib_delete", "lib_clear", "lib_remove", "glossary_set", "people_set",
               "people_save", "people_forget", "power_info", "coll_create", "coll_toggle", "coll_rename", "coll_delete", "lib_rename",
               "comment_add", "comment_edit", "comment_delete", "rec_mute", "rec_backup",
-              "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take"}
+              "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take", "final_pass"}
 OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_")
 IMPORT_ONLY = {"youtube", "playlist", "video_lang", "yt_batch", "lib_register", "queue_add", "queue_video", "watch",
                "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop", "agent_clear", "agent_power",
@@ -333,6 +336,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         asyncio.create_task(self._trash(m))
                     elif m.get("type") in ("perf_get", "perf_set", "perf_plan", "perf_prune", "server_restart") and self.perf:
                         asyncio.create_task(self._perf(m))
+                    elif m.get("type") == "final_pass" and self.library:
+                        asyncio.create_task(self._final_pass(m))
                     elif self.library and m.get("type") in ("lib_delete", "lib_clear"):
                         asyncio.create_task(self._delete(m))
                     elif self.library and m.get("type", "").startswith(("lib", "coll")):
@@ -349,6 +354,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                             pass
                         elif self.prefs.set(key, value):
                             self.notify({"type": "prefs"})  # todas las pestañas
+                            if key == "dub_fit":  # «Mejorar doblaje» aparece o se va de la biblioteca
+                                self.notify({"type": "library_changed"})
                     elif m.get("type") == "power_info":
                         import sys as _sys
                         import threading as _th
@@ -455,6 +462,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     sep = getattr(self.processor, "separator", None) if self.access.owner else None
                     if sep and self.tr.data["id"] in vault.library.data["videos"] and                             self.processor.progress(self.tr.data["id"])["dub"] >= 0.99:
                         sep.request(self.tr.data["id"])
+                    # la pasada final (vt/fit.py) de un video doblado antes de que existiera, con «Doblaje a tiempo»
+                    # apagado o con una pasada de una versión anterior: al abrirlo, en segundo plano
+                    fit = getattr(self.processor, "fitter", None) if self.access.owner else None
+                    if fit and fit.offer(self.tr.data["id"]):
+                        self.notify({"type": "final_state", "videos": {self.tr.data["id"]: "queued"}})
                     if self._backfill:
                         self._backfill.cancel()
                     self._backfill = asyncio.create_task(self._translate_stale(self.tr))
@@ -568,7 +580,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             return msg["msg"] if self.tr is not None and msg["video"] == self.tr.data["id"] else None
         if not self.access.owner:
             if t in ("cookies", "webhooks", "webhooks_log", "glossary_applied", "admin", "yt_blocked", "yt_need_account", "perf",
-                     "restarting"):
+                     "restarting", "final_state"):
                 return None
             if t == "queue":  # solo lo de sus bibliotecas
                 return {**msg, "jobs": [j for j in msg["jobs"] if self.access.can_view(j.get("lib") or "principal")]}

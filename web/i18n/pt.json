@@ -1548,5 +1548,15 @@
  "Sin sonido de la fuente: se graba el del equipo": "Sem som da fonte: gravando o do computador",
  "Se perdió el sonido de la fuente": "O som da fonte foi perdido",
  "Sin sonido desde hace {time}": "Sem som há {time}",
- "Volver a ponerlo en la cola": "Colocar de volta na fila"
+ "Volver a ponerlo en la cola": "Colocar de volta na fila",
+ "Mejorar doblaje": "Melhorar dublagem",
+ "Mejorando el doblaje": "Melhorando a dublagem",
+ "Mejorar doblaje ({n})": "Melhorar dublagem ({n})",
+ "Activa «Doblaje a tiempo» en Ajustes para mejorar el doblaje.": "Ative «Dublagem no tempo» em Configurações para melhorar a dublagem.",
+ "Su doblaje ya está mejorado.": "A dublagem já está melhorada.",
+ "Mejorando el doblaje en segundo plano.": "Melhorando a dublagem em segundo plano.",
+ "Mejorando el doblaje de {n} videos en segundo plano.": "Melhorando a dublagem de {n} vídeos em segundo plano.",
+ "1 no lo necesita.": "1 não precisa.",
+ "{n} no lo necesitan.": "{n} não precisam.",
+ "Mejorar el doblaje necesita el motor de voz.": "Melhorar a dublagem precisa do motor de voz."
 }

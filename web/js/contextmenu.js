@@ -77,6 +77,9 @@ function videoMenu(v, coll) {
     canImport() && langMenu(v),
     isOwner() && { label: t("Renombrar…"), icon: "pencil", onClick: () => renameVideo(v) },
     canImport() && v.audio_only && isRemote(v) && !job?.fetch_video && { label: t("Descargar el video completo"), icon: "film", onClick: () => fetchVideo(v.id) },
+    // la pasada final de un video doblado antes (vt/fit.py): en segundo plano, sin procesarlo de nuevo
+    isOwner() && v.final === "need" && { label: t("Mejorar doblaje"), icon: "mic", onClick: () => improveDub([v.id]) },
+    isOwner() && v.final === "queued" && { label: t("Mejorando el doblaje"), icon: "mic", disabled: true },
     isOwner() && job && !["listo", "error"].includes(job.state) && { label: t("Quitar de la cola"), icon: "x", onClick: () => send({ type: "queue_remove", video: v.id }) },
     "sep",
     isOwner() && { label: t("Guardar en"), icon: "bookmark", sub: [
@@ -123,6 +126,8 @@ function collMenu(c) {
     } },
     canImport() && ["propia", "categoría", "playlist"].includes(c.kind) && { label: t("Agregar aquí…"), icon: "plus", onClick: () => openMulti("", c.id) },
     c.items?.length && { label: t("Exportar todo…"), icon: "download", onClick: () => openExport(c.items, c.name, c) },
+    isOwner() && needsFinal(c.items || []).length && { label: t("Mejorar doblaje ({n})", { n: needsFinal(c.items).length }), icon: "mic",
+      onClick: () => improveDub(needsFinal(c.items)) },
     "sep",
     !auto && c.kind !== "canal" && { label: t("Otro color"), icon: "shuffle", onClick: () => { reshufflePattern(c.id); renderLibrary(); } },
     c.kind === "playlist" && c.url && { label: t("Abrir en YouTube"), icon: "external", onClick: () => window.open(c.url, "_blank", "noopener") },

@@ -31,10 +31,14 @@ def run(t):
     # el servidor niega lo que no le toca aunque lo pida a mano (y lo deja en el registro)
     t.expect_error("permiso.prefs_set")
     t.expect_error("permiso.lib_register")
+    t.expect_error("permiso.final_pass")
     page.evaluate("state.ws.send(JSON.stringify({ type: 'prefs_set', key: 'theme_mode', value: 'oscuro' }))")
     page.evaluate("state.ws.send(JSON.stringify({ type: 'lib_register', id: 'e2epub00001', title: 'x' }))")
+    page.evaluate("state.ws.send(JSON.stringify({ type: 'final_pass', videos: ['e2epub00001'] }))")
     page.wait_for_timeout(800)
     t.check("el servidor no cambió el tema del dueño", page.evaluate("prefs.theme_mode") != "oscuro")
+    t.check("«Mejorar doblaje» negado a un invitado", any("permiso.final_pass" in x for x in t.server.errors_since(0)))
+    t.check("un invitado no ve videos por mejorar", not page.evaluate("Object.values(lib.videos).some((v) => v.final)"))
     page.evaluate("document.querySelectorAll('.toast').forEach(x => x.remove())")  # sus avisos son esperados aquí
 
     # archivos de otra biblioteca: 403

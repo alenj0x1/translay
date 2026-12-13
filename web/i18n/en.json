@@ -1548,5 +1548,15 @@
  "Sin sonido de la fuente: se graba el del equipo": "No sound from the source: recording the computer's",
  "Se perdió el sonido de la fuente": "The source's sound was lost",
  "Sin sonido desde hace {time}": "No sound for {time}",
- "Volver a ponerlo en la cola": "Put it back in the queue"
+ "Volver a ponerlo en la cola": "Put it back in the queue",
+ "Mejorar doblaje": "Improve dubbing",
+ "Mejorando el doblaje": "Improving the dubbing",
+ "Mejorar doblaje ({n})": "Improve dubbing ({n})",
+ "Activa «Doblaje a tiempo» en Ajustes para mejorar el doblaje.": "Turn on «Timed dubbing» in Settings to improve the dubbing.",
+ "Su doblaje ya está mejorado.": "Its dubbing is already improved.",
+ "Mejorando el doblaje en segundo plano.": "Improving the dubbing in the background.",
+ "Mejorando el doblaje de {n} videos en segundo plano.": "Improving the dubbing of {n} videos in the background.",
+ "1 no lo necesita.": "1 doesn't need it.",
+ "{n} no lo necesitan.": "{n} don't need it.",
+ "Mejorar el doblaje necesita el motor de voz.": "Improving the dubbing needs the voice engine."
 }
