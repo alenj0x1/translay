@@ -26,12 +26,13 @@ propia app (same_origin); los scripts con clave de API no la necesitan.
 
 import hashlib
 import hmac
-import json
 import secrets
 import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from . import jsonio
 
 SESSION_DAYS = 30
 _PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "x-forwarded-host")
@@ -119,19 +120,34 @@ class Auth:
         self.path, self.vaults = path, vaults
         self._lock = threading.Lock()
         self.data = {"owner": None, "sessions": {}, "keys": []}
-        if path.exists():
-            try:
-                self.data.update(json.loads(path.read_text(encoding="utf-8")))
-            except ValueError:
-                pass
+        self.broken = False  # estaba dañado: se cerró todo (vt/session.py se lo avisa al dueño)
+        saved, how = self._load(path)
+        if how == "broken":
+            # falla cerrado: sin contraseña de dueño ni sesiones, claves o acceso desde la red. Desde otro equipo
+            # nadie entra como dueño hasta que se vuelva a poner la contraseña en este equipo (vt/jsonio.py)
+            self.broken = True
+            jsonio.note(path, "broken", jsonio.aside.get(str(path)), kind="auth",
+                        detail="sin contraseña de dueño, sesiones, claves de API ni acceso desde la red")
+        self.data.update(saved or {})
         now = time.time()
         self.data["sessions"] = {k: s for k, s in self.data["sessions"].items() if s.get("exp", 0) > now}
 
+    @staticmethod
+    def _load(path: Path) -> tuple[dict | None, str]:
+        """Sin respaldo .bak: una versión anterior podría devolver una clave revocada, una contraseña cambiada o el
+        acceso desde la red ya apagado. Si otro programa lo tiene tomado, se reintenta y, si sigue así, la app no
+        arranca: arrancar sin él y guardar encima borraría la contraseña."""
+        def ok(d):
+            owner = d.get("owner") if isinstance(d, dict) else None
+            return (isinstance(d, dict) and isinstance(d.get("sessions", {}), dict) and isinstance(d.get("keys", []), list)
+                    and all(isinstance(k, dict) and isinstance(k.get("hash"), str) for k in d.get("keys", []))
+                    and (owner is None or isinstance(owner, dict) and isinstance(owner.get("salt"), str)
+                         and isinstance(owner.get("hash"), str)))
+        return jsonio.load_or_fail(path, None, check=ok, report=False, use_bak=False, wait=5.0)
+
     def _save(self):
         with self._lock:
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, self.data, backup=False)
 
     # ------------------------------------------------------------ dueño
     @property
@@ -209,7 +225,8 @@ class Auth:
                 return Access(local=local)
             if time.time() - key.get("used", 0) > 60:
                 key["used"] = time.time()
-                self._save()
+                # en otro hilo: access() corre en el bucle de asyncio y el guardado espera al disco (fsync)
+                threading.Thread(target=self._save, daemon=True, name="auth-used").start()
             ids = [v.id for v in self.vaults.all()] if key["scope"] == "all" else [key["scope"]]
             perm = "escritura" if key["perm"] == "escritura" else "ver"
             return Access(perms={i: perm for i in ids if self.vaults.get(i)}, key=key, local=local)

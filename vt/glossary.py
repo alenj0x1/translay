@@ -14,6 +14,8 @@ import re
 import threading
 from pathlib import Path
 
+from . import jsonio
+
 # el marcador como vuelve del traductor: Opus-MT lo deja intacto, MADLAD a veces lo parte («ZQX J2», «ZQXJ 2»)
 _MARK = re.compile(r"Z\s?Q\s?X\s?J\s?(\d+)", re.I)
 # coreano y japonés: las partículas van pegadas al nombre («투둥이의», «트와이스를», «東京で»), así que un término que
@@ -36,11 +38,11 @@ class Glossary:
         self.path = path
         self._lock = threading.Lock()
         self.entries: list[dict] = []
-        if path.exists():
-            try:
-                self.entries = self._clean(json.loads(path.read_text(encoding="utf-8")))
-            except (ValueError, OSError):
-                self.entries = []
+        try:
+            # tomado por otro programa: Unreadable (la biblioteca no se abre) en vez de guardar uno vacío encima
+            self.entries = self._clean(jsonio.load_or_fail(path, [], check=lambda d: isinstance(d, list))[0])
+        except (ValueError, TypeError, KeyError, AttributeError):
+            self.entries = []
         self._compile()
 
     @staticmethod
@@ -69,9 +71,7 @@ class Glossary:
             old = self.entries
             self.entries = self._clean(items)
             self._compile()
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.entries, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, self.entries)
             return old, self.entries
 
     # ------------------------------------------------------------- traducir

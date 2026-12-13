@@ -243,9 +243,9 @@ class Transcript:
             return
         with self._lock:
             self.data["updated"] = time.time()
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-            jsonio.replace(tmp, self.path)
+            # entera o nada, también si se corta la luz (vt/jsonio.py); sin .bak: el fsync basta y no duplica 1 MB
+            # se puede guardar desde otro hilo mientras el bucle la cambia: dumps reintenta (vt/jsonio.py)
+            jsonio.write_atomic(self.path, jsonio.dumps(self.data, 1))
 
     def public(self) -> dict:
         segs = [{k: v for k, v in x.items() if k != "alt"} for x in self.segments]  # otros idiomas: no viajan
@@ -327,9 +327,14 @@ class Store:
             if vid in self._cache:
                 return self._cache[vid]
             path = self.root / f"{vid}.json"
+            data = None
             if path.exists():
-                data = json.loads(path.read_text(encoding="utf-8"))
-            else:
+                try:
+                    data = json.loads(path.read_bytes().decode("utf-8-sig"))
+                except ValueError:  # dañado (un apagón con una versión anterior): queda aparte y se empieza de nuevo
+                    jsonio.note(path, "broken", jsonio.set_aside([path]), kind="transcript", video=vid,
+                                detail="la transcripción se rehace en la cola")
+            if data is None:
                 # el idioma se detecta con lo primero que se reconoce (o lo elige quien importa)
                 data = {"id": vid, "name": name, "segments": [], "covered": [],
                         "next_id": 0, "created": time.time(), "detect": True, "target": langs.target()}

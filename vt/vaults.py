@@ -31,7 +31,7 @@ import uuid
 from collections import ChainMap
 from pathlib import Path
 
-from . import i18n
+from . import i18n, jsonio
 from .glossary import Glossary
 from .jsonio import read_json, write_json
 from .library import Library
@@ -48,7 +48,11 @@ ICONS = ["library", "flask", "smile", "music", "book", "globe", "star", "film", 
 _PATTERN = re.compile(r"[a-z0-9]{0,12}")  # semilla del banner (web/js/patterns.js)
 # subcarpetas que son de la biblioteca (al eliminarla se borra solo esto, nunca la carpeta entera)
 OWN = ("vault.json", "library.json", "glossary.json", "transcripts", "youtube", "library", "audio", "voices",
-       "people", "library.tmp", "glossary.tmp", "vault.tmp")
+       "people", "library.tmp", "glossary.tmp", "vault.tmp", "vault.json.bak", "library.json.bak", "glossary.json.bak",
+       # lo dañado que quedó aparte (vault.json.broken-* puede tener el hash de una contraseña) y los temporales
+       # de una escritura cortada (vt/jsonio.py): patrones, como en glob
+       "vault.json*.broken-*", "library.json*.broken-*", "glossary.json*.broken-*",
+       "vault.json.*.tmp", "library.json.*.tmp", "glossary.json.*.tmp")
 _ID = re.compile(r"^[a-z0-9-]{1,40}$")
 
 
@@ -58,18 +62,27 @@ class Vault:
         root.mkdir(parents=True, exist_ok=True)
         self.meta_path = root / "vault.json"
         self.meta = {"name": "Principal" if main else root.name, "color": COLORS[0], "icon": "library", "prefs": {}}
-        if self.meta_path.exists():
-            try:
-                self.meta.update(json.loads(self.meta_path.read_text(encoding="utf-8")))
-            except ValueError:
-                pass
+        self._lock = threading.Lock()
+        # tomado por otro programa: Unreadable (Principal no arranca; otra biblioteca no se abre, sigue en la lista)
+        saved, how = jsonio.load_or_fail(self.meta_path, None, check=lambda d: isinstance(d, dict), report=False)
+        closed = how == "bak" and bool(saved.get("access"))
+        if closed:
+            # el respaldo es la versión anterior: su acceso puede ser uno que ya se cambió (pública, una contraseña
+            # vieja). Falla cerrado: privada y sin contraseña hasta que el dueño la vuelva a elegir
+            acc = saved["access"] if isinstance(saved["access"], dict) else {}
+            saved["access"] = {"mode": "privada", "perm": "ver", "pv": int(acc.get("pv") or 0) + 1}
+        if how == "bak":
+            jsonio.note(self.meta_path, "bak", jsonio.aside.get(str(self.meta_path)),
+                        **({"kind": "vault_access", "detail": "su acceso volvió a privada"} if closed else {}))
+        self.meta.update(saved or {})
+        if closed:
+            self.save_meta()  # ya en el disco: el próximo arranque no vuelve a leer el acceso del respaldo
         self.library = Library(root / "library.json")
         self.store = Store(root / "transcripts")
         self.youtube = YouTube(root / "youtube", cookies)
         self.links = Links(root / "library")
         self.glossary = Glossary(root / "glossary.json")
         self.prefix = "" if main else f"/v/{vid}"
-        self._lock = threading.Lock()
 
     @property
     def name(self) -> str:
@@ -77,9 +90,7 @@ class Vault:
 
     def save_meta(self):
         with self._lock:
-            tmp = self.root / "vault.tmp"
-            tmp.write_text(json.dumps({**self.meta, "id": self.id}, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.meta_path)
+            jsonio.write_json(self.meta_path, {**self.meta, "id": self.id})
 
     def download(self, vid: str, progress=None, session: str = "ninguna", audio_only: bool = False,
                  careful: bool = False) -> dict:
@@ -171,18 +182,25 @@ class Vaults:
         self.path = data / "libraries.json"
         self._lock = threading.RLock()
         saved = {"list": [], "last": MAIN}
-        if self.path.exists():
-            try:
-                saved.update(json.loads(self.path.read_text(encoding="utf-8")))
-            except ValueError:
-                pass
+        # sin respaldo .bak: una lista anterior podría devolver una biblioteca quitada (y pública). Dañada, queda
+        # aparte y solo está Principal: las demás se vuelven a abrir con «Abrir carpeta» (vt/jsonio.py)
+        # tomada por otro programa: la app no arranca (Unreadable) en vez de guardar encima solo Principal
+        listed = jsonio.load_or_fail(self.path, None, report=False, use_bak=False,
+                             check=lambda d: isinstance(d, dict) and isinstance(d.get("list", []), list))
+        if listed[1] == "broken":
+            jsonio.note(self.path, "broken", jsonio.aside.get(str(self.path)), kind="libraries",
+                        detail="solo queda Principal; las demás se abren de nuevo con «Abrir carpeta»")
+        saved.update(listed[0] or {})
         self.last = saved.get("last") or MAIN
         self._vaults: dict[str, Vault] = {MAIN: Vault(MAIN, data, self.cookies, main=True)}
+        # las que no se pudieron abrir (un disco desconectado, un archivo tomado) siguen en la lista guardada
+        self._unopened: list[dict] = []
         for e in saved["list"]:
-            if e.get("id") != MAIN and _ID.match(e.get("id", "")):
+            if isinstance(e, dict) and e.get("id") != MAIN and _ID.match(str(e.get("id", ""))):
                 try:
                     self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies)
-                except OSError as ex:  # p. ej. un disco externo desconectado
+                except (OSError, ValueError) as ex:  # p. ej. un disco externo desconectado
+                    self._unopened.append({"id": e["id"], "path": str(e.get("path", ""))})
                     print(f"[bibliotecas] {e.get('path')}: {ex}", flush=True)
         if self.last not in self._vaults:
             self.last = MAIN
@@ -199,11 +217,10 @@ class Vaults:
 
     def _save(self):
         with self._lock:
-            out = {"list": [{"id": v.id, "path": str(v.root)} for v in self._vaults.values() if not v.main],
+            out = {"list": [{"id": v.id, "path": str(v.root)} for v in self._vaults.values() if not v.main]
+                   + [e for e in self._unopened if e["id"] not in self._vaults],
                    "last": self.last}
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, out, backup=False)
 
     @property
     def main(self) -> Vault:
@@ -238,7 +255,7 @@ class Vaults:
             plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()  # Océanos → oceanos
             vid = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:24] or "biblioteca"
             base, n = vid, 2
-            while vid in self._vaults:
+            while vid in self._vaults or any(e["id"] == vid for e in self._unopened):
                 vid, n = f"{base}-{n}", n + 1
             root = Path(folder).expanduser() if folder else self.data / "libraries" / vid
             if not root.is_absolute():
@@ -341,7 +358,9 @@ class Vaults:
                 if t:
                     t.save()
                     t.deleted = True  # otra pestaña que lo tenga abierto ya no escribe en la carpeta vieja
-                files = [(src.root / "transcripts" / f"{video}.json", dest.root / "transcripts"),
+                files = [(f, dest.root / "transcripts")  # una transcripción dañada que quedó aparte (vt/store.py)
+                         for f in (src.root / "transcripts").glob(f"{glob_escape(video)}.json.broken-*")]
+                files += [(src.root / "transcripts" / f"{video}.json", dest.root / "transcripts"),
                          (src.root / "transcripts" / f"{video}.screen.json", dest.root / "transcripts"),
                          (src.root / "transcripts" / f"{video}.agent.json", dest.root / "transcripts"),
                          (src.root / "audio" / video, dest.root / "audio"),

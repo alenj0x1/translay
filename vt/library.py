@@ -26,7 +26,8 @@ import uuid
 from pathlib import Path
 
 from . import i18n
-from .jsonio import read_json, write_json
+from . import jsonio
+from .jsonio import write_json
 
 CATEGORIES_ES = {
     "Film & Animation": "Cine y animación", "Autos & Vehicles": "Autos y vehículos",
@@ -65,17 +66,35 @@ def _slug(text: str) -> str:
 class Library:
     def __init__(self, path: Path):
         self.path = path
-        self.data = {"videos": {}, "collections": []}
-        if path.exists() or path.with_name(path.name + ".bak").exists():
-            self.data = read_json(path)
-            if self.data is None:  # dañado y sin respaldo: mejor no arrancar que guardarla vacía encima
-                raise ValueError(f"{path} está dañado")
-            # miniaturas remotas de versiones anteriores → la copia local (se baja una sola vez)
-            for vid, v in self.data["videos"].items():
-                t = v.get("thumb") or ""
-                if t.startswith("https://i.ytimg.com/vi/"):
-                    v["thumb"] = f"/thumb/yt/{vid[3:]}.jpg"
+        self.repaired = None  # {videos, aside}: se rearmó al abrirla (vt/librepair.py)
+        # tomado por otro programa (se reintenta unos segundos): mejor no arrancar que guardarla vacía encima.
+        # Dañado: los archivos quedan donde están hasta tener la biblioteca rearmada y guardada (abajo)
+        data, how = jsonio.load_or_fail(path, None, report=False, aside_broken=False,
+                                        check=lambda d: isinstance(d, dict) and isinstance(d.get("videos"), dict))
+        if how == "bak":
+            jsonio.note(path, "bak", jsonio.aside.get(str(path)))
+        self.data = data or {"videos": {}, "collections": []}
+        self.data.setdefault("collections", [])
+        # miniaturas remotas de versiones anteriores → la copia local (se baja una sola vez)
+        for vid, v in self.data["videos"].items():
+            t = v.get("thumb") or ""
+            if t.startswith("https://i.ytimg.com/vi/"):
+                v["thumb"] = f"/thumb/yt/{vid[3:]}.jpg"
         self._dirty_at = 0.0
+        if how == "broken":  # library.json y su copia dañados (un apagón): se rearma con lo que hay en la carpeta
+            from .librepair import rebuild
+
+            bak = path.with_name(path.name + ".bak")
+            # primero una copia de lo dañado; recién con la rearmada guardada se reemplaza. Si guardar falla (disco
+            # lleno, tomado), los dañados siguen ahí y el próximo arranque lo vuelve a intentar
+            aside = jsonio.set_aside([f for f in (path, bak) if f.exists()], copy=True)
+            self.data = rebuild(path.parent)
+            self.save()
+            bak.unlink(missing_ok=True)  # el dañado (su copia quedó aparte)
+            n = len(self.data["videos"])
+            self.repaired = {"videos": n, "aside": aside}
+            jsonio.note(path, "broken", aside, kind="library", videos=n,
+                        detail=f"se rearmó con {n} videos de su carpeta; las colecciones no se recuperan")
 
     def save(self):
         write_json(self.path, self.data)
@@ -252,8 +271,11 @@ class Library:
         """Registra los videos de YouTube ya descargados (de antes de la biblioteca)."""
         changed = False
         for meta in root.glob("*.json"):
-            info = json.loads(meta.read_text(encoding="utf-8"))
-            vid = "yt_" + info["id"]
+            try:
+                info = json.loads(meta.read_text(encoding="utf-8"))
+                vid = "yt_" + info["id"]
+            except (OSError, ValueError, TypeError, KeyError):  # dañado (un apagón): ese video vuelve al bajarlo de nuevo
+                continue
             if vid not in self.data["videos"]:
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "added": meta.stat().st_mtime,
                                             "opened": meta.stat().st_mtime, "position": 0,

@@ -92,7 +92,7 @@ from .session_agent import AgentMixin
 from .session_library import LibraryMixin
 from .session_admin import AdminMixin
 from .session_edit import EditMixin
-from . import diag
+from . import diag, jsonio
 from .dialogs import downloads, reveal
 
 
@@ -243,6 +243,18 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             return a.can_view(v.id) if v else a.can_import(self.vault.id)
         return True
 
+    async def _repaired(self):
+        """Lo que se reparó al arrancar (un archivo dañado por un apagón, vt/jsonio.py): se le avisa al dueño una vez."""
+        if not jsonio.repairs:
+            return
+        items, jsonio.repairs[:] = list(jsonio.repairs), []
+        out = []
+        for it in items:
+            v = next((v for v in self.vaults.all() if v.root == Path(it["file"]).parent), None) if self.vaults else None
+            out.append({"name": it["name"], "how": it["how"], "kind": it.get("kind", ""), "videos": it.get("videos", 0),
+                        "vault": v.name if v else ""})
+        await self.ws.send_json({"type": "repaired", "items": out})
+
     async def run(self):
         await self.ws.send_json(self._auth_msg())
         if not self.access.any:  # sin permiso: la vista muestra el inicio de sesión
@@ -259,6 +271,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             await self.ws.send_json(self._prefs_msg())
             if self.access.owner:
                 await self._cookies_status()
+                await self._repaired()
         if self.processor:
             out = self.forward_bg(self.processor.public())
             if out:

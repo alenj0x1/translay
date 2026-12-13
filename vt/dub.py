@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import jsonio
 from .jsonio import write_json
 from .audiofx import active_rms_db, fade, match_loudness, read_wav, time_stretch, trim_silence, trim_tail, write_wav
 from .speakers import SR, SpeakerEmbedder, SpeakerTracker
@@ -46,8 +47,10 @@ class VideoVoices:
         self.short: list[tuple[int, np.ndarray]] = []
         self.meta_path = self.dir / "voices.json"
         self.meta: dict[str, dict] = {}
-        if self.meta_path.exists():
-            self.meta = json.loads(self.meta_path.read_text(encoding="utf-8"))
+        # dañado y sin copia buena: queda aparte y las voces se vuelven a elegir (vt/jsonio.py)
+        # tomado por otro programa: Unreadable (la voz de este video espera) en vez de elegir voces nuevas encima
+        self.meta = jsonio.load_or_fail(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0]
+        if self.meta:
             for k, v in self.meta.items():
                 wav = self.dir / v["file"]
                 if wav.exists():  # la referencia guardada vuelve como un solo fragmento

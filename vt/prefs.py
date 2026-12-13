@@ -5,11 +5,10 @@ defecto, texto) y la vista arma el panel a partir de él. Para agregar una
 preferencia nueva basta sumar una entrada a SCHEMA y leerla en la vista.
 """
 
-import json
 import threading
 from pathlib import Path
 
-from . import langs, llm, summarize
+from . import jsonio, langs, llm, summarize
 
 # [clave, título, descripción, ícono, solo en el modo] — cada sección es una página de Ajustes. Con el
 # quinto valor, la página solo aparece en ese modo de la app (app_mode); ALT_SECTIONS: otro título en el otro
@@ -246,8 +245,10 @@ class Prefs:
         self._lock = threading.Lock()
         self.listeners = []  # f(clave, valor) después de cada cambio guardado
         self.values = {p["key"]: p["default"] for p in SCHEMA}
-        if path.exists():
-            saved = json.loads(path.read_text(encoding="utf-8"))
+        # dañado y sin copia buena (un apagón): queda aparte y vuelven los valores por defecto (vt/jsonio.py)
+        # tomado por otro programa: la app no arranca (vt/jsonio.py · Unreadable) en vez de guardar encima
+        saved = jsonio.load_or_fail(path, None, check=lambda d: isinstance(d, dict))[0]
+        if saved is not None:
             saved.update(self._migrate(saved))
             for k, v in saved.items():
                 if self._valid(k, v):
@@ -292,9 +293,7 @@ class Prefs:
             return False
         with self._lock:
             self.values[key] = value
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.values, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, self.values)
         for f in self.listeners:
             f(key, value)
         return True
