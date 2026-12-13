@@ -92,7 +92,7 @@ class LibraryMixin:
             outs = await loop.run_in_executor(self.gpu, self.res.run, ("mt",), tx, [s["text"] for s in todo])
             for s, es in zip(todo, outs):
                 tr.set_translation(s["id"], es, self.translator.name_for(tr.lang))
-            tr.save()
+            await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
             n_segs += len(todo)
             n_vids += 1
             if self.dubber and self.tr is tr:
@@ -132,7 +132,7 @@ class LibraryMixin:
                         redub += 1
                 if redub and self.processor:
                     self.processor.add(vid)
-        tr.save()
+        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
         self.notify({"type": "bg", "video": vid, "msg": {"type": "people", "speaker_names": names,
                                                            "voice_map": vmap, "redub": redub}})
 
@@ -176,7 +176,7 @@ class LibraryMixin:
             tr.edit_comment(seg, str(m.get("id")), text)
         elif m["type"] == "comment_delete":
             tr.delete_comment(seg, str(m.get("id")))
-        tr.save()
+        asyncio.get_running_loop().run_in_executor(None, tr.save)  # el fsync, fuera del bucle
         self.notify({"type": "comments", "video": vid, "comments": tr.comments})  # todas las pestañas
         events.emit("comentario.cambio", self._vault_of(vid).id, video=vid, segment=seg, action=m["type"][8:])
 

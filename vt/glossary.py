@@ -39,7 +39,8 @@ class Glossary:
         self._lock = threading.Lock()
         self.entries: list[dict] = []
         try:
-            self.entries = self._clean(jsonio.load(path, [], check=lambda d: isinstance(d, list))[0])
+            # tomado por otro programa: Unreadable (la biblioteca no se abre) en vez de guardar uno vacío encima
+            self.entries = self._clean(jsonio.load_or_fail(path, [], check=lambda d: isinstance(d, list))[0])
         except (ValueError, TypeError, KeyError, AttributeError):
             self.entries = []
         self._compile()

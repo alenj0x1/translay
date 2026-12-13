@@ -291,3 +291,146 @@ def test_zeroed_webhooks_and_library_list_do_not_revive_old_copies(tmp_path):
     assert [v.id for v in vs.all()] == ["principal"]  # se vuelve a abrir con «Abrir carpeta»
     assert jsonio.repairs[-1]["kind"] == "libraries"
     assert (tmp_path / "libraries" / "ciencia" / "library.json").exists()  # sus archivos siguen ahí
+
+
+# ------------------------------------------------------- revisión: archivos tomados, rearmado, seguridad
+
+
+class _Locked:
+    """Otro programa con el archivo tomado (como un antivirus o una sincronización): nadie más lo puede leer."""
+
+    def __init__(self, path: Path):
+        import msvcrt
+
+        self.f = open(path, "r+b")
+        self.n = max(1, os.path.getsize(path))
+        msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, self.n)
+
+    def close(self):
+        import msvcrt
+
+        self.f.seek(0)
+        msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, self.n)
+        self.f.close()
+
+
+windows = pytest.mark.skipif(os.name != "nt", reason="el bloqueo de archivos de esta prueba es el de Windows")
+
+
+@windows
+def test_a_locked_file_never_falls_back_to_its_older_backup(tmp_path, monkeypatch):
+    monkeypatch.setattr(jsonio, "LOCK_WAIT_S", 0.3)
+    f = tmp_path / "prefs.json"
+    write_json(f, {"v": 1})
+    write_json(f, {"v": 2})
+    jsonio._good.clear()
+    lock = _Locked(f)
+    try:
+        assert load(f, "DEF") == ("DEF", "unreadable")  # antes: ({"v": 1}, "bak") y un aviso de «dañado»
+        assert not jsonio.repairs and not list(tmp_path.glob("*.broken-*"))
+        with pytest.raises(jsonio.Unreadable):  # lo que hay en memoria no se guarda encima del que no se leyó
+            write_json(f, {"v": "por defecto"})
+    finally:
+        lock.close()
+    assert load(f) == ({"v": 2}, "ok")
+    write_json(f, {"v": 3})  # leído bien: ya se puede guardar
+    assert read_json(f.with_name("prefs.json.bak")) == {"v": 2}
+
+
+@windows
+def test_locked_startup_files_stop_the_start_with_a_clear_message(tmp_path, monkeypatch):
+    from vt.library import Library
+    from vt.prefs import Prefs
+    from vt.vaults import Vaults
+
+    monkeypatch.setattr(jsonio, "LOCK_WAIT_S", 0.3)
+    for name, open_it in (("prefs.json", lambda: Prefs(tmp_path / "prefs.json")),
+                          ("library.json", lambda: Library(tmp_path / "library.json"))):
+        write_json(tmp_path / name, {"videos": {}, "collections": []} if name == "library.json" else {"welcomed": True})
+        lock = _Locked(tmp_path / name)
+        try:
+            with pytest.raises(jsonio.Unreadable) as e:
+                open_it()
+            assert name in str(e.value) and "otro programa" in str(e.value)
+        finally:
+            lock.close()
+    # libraries.json tomado: no arranca (antes arrancaba solo con Principal y la guardaba así encima)
+    vs = Vaults(tmp_path)
+    vs.create("Ciencia")
+    lock = _Locked(tmp_path / "libraries.json")
+    try:
+        with pytest.raises(jsonio.Unreadable):
+            Vaults(tmp_path)
+    finally:
+        lock.close()
+    # una biblioteca que no se pudo abrir sigue en la lista guardada
+    lock = _Locked(tmp_path / "libraries" / "ciencia" / "vault.json")
+    try:
+        vs = Vaults(tmp_path)
+        assert [v.id for v in vs.all()] == ["principal"]
+        vs._save()  # cualquier guardado de la lista (cambiar de biblioteca, crear otra)
+    finally:
+        lock.close()
+    assert [v.id for v in Vaults(tmp_path).all()] == ["principal", "ciencia"]
+
+
+def test_vault_access_closed_from_backup_stays_closed_after_restart(tmp_path):
+    from vt.vaults import Vault
+
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "vault.json.bak").write_text(json.dumps(
+        {"name": "X", "access": {"mode": "publica", "perm": "importar", "pw": {"salt": "00", "hash": "h"}, "pv": 1}}))
+    zero(root / "vault.json", 50)
+    v = Vault("x", root, tmp_path / "cookies.txt")
+    assert v.meta["access"] == {"mode": "privada", "perm": "ver", "pv": 2}
+    again = Vault("x", root, tmp_path / "cookies.txt")  # antes: el disco seguía con la pública
+    assert again.meta["access"] == {"mode": "privada", "perm": "ver", "pv": 2} and again.name == "X"
+    assert [r.get("kind") for r in jsonio.repairs] == ["vault_access"]
+
+
+def test_rebuild_is_retried_when_saving_it_fails(tmp_path, monkeypatch):
+    from vt import library as library_mod
+    from vt.library import Library
+
+    _library_folder(tmp_path)
+    zero(tmp_path / "library.json")
+    zero(tmp_path / "library.json.bak")
+
+    def full(*a, **k):
+        raise OSError("disco lleno")
+    monkeypatch.setattr(library_mod, "write_json", full)
+    with pytest.raises(OSError):
+        Library(tmp_path / "library.json")
+    assert (tmp_path / "library.json").exists() and (tmp_path / "library.json.bak").exists()  # siguen para reintentar
+    monkeypatch.undo()
+    lib = Library(tmp_path / "library.json")
+    assert len(lib.data["videos"]) == 5 and not (tmp_path / "library.json.bak").exists()
+    assert len(Library(tmp_path / "library.json").data["videos"]) == 5
+
+
+def test_odd_transcripts_never_stop_the_rebuild(tmp_path):
+    from vt.librepair import rebuild
+
+    tr = tmp_path / "transcripts"
+    tr.mkdir()
+    odd = [{"created": "ayer", "covered": [[0, 5]]}, {"covered": [["a", "b"]], "name": 3}, {"covered": "x"},
+           {"updated": [1], "summary": 1, "lang": 5}, []]
+    for n, d in enumerate(odd):
+        (tr / f"yt_AAAAAAAAAA{n}.json").write_text(json.dumps(d), encoding="utf-8")
+    (tr / "yt_BBBBBBBBBBB.json").write_text(json.dumps({"name": "Bien", "covered": [[0, 9]]}), encoding="utf-8")
+    v = rebuild(tmp_path)["videos"]
+    assert v["yt_BBBBBBBBBBB"]["title"] == "Bien" and v["yt_BBBBBBBBBBB"]["duration"] == 9
+    assert len(v) == 5  # la lista ([]) no es una transcripción; las demás vuelven con lo que se pudo leer
+
+
+def test_deleting_a_library_takes_its_damaged_copies_and_temp_files(tmp_path):
+    from vt.vaults import Vaults
+
+    vs = Vaults(tmp_path)
+    sci = vs.create("Ciencia")
+    (sci.root / "vault.json.broken-20261212-213200").write_text('{"access": {"pw": "hash"}}')
+    (sci.root / "library.json.bak.broken-20261212-213200").write_bytes(b"\0")
+    (sci.root / "vault.json.1a2b3c4d.tmp").write_text("{}")
+    vs.remove("ciencia", delete_files=True)
+    assert sorted(p.name for p in sci.root.iterdir() if not p.name.startswith(".translay-eliminada")) == []

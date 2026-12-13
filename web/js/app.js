@@ -160,6 +160,8 @@ function onMessage(m) {
     case "repaired":  // archivos dañados por un apagón que se repararon al arrancar (vt/jsonio.py)
       toast(m.items.map((x) => x.kind === "auth"
         ? t("El archivo de acceso estaba dañado. Por seguridad quedó todo cerrado: vuelve a poner la contraseña de propietario y a crear las claves de API.")
+        : x.kind === "vault_access"
+          ? t("El archivo de la biblioteca «{name}» estaba dañado y se recuperó de su copia. Por seguridad, su acceso volvió a privada: vuelve a elegirlo en Ajustes › Acceso y API.", { name: x.vault })
         : x.kind === "library" && x.how === "broken"
           ? t("La biblioteca «{name}» estaba dañada y se rearmó con los {n} videos de su carpeta. Las colecciones no se pudieron recuperar.", { name: x.vault, n: x.videos })
           : x.how === "bak" ? t("{file} estaba dañado y se recuperó de su copia.", { file: x.name })

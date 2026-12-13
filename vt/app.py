@@ -28,6 +28,19 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main():
+    """Arranca el servidor. Un archivo de datos tomado por otro programa (vt/jsonio.py · Unreadable) no arranca con
+    un traceback: deja una sola línea clara, la que muestra la pantalla de inicio de la app de escritorio."""
+    from . import diag, jsonio
+
+    try:
+        _main()
+    except jsonio.Unreadable as e:
+        diag.error("arranque.datos", str(e))
+        print(f"Error: {e}", flush=True)
+        raise SystemExit(1)
+
+
+def _main():
     p = argparse.ArgumentParser(description="Translay: traduce y dobla videos al español (inglés, portugués…)")
     p.add_argument("--version", action="version", version=f"Translay {__version__}")
     p.add_argument("--host", default="127.0.0.1",

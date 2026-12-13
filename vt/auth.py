@@ -143,12 +143,7 @@ class Auth:
                     and all(isinstance(k, dict) and isinstance(k.get("hash"), str) for k in d.get("keys", []))
                     and (owner is None or isinstance(owner, dict) and isinstance(owner.get("salt"), str)
                          and isinstance(owner.get("hash"), str)))
-        for _ in range(20):
-            saved, how = jsonio.load(path, None, check=ok, report=False, use_bak=False)
-            if how != "unreadable":
-                return saved, how
-            time.sleep(0.25)
-        raise OSError(f"no se pudo abrir {path}")
+        return jsonio.load_or_fail(path, None, check=ok, report=False, use_bak=False, wait=5.0)
 
     def _save(self):
         with self._lock:
@@ -230,7 +225,8 @@ class Auth:
                 return Access(local=local)
             if time.time() - key.get("used", 0) > 60:
                 key["used"] = time.time()
-                self._save()
+                # en otro hilo: access() corre en el bucle de asyncio y el guardado espera al disco (fsync)
+                threading.Thread(target=self._save, daemon=True, name="auth-used").start()
             ids = [v.id for v in self.vaults.all()] if key["scope"] == "all" else [key["scope"]]
             perm = "escritura" if key["perm"] == "escritura" else "ver"
             return Access(perms={i: perm for i in ids if self.vaults.get(i)}, key=key, local=local)

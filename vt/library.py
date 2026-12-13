@@ -67,10 +67,10 @@ class Library:
     def __init__(self, path: Path):
         self.path = path
         self.repaired = None  # {videos, aside}: se rearmó al abrirla (vt/librepair.py)
-        data, how = jsonio.load(path, None, check=lambda d: isinstance(d, dict) and isinstance(d.get("videos"), dict),
-                                report=False)
-        if how == "unreadable":  # otro programa lo tiene tomado: mejor no arrancar que guardarla vacía encima
-            raise OSError(f"no se pudo abrir {path}")
+        # tomado por otro programa (se reintenta unos segundos): mejor no arrancar que guardarla vacía encima.
+        # Dañado: los archivos quedan donde están hasta tener la biblioteca rearmada y guardada (abajo)
+        data, how = jsonio.load_or_fail(path, None, report=False, aside_broken=False,
+                                        check=lambda d: isinstance(d, dict) and isinstance(d.get("videos"), dict))
         if how == "bak":
             jsonio.note(path, "bak", jsonio.aside.get(str(path)))
         self.data = data or {"videos": {}, "collections": []}
@@ -84,9 +84,13 @@ class Library:
         if how == "broken":  # library.json y su copia dañados (un apagón): se rearma con lo que hay en la carpeta
             from .librepair import rebuild
 
-            aside = jsonio.aside.get(str(path), [])
+            bak = path.with_name(path.name + ".bak")
+            # primero una copia de lo dañado; recién con la rearmada guardada se reemplaza. Si guardar falla (disco
+            # lleno, tomado), los dañados siguen ahí y el próximo arranque lo vuelve a intentar
+            aside = jsonio.set_aside([f for f in (path, bak) if f.exists()], copy=True)
             self.data = rebuild(path.parent)
             self.save()
+            bak.unlink(missing_ok=True)  # el dañado (su copia quedó aparte)
             n = len(self.data["videos"])
             self.repaired = {"videos": n, "aside": aside}
             jsonio.note(path, "broken", aside, kind="library", videos=n,

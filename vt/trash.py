@@ -110,7 +110,11 @@ class Trash:
         store = v.root / f".translay-eliminada-{tid}"
         store.mkdir(parents=True, exist_ok=True)
         moved, kept = [], []
+        names = []
         for name in (*own, DIR):  # también su propia papelera: vuelve con ella
+            # un patrón (lo dañado que quedó aparte, temporales) se busca; un nombre se toma tal cual
+            names += sorted(p.name for p in v.root.glob(name)) if "*" in name else [name]
+        for name in dict.fromkeys(names):
             p = v.root / name
             if p.exists():
                 (moved if _rename(p, store / name) else kept).append(name)

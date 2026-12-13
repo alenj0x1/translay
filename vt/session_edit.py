@@ -56,7 +56,7 @@ class EditMixin:
         tr.set_translation(seg["id"], text, "manual")
         seg["manual"] = True
         self._drop_takes(tr, seg)  # las tomas eran del texto anterior
-        tr.save()
+        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
         items = [{"id": seg["id"], "translation": text}]
         await self.ws.send_json({"type": "translations", "items": items})
         self.notify({"type": "bg", "video": tr.data["id"], "msg": {"type": "translations", "items": items}})
@@ -72,7 +72,7 @@ class EditMixin:
         takes = seg.get("takes") or []
         if takes:
             seg["dub"] = dict(takes[0])
-            tr.save()
+            await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
             await self.ws.send_json(self._dub_msg(tr, seg, seg["dub"]))
 
     async def _seg_takes(self, m: dict):
@@ -98,7 +98,7 @@ class EditMixin:
                 info["text"] = seg["translation"]
                 takes.append(info)
         seg["takes"] = takes
-        tr.save()
+        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
         vault = self._vault_of(tr.data["id"])
         await self.ws.send_json({"type": "takes", "id": seg["id"],
                                  "items": [{"url": vault.url("/audio/" + t["file"]), "dur": t["dur"]} for t in takes]})
@@ -113,5 +113,5 @@ class EditMixin:
         if not 0 <= k < len(takes) or takes[k].get("text") != seg.get("translation"):
             return
         seg["dub"] = dict(takes[k])
-        tr.save()
+        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
         await self.ws.send_json(self._dub_msg(tr, seg, seg["dub"]))

@@ -31,6 +31,20 @@ _good: dict[str, tuple[int, int]] = {}
 # muestra al dueño una vez
 repairs: list[dict] = []
 aside: dict[str, list[str]] = {}  # archivo → lo que load dejó aparte la última vez (para quien llama con report=False)
+# archivos que load no pudo abrir (otro programa los tiene tomados): nada se escribe encima hasta leerlos bien,
+# porque lo que hay en memoria son los valores por defecto, no su contenido
+_unread: set[str] = set()
+LOCK_WAIT_S = 3.0  # cuánto se reintenta abrir un archivo tomado antes de rendirse
+
+
+class Unreadable(OSError):
+    """Un archivo de datos que otro programa tiene tomado. El mensaje es la línea que ve la persona (también en la
+    pantalla de inicio de la app de escritorio)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        super().__init__(f"No se pudo abrir {self.path.name} en {self.path.parent}: otro programa lo tiene abierto "
+                         "(un antivirus, una sincronización en la nube, un editor). Ciérralo y vuelve a abrir Translay.")
 
 
 def _lock(path: Path) -> threading.Lock:
@@ -45,6 +59,9 @@ def _dumps(data, indent):
         except RuntimeError:
             if i == 2:
                 raise
+
+
+dumps = _dumps  # para quien escribe con write_atomic (vt/store.py): reintenta si otro hilo cambia los datos
 
 
 def replace(tmp: Path, path: Path, tries: int = 20):
@@ -68,8 +85,11 @@ def _remember(path: Path):
 
 
 def write_atomic(path: Path, text: str):
-    """Escribe el archivo entero o no lo toca, también si se corta la luz: temporal → disco (fsync) → reemplazo."""
+    """Escribe el archivo entero o no lo toca, también si se corta la luz: temporal → disco (fsync) → reemplazo.
+    Un archivo que load no pudo abrir no se pisa (Unreadable) hasta leerlo bien."""
     path = Path(path)
+    if str(path) in _unread:
+        raise Unreadable(path)
     tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         with open(tmp, "wb") as f:
@@ -114,8 +134,9 @@ def write_json(path: Path, data, indent: int | None = 1, backup: bool = True):
         write_atomic(path, text)
 
 
-def set_aside(files) -> list[str]:
-    """Los archivos dañados quedan aparte (<nombre>.broken-<fecha>), nunca se borran. Devuelve los nombres nuevos."""
+def set_aside(files, copy: bool = False) -> list[str]:
+    """Los archivos dañados quedan aparte (<nombre>.broken-<fecha>), nunca se borran. Devuelve los nombres nuevos.
+    copy: se copian y el original queda (quien llama lo reemplaza cuando ya tiene con qué)."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = []
     for f in files:
@@ -125,7 +146,7 @@ def set_aside(files) -> list[str]:
         while dst.exists():
             dst, n = f.with_name(f"{f.name}.broken-{stamp}-{n}"), n + 1
         try:
-            os.replace(f, dst)
+            shutil.copy2(f, dst) if copy else os.replace(f, dst)
             out.append(dst.name)
         except OSError:
             pass
@@ -151,56 +172,98 @@ def note(path: Path, how: str, aside: list[str] | None = None, **extra):
     return item
 
 
-def load(path: Path, default=None, check=None, report: bool = True, use_bak: bool = True) -> tuple[object, str]:
+_LOCKED, _BAD = object(), object()  # tomado por otro programa · no es el JSON esperado
+
+
+def _read(f: Path, wait: float):
+    """Los bytes del archivo, None si no existe o _LOCKED si otro programa lo tiene tomado (se reintenta `wait` s)."""
+    end = time.monotonic() + wait
+    while True:
+        try:
+            return f.read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError:
+            if time.monotonic() >= end:
+                return _LOCKED
+            time.sleep(0.25)
+
+
+def _parse(raw, check):
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except ValueError:  # ceros, cortado a la mitad, otra codificación
+        return _BAD
+    return data if check is None or check(data) else _BAD
+
+
+def load(path: Path, default=None, check=None, report: bool = True, use_bak: bool = True,
+         aside_broken: bool = True, wait: float | None = None) -> tuple[object, str]:
     """Lee un JSON guardado con write_json. Devuelve (datos, cómo):
       ok          se leyó el archivo
       bak         el archivo estaba dañado: queda aparte y el .bak vuelve a ser el archivo (sigue también de .bak)
       missing     no existe ninguno de los dos: datos = default
-      unreadable  no se pudo abrir (otro programa lo tiene tomado): datos = default, nada se toca
-      broken      los dos dañados (o el único que hay): quedan aparte y datos = default
+      unreadable  no se pudo abrir (otro programa lo tiene tomado) aun reintentando: datos = default, nada se toca
+                  y write_json/write_atomic no lo pisan (Unreadable) hasta que un load lo lea bien. Un archivo tomado
+                  nunca pasa al .bak: sería la versión anterior, y el próximo guardado sacaría al bueno
+      broken      los dos dañados (o el único que hay): quedan aparte (aside_broken=False: quedan donde están, para
+                  quien los reemplaza recién cuando tiene con qué) y datos = default
     check(datos) → bool: además de ser JSON, que tenga la forma esperada (p. ej. un dict con "videos").
     use_bak=False: lo que da permisos (auth.json, webhooks.json, libraries.json) nunca vuelve a una versión anterior:
     una clave revocada, una contraseña cambiada o un webhook quitado no pueden revivir desde el respaldo."""
     path = Path(path)
-    bak = path.with_name(path.name + ".bak")
-    bad, unreadable = [], False
-    aside.pop(str(path), None)
-    for f in (path, bak) if use_bak else (path,):
-        try:
-            raw = f.read_bytes()
-        except FileNotFoundError:
-            continue
-        except OSError:
-            unreadable = True
-            continue
-        try:
-            data = json.loads(raw.decode("utf-8-sig"))
-            if check is None or check(data):
-                if f is path:
-                    _remember(path)
-                    return data, "ok"
-                moved = []
-                if bad:  # el dañado queda aparte y el respaldo vuelve a ser el archivo (sigue también como .bak)
-                    with _lock(path):
-                        moved = aside[str(path)] = set_aside(bad)
-                        try:
-                            write_atomic(path, raw.decode("utf-8-sig"))
-                        except OSError:
-                            pass
-                if report:
-                    note(path, "bak", moved)
-                return data, "bak"
-        except ValueError:  # ceros, cortado a la mitad, otra codificación
-            pass
-        bad.append(f)
-    if unreadable:
+    key = str(path)
+    wait = LOCK_WAIT_S if wait is None else wait
+    aside.pop(key, None)
+    raw = _read(path, wait)
+    if raw is _LOCKED:
+        _unread.add(key)
         return default, "unreadable"
+    if raw is not None:
+        data = _parse(raw, check)
+        if data is not _BAD:
+            _unread.discard(key)
+            _remember(path)
+            return data, "ok"
+    bad = [path] if raw is not None else []
+    bak = path.with_name(path.name + ".bak")
+    braw = _read(bak, wait) if use_bak else None
+    if braw is _LOCKED:  # el archivo no sirve y el respaldo está tomado: no se toca nada
+        _unread.add(key)
+        return default, "unreadable"
+    _unread.discard(key)
+    if braw is not None:
+        data = _parse(braw, check)
+        if data is not _BAD:
+            moved = []
+            if bad:  # el dañado queda aparte y el respaldo vuelve a ser el archivo (sigue también como .bak)
+                with _lock(path):
+                    moved = aside[key] = set_aside(bad)
+                    try:
+                        write_atomic(path, braw.decode("utf-8-sig"))
+                    except OSError:
+                        pass
+            if report:
+                note(path, "bak", moved)
+            return data, "bak"
+        bad.append(bak)
     if not bad:
         return default, "missing"
-    moved = aside[str(path)] = set_aside(bad)
+    if not aside_broken:
+        return default, "broken"
+    moved = aside[key] = set_aside(bad)
     if report:
         note(path, "broken", moved)
     return default, "broken"
+
+
+def load_or_fail(path: Path, default=None, check=None, **kw) -> tuple[object, str]:
+    """load para lo que la app necesita para arrancar: tomado por otro programa, no arranca (Unreadable, con un
+    mensaje que la persona entiende) en vez de seguir con los valores por defecto y guardarlos encima."""
+    data, how = load(path, default, check, **kw)
+    if how == "unreadable":
+        raise Unreadable(path)
+    return data, how
 
 
 def read_json(path: Path, default=None):

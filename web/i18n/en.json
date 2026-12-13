@@ -429,6 +429,7 @@
  "Editar la biblioteca": "Edit the library",
  "Editar traducción": "Edit translation",
  "El archivo de acceso estaba dañado. Por seguridad quedó todo cerrado: vuelve a poner la contraseña de propietario y a crear las claves de API.": "The access file was damaged. Everything was locked for safety: set the owner password again and create the API keys again.",
+ "El archivo de la biblioteca «{name}» estaba dañado y se recuperó de su copia. Por seguridad, su acceso volvió a privada: vuelve a elegirlo en Ajustes › Acceso y API.": "The file of the library “{name}” was damaged and was recovered from its copy. For safety, its access went back to private: choose it again in Settings › Access & API.",
  "La biblioteca «{name}» estaba dañada y se rearmó con los {n} videos de su carpeta. Las colecciones no se pudieron recuperar.": "The library “{name}” was damaged and was rebuilt with the {n} videos in its folder. Its collections could not be recovered.",
  "Usar la traducción completa": "Use the full translation",
  "Editar «{name}»": "Edit “{name}”",

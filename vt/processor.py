@@ -93,7 +93,8 @@ class Processor:
         self.translator, self.dubber, self.res = translator, dubber, res
         self.gpu, self.tts_exec, self.notify = gpu, tts_exec, notify
         # dañada y sin copia buena (un apagón): queda aparte y la cola empieza vacía (vt/jsonio.py)
-        self.data = jsonio.load(self.path, None, check=lambda d: isinstance(d, dict) and isinstance(d.get("jobs"), list))[0] \
+        # tomada por otro programa: la app no arranca (vt/jsonio.py · Unreadable) en vez de vaciarla
+        self.data = jsonio.load_or_fail(self.path, None, check=lambda d: isinstance(d, dict) and isinstance(d.get("jobs"), list))[0] \
             or {"jobs": [], "paused": False}
         if self.data["jobs"]:
             for j in self.data["jobs"]:

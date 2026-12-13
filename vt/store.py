@@ -244,7 +244,8 @@ class Transcript:
         with self._lock:
             self.data["updated"] = time.time()
             # entera o nada, también si se corta la luz (vt/jsonio.py); sin .bak: el fsync basta y no duplica 1 MB
-            jsonio.write_atomic(self.path, json.dumps(self.data, ensure_ascii=False, indent=1))
+            # se puede guardar desde otro hilo mientras el bucle la cambia: dumps reintenta (vt/jsonio.py)
+            jsonio.write_atomic(self.path, jsonio.dumps(self.data, 1))
 
     def public(self) -> dict:
         segs = [{k: v for k, v in x.items() if k != "alt"} for x in self.segments]  # otros idiomas: no viajan

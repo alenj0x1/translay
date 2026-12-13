@@ -48,7 +48,8 @@ class VideoVoices:
         self.meta_path = self.dir / "voices.json"
         self.meta: dict[str, dict] = {}
         # dañado y sin copia buena: queda aparte y las voces se vuelven a elegir (vt/jsonio.py)
-        self.meta = jsonio.load(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0]
+        # tomado por otro programa: Unreadable (la voz de este video espera) en vez de elegir voces nuevas encima
+        self.meta = jsonio.load_or_fail(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0]
         if self.meta:
             for k, v in self.meta.items():
                 wav = self.dir / v["file"]

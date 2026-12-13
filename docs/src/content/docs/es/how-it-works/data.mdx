@@ -80,7 +80,7 @@ Cada biblioteca es una carpeta autocontenida, como una bóveda de Obsidian: pued
 
 </FileTree>
 
-Un video vive en una sola biblioteca. Así la cola, las transcripciones y los archivos se ubican solo con su id. Moverlo a otra biblioteca mueve su transcripción, su audio, sus voces y su medio. Al quitar una biblioteca con sus archivos se borran solo los nombres de la lista de arriba, nunca la carpeta entera: puede tener otras cosas.
+Un video vive en una sola biblioteca. Así la cola, las transcripciones y los archivos se ubican solo con su id. Moverlo a otra biblioteca mueve su transcripción, su audio, sus voces y su medio. Al quitar una biblioteca con sus archivos se borran solo los nombres de la lista de arriba (más sus copias `.bak`, lo dañado que quedó aparte y los temporales que hayan quedado), nunca la carpeta entera: puede tener otras cosas.
 
 ### Identificadores
 
@@ -136,6 +136,7 @@ Todo JSON pasa por `vt/jsonio.py`:
 1. **Escribir.** Lo nuevo va a un temporal único al lado (`<archivo>.<8 hex>.tmp`), se baja al disco (`flush` + `fsync`) y recién entonces reemplaza al original. Sin el `fsync`, Windows deja los datos en su caché y escribe primero el reemplazo: si el equipo se cuelga o se corta la luz justo después, el archivo queda del tamaño correcto pero lleno de ceros.
 2. **Respaldo.** Lo que se escribe con `write_json` además deja la versión anterior como `<archivo>.bak` (un enlace duro: no cuesta otra escritura). El `.bak` solo se reemplaza con una versión que se lee como JSON completo: un archivo dañado nunca pisa un respaldo bueno.
 3. **Leer.** Si el archivo está dañado (ceros, cortado, basura) se usa el `.bak`, que vuelve a ser el archivo. Si los dos lo están, quedan aparte como `<archivo>.broken-<fecha>` (nada se borra), se anota una línea en `app.log` (`datos.reparado`) y el propietario ve un aviso la próxima vez que abre la página.
+4. **Tomado.** Un archivo que otro programa tiene abierto (un antivirus, una sincronización en la nube, un editor) se reintenta unos segundos y **nunca** se cambia por su `.bak`, que va un guardado atrás. Si sigue sin poder abrirse, no se escribe nada encima: con los archivos que Translay necesita para arrancar (`library.json`, `prefs.json`, `queue.json`, `auth.json`, `libraries.json`, `webhooks.json`, y `vault.json` y `glossary.json` de Principal) el servidor no arranca y escribe una línea que dice qué archivo y qué hacer, la que muestra la pantalla de inicio de la app de escritorio; otra biblioteca con archivos tomados no se abre pero sigue en la lista; el `voices.json` de un video hace esperar la voz de ese video.
 
 Qué pasa con cada archivo si las dos copias están dañadas:
 
@@ -143,7 +144,7 @@ Qué pasa con cada archivo si las dos copias están dañadas:
 |---|---|---|
 | `library.json` | `.bak` | **Se rearma con su carpeta** (`vt/librepair.py`, ver abajo). |
 | `prefs.json`, `queue.json`, `glossary.json`, `voices/<video>/voices.json`, `people/people.json` | `.bak` | Empieza con los valores por defecto (cola vacía, glosario vacío, voces elegidas de nuevo). |
-| `vault.json` | `.bak` | Nombre, color y preferencias vuelven del `.bak`, pero **el acceso vuelve como privada y sin contraseña**: el respaldo puede tener un acceso que el propietario ya cambió. |
+| `vault.json` | `.bak` | Nombre, color y preferencias vuelven del `.bak`, pero **el acceso vuelve como privada y sin contraseña**, guardado en el disco en el momento: el respaldo puede tener un acceso que el propietario ya cambió. El aviso al propietario lo dice. |
 | `auth.json` | ninguno | **Falla cerrado**: sin contraseña de propietario, sesiones, claves de API ni acceso desde la red. Desde este equipo el propietario sigue entrando y las vuelve a poner; desde otro, nadie entra como propietario. Nunca vuelve a una copia anterior: una clave revocada o una contraseña cambiada no pueden volver. Si otro programa tiene el archivo tomado, Translay no arranca en vez de escribir encima. |
 | `webhooks.json` | ninguno | Empieza vacío: una copia anterior podría revivir un webhook quitado y mandarle eventos. |
 | `libraries.json` | ninguno | Solo queda Principal; las demás bibliotecas se vuelven a abrir con «Abrir carpeta» (sus carpetas no se tocan). Una copia anterior podría revivir una biblioteca quitada. |
@@ -152,7 +153,7 @@ Qué pasa con cada archivo si las dos copias están dañadas:
 
 ### Rearmar una biblioteca
 
-Cuando `library.json` y su `.bak` están dañados, `vt/librepair.py` arma de nuevo la biblioteca con lo que hay en su carpeta:
+Cuando `library.json` y su `.bak` están dañados, `vt/librepair.py` arma de nuevo la biblioteca con lo que hay en su carpeta. Primero queda aparte una copia de los dañados, y solo se reemplazan cuando la biblioteca rearmada ya está guardada: si guardar falla (disco lleno), el próximo arranque lo vuelve a intentar. Un archivo con datos raros se salta (ese video), nunca el rearmado entero:
 
 | Fuente | Qué vuelve |
 |---|---|

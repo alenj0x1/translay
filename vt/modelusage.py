@@ -27,7 +27,10 @@ def configure(path: Path):
     _data.setdefault("used", {})
     if not _data.get("since"):
         _data["since"] = time.time()
-        write_json(path, _data)
+        try:
+            write_json(path, _data)
+        except OSError:  # tomado por otro programa: no se escribe encima de lo que no se pudo leer (vt/jsonio.py)
+            pass
 
 
 def mark(repo: str):

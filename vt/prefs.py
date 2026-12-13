@@ -246,7 +246,8 @@ class Prefs:
         self.listeners = []  # f(clave, valor) después de cada cambio guardado
         self.values = {p["key"]: p["default"] for p in SCHEMA}
         # dañado y sin copia buena (un apagón): queda aparte y vuelven los valores por defecto (vt/jsonio.py)
-        saved = jsonio.load(path, None, check=lambda d: isinstance(d, dict))[0]
+        # tomado por otro programa: la app no arranca (vt/jsonio.py · Unreadable) en vez de guardar encima
+        saved = jsonio.load_or_fail(path, None, check=lambda d: isinstance(d, dict))[0]
         if saved is not None:
             saved.update(self._migrate(saved))
             for k, v in saved.items():

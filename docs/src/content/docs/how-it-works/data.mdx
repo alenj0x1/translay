@@ -80,7 +80,7 @@ Each library is a self-contained folder, like an Obsidian vault: it can be on an
 
 </FileTree>
 
-A video lives in only one library. That way the queue, transcripts and files are located by id alone. Moving it to another library moves its transcript, audio, voices and media. When you remove a library along with its files, only the names in the list above are deleted, never the whole folder: it may contain other things.
+A video lives in only one library. That way the queue, transcripts and files are located by id alone. Moving it to another library moves its transcript, audio, voices and media. When you remove a library along with its files, only the names in the list above are deleted (plus its `.bak` copies, the damaged files kept aside and leftover temporary files), never the whole folder: it may contain other things.
 
 ### Identifiers
 
@@ -136,6 +136,7 @@ Every JSON file goes through `vt/jsonio.py`:
 1. **Write.** The new content goes to a unique temporary file next to it (`<file>.<8 hex>.tmp`), is pushed to the disk (`flush` + `fsync`) and only then replaces the original. Without the `fsync`, Windows keeps the data in its cache and writes the replacement first: if the computer freezes or loses power right after, the file stays at the right size but full of zero bytes.
 2. **Backup.** Files written with `write_json` also keep the previous version as `<file>.bak` (a hard link, so it costs no extra write). The `.bak` is only replaced by a version that reads as complete JSON: a damaged file never overwrites a good backup.
 3. **Read.** If the file is damaged (zeros, cut in half, garbage) the `.bak` is used and becomes the file again. If both are damaged, they are moved aside as `<file>.broken-<date>` (nothing is deleted), one line goes to `app.log` (`datos.reparado`) and the owner sees a notice the next time the page opens.
+4. **Locked.** A file that another program holds open (an antivirus, a cloud sync, an editor) is retried for a few seconds and **never** replaced by its `.bak`, which is one save behind. If it still can't be opened, nothing is written over it: for the files Translay needs to start (`library.json`, `prefs.json`, `queue.json`, `auth.json`, `libraries.json`, `webhooks.json`, Principal's `vault.json` and `glossary.json`) the server doesn't start and prints one line saying which file and what to do, which the desktop app shows on its start screen; another library whose files are locked isn't opened but stays in the list; a video's `voices.json` makes that video's voice wait.
 
 What happens to each file if both copies are damaged:
 
@@ -143,7 +144,7 @@ What happens to each file if both copies are damaged:
 |---|---|---|
 | `library.json` | `.bak` | **Rebuilt from its folder** (`vt/librepair.py`, see below). |
 | `prefs.json`, `queue.json`, `glossary.json`, `voices/<video>/voices.json`, `people/people.json` | `.bak` | Starts with defaults (empty queue, empty glossary, voices chosen again). |
-| `vault.json` | `.bak` | Name, color and preferences come back from the `.bak`, but **access comes back as private and without a password**: the backup may hold an access the owner already changed. |
+| `vault.json` | `.bak` | Name, color and preferences come back from the `.bak`, but **access comes back as private and without a password**, saved to disk right away: the backup may hold an access the owner already changed. The owner's notice says so. |
 | `auth.json` | none | **Fails closed**: no owner password, sessions, API keys or network access. From this computer the owner still gets in and sets them again; from another one nobody gets in as owner. It never goes back to an older copy: a revoked key or a changed password can't come back. If another program holds the file locked, Translay doesn't start instead of overwriting it. |
 | `webhooks.json` | none | Starts empty: an older copy could bring back a removed webhook and send it events. |
 | `libraries.json` | none | Only Principal stays; the other libraries are opened again with "Abrir carpeta" (their folders are untouched). An older copy could bring back a removed library. |
@@ -152,7 +153,7 @@ What happens to each file if both copies are damaged:
 
 ### Rebuilding a library
 
-When `library.json` and its `.bak` are both damaged, `vt/librepair.py` puts the library back together from what is in its folder:
+When `library.json` and its `.bak` are both damaged, `vt/librepair.py` puts the library back together from what is in its folder. A copy of the damaged files is kept aside first and they are only replaced once the rebuilt library is saved: if saving fails (full disk), the next start tries again. A file with odd data is skipped (that video), never the whole rebuild:
 
 | Source | What comes back |
 |---|---|

@@ -37,7 +37,8 @@ class Webhooks:
         self.path, self.notify = path, notify
         self._lock = threading.Lock()
         # sin respaldo .bak: una versión anterior podría revivir un webhook quitado (y mandarle los eventos)
-        self.hooks: list[dict] = jsonio.load(path, [], use_bak=False,
+        # tomado por otro programa: la app no arranca (Unreadable) en vez de guardar la lista vacía encima
+        self.hooks: list[dict] = jsonio.load_or_fail(path, [], use_bak=False,
                                              check=lambda d: isinstance(d, list) and all(isinstance(h, dict) for h in d))[0]
         self.log: deque = deque(maxlen=60)
         self._q: queue.Queue = queue.Queue()
