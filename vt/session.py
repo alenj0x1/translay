@@ -465,7 +465,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     # la pasada final (vt/fit.py) de un video doblado antes de que existiera, con «Doblaje a tiempo»
                     # apagado o con una pasada de una versión anterior: al abrirlo, en segundo plano
                     fit = getattr(self.processor, "fitter", None) if self.access.owner else None
-                    if fit and fit.offer(self.tr.data["id"]):
+                    if fit and fit.offer(self.tr.data["id"], auto=True):
                         self.notify({"type": "final_state", "videos": {self.tr.data["id"]: "queued"}})
                     if self._backfill:
                         self._backfill.cancel()

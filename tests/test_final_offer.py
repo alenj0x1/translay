@@ -156,3 +156,97 @@ def test_guests_never_hear_about_it():
     s = Session.__new__(Session)
     s.access = Access(perms={"publica": "ver"})
     assert s.forward_bg({"type": "final_state", "videos": {"viejo": "queued"}}) is None
+
+
+def test_a_failed_pass_waits_before_running_again_on_its_own(tmp_path, monkeypatch):
+    """Una pasada que falla no se repite en cada apertura: espera FAIL_WAIT_S, y tras FAIL_MAX fallos queda para
+    «Mejorar doblaje», que siempre la fuerza. Sin lugar en la gráfica no es un fallo: solo espera ROOM_WAIT_S."""
+    import time
+
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs)
+    f.notify = lambda m: None
+    calls = []
+    monkeypatch.setattr(fit.diag, "exception", lambda where: calls.append(where))
+
+    def boom(vid, cancelled=lambda: False):
+        raise RuntimeError("falló")
+    f.run = boom
+    once = f._one  # lo que hace la cola de pasadas con cada video
+
+    assert f.offer("viejo", auto=True)
+    once("viejo")
+    assert trs["viejo"].data["final_fail"]["n"] == 1 and calls == ["ajuste.video"]  # una línea en app.log
+    assert not f.offer("viejo", auto=True)  # al abrirlo de nuevo: espera
+    assert f.state("viejo") == "need"  # la biblioteca sigue ofreciendo «Mejorar doblaje»
+    trs["viejo"].data["final_fail"]["t"] = time.time() - fit.FAIL_WAIT_S - 1  # pasó un día
+    assert f.offer("viejo", auto=True)
+    f._pending.clear()
+    trs["viejo"].data["final_fail"]["n"] = fit.FAIL_MAX  # falló muchas veces: ya no se intenta sola
+    assert not f.offer("viejo", auto=True)
+    assert f.offer("viejo")  # «Mejorar doblaje» la fuerza
+
+    def done(vid, cancelled=lambda: False):
+        trs[vid].data["final_pass"] = fit.FINAL_PASS
+    f.run = done
+    once("viejo")
+    assert "final_fail" not in trs["viejo"].data and not fit.needs_final(trs["viejo"])
+
+    def busy(vid, cancelled=lambda: False):
+        raise fit.NoRoom()
+    f.run = busy
+    assert f.offer("anterior", auto=True)
+    once("anterior")
+    assert "final_fail" not in trs["anterior"].data and trs["anterior"].data["final_room"]  # no cuenta como fallo
+    assert not f.offer("anterior", auto=True)
+    trs["anterior"].data["final_room"] = time.time() - fit.ROOM_WAIT_S - 1  # una hora después
+    assert f.offer("anterior", auto=True)
+
+
+def test_resume_skips_a_pass_that_failed_recently(tmp_path):
+    import time
+
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs)
+    for v in ("viejo", "anterior"):
+        trs[v].data["final_pending"] = 1
+        trs[v].data.pop("final_pass", None)  # pendiente: request la quitó al anotarla
+    trs["viejo"].data["final_fail"] = {"n": 1, "t": time.time()}
+    for t in trs.values():
+        t.save()
+    f.resume()
+    assert f.queued == ["anterior"]
+
+
+def test_final_ready_with_a_fake_processor():
+    from vt.app import final_ready, queue_ids
+
+    class P:
+        data = {"jobs": [{"id": "espera", "state": "en cola"}, {"id": "ahora", "state": "procesando"},
+                         {"id": "listo", "state": "listo"}, {"id": "roto", "state": "error"}]}
+        dub = {"espera": 1.0, "ahora": 1.0, "listo": 1.0, "roto": 1.0, "medio": 0.5, "suelto": 0.995}
+        asked = []
+
+        def progress(self, vid):
+            self.asked.append(vid)
+            return {"asr": 1.0, "dub": self.dub[vid]}
+
+    p = P()
+    assert queue_ids(p) == {"espera", "ahora"}
+    assert not final_ready(p, "espera") and not final_ready(p, "ahora")  # la cola la pide al terminar
+    assert not final_ready(p, "medio")  # doblado a medias
+    assert final_ready(p, "listo") and final_ready(p, "roto") and final_ready(p, "suelto")
+    p.asked.clear()
+    busy = queue_ids(p)
+    assert [final_ready(p, v, busy) for v in ("espera", "listo")] == [False, True]
+    assert p.asked == ["listo"]  # con la cola calculada una vez, ni se mira el avance de lo que está en ella
+
+
+def test_the_library_asks_the_queue_once(tmp_path):
+    trs = _trs(tmp_path)
+    f = _fitter(tmp_path, trs, ready=lambda vid, busy=None: vid not in (busy or set()))
+    n = []
+    f.queue_ids = lambda: n.append(1) or {"viejo"}
+    busy = f.queue_ids()
+    states = {v: f.state(v, busy) for v in trs}
+    assert n == [1] and states == {"viejo": "", "hecho": "", "anterior": "need", "texto": "", "raro": "need"}

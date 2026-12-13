@@ -188,6 +188,24 @@ def needs_final(tr) -> bool:
     return bool(tr.translates) and done < FINAL_PASS
 
 
+FAIL_WAIT_S = 24 * 3600  # una pasada que falló no se repite sola (al abrir el video o la app) antes de esto
+FAIL_MAX = 3             # ni después de tantos fallos: queda para «Mejorar doblaje»
+ROOM_WAIT_S = 3600       # sin lugar en la gráfica (NoRoom) no es un fallo: solo espera
+
+
+def held_back(tr, now: float | None = None) -> bool:
+    """¿La pasada automática espera? Falló hace menos de FAIL_WAIT_S o FAIL_MAX veces (`final_fail`), o se quedó sin
+    lugar en la gráfica hace menos de ROOM_WAIT_S (`final_room`). «Mejorar doblaje» no espera."""
+    now = time.time() if now is None else now
+    fail = tr.data.get("final_fail")
+    try:
+        if isinstance(fail, dict) and (int(fail.get("n") or 0) >= FAIL_MAX or now - float(fail.get("t") or 0) < FAIL_WAIT_S):
+            return True
+        return now - float(tr.data.get("final_room") or 0) < ROOM_WAIT_S
+    except (TypeError, ValueError):
+        return False
+
+
 class Fitter:
     """Acorta, al terminar cada video, las frases que no cupieron (una cola, de a un video)."""
 
@@ -206,6 +224,7 @@ class Fitter:
         self.queue_busy = lambda vid: False
         # vid → ¿ya está doblado entero y fuera de la cola? (vt/app.py). Un video que la cola procesa la pide al terminar
         self.ready = lambda vid: True
+        self.queue_ids = lambda: set()  # (vt/app.py) los ids en la cola, una vez para toda la biblioteca
         self._vid = ""
         threading.Thread(target=self._loop, daemon=True, name="ajuste").start()
 
@@ -219,7 +238,16 @@ class Fitter:
                 except OSError:
                     continue
                 if ('"final_pending"' in raw or '"people_pass"' in raw) and '"final_pass"' not in raw:
+                    if ('"final_fail"' in raw or '"final_room"' in raw) and self._held(p.stem):
+                        continue  # falló hace poco (o muchas veces): no se repite en cada inicio
                     self.request(p.stem, mark=False)
+
+    def _held(self, vid: str) -> bool:
+        v = self.vaults.of(vid)
+        try:
+            return bool(v) and held_back(v.store.open(vid))
+        except (ValueError, OSError):
+            return True
 
     def _wait(self, cancelled=lambda: False):
         """Espera a que la cola termine el video que está procesando. Turnarse con ella no alcanza: cada paso de la
@@ -254,15 +282,17 @@ class Fitter:
         self._q.put(vid)
         return True
 
-    def state(self, vid: str) -> str:
-        """Para la biblioteca: "need" (le falta la pasada final y se puede pedir), "queued" (en espera o en curso) o ""."""
+    def state(self, vid: str, busy: set | None = None) -> str:
+        """Para la biblioteca: "need" (le falta la pasada final y se puede pedir), "queued" (en espera o en curso) o "".
+        busy: los ids que la cola tiene en espera o procesando, calculados una vez para toda la biblioteca."""
         if vid in self._pending:
             return "queued"
-        return "need" if self.wanted(vid) else ""
+        return "need" if self.wanted(vid, busy=busy) else ""
 
-    def wanted(self, vid: str) -> bool:
+    def wanted(self, vid: str, auto: bool = False, busy: set | None = None) -> bool:
         """¿Un video ya doblado necesita la pasada final? Los procesados antes de que existiera, con «Doblaje a tiempo»
-        apagado o con una pasada de una versión anterior. No los de solo transcribir ni los que la cola procesa."""
+        apagado o con una pasada de una versión anterior. No los de solo transcribir ni los que la cola procesa.
+        auto (al abrir el video): tampoco los que fallaron hace poco o muchas veces (held_back)."""
         if not self.enabled() or vid in self._pending:
             return False
         v = self.vaults.of(vid)
@@ -272,30 +302,63 @@ class Fitter:
             tr = v.store.open(vid)
         except (ValueError, OSError):
             return False
-        return needs_final(tr) and self.ready(vid)
+        if not needs_final(tr) or (auto and held_back(tr)):
+            return False
+        return self.ready(vid) if busy is None else self.ready(vid, busy)
 
-    def offer(self, vid: str) -> bool:
-        """Un video ya doblado que se abre o se elige en la biblioteca («Mejorar doblaje»): a la pasada final si le
-        falta. Devuelve si quedó en la cola."""
-        if not self.wanted(vid):
+    def offer(self, vid: str, auto: bool = False) -> bool:
+        """Un video ya doblado que se abre (auto) o se elige en la biblioteca («Mejorar doblaje», que no espera a los
+        que fallaron): a la pasada final si le falta. Devuelve si quedó en la cola."""
+        if not self.wanted(vid, auto=auto):
             return False
         return bool(self.request(vid))
 
     def _loop(self):
         while True:
-            vid = self._q.get()
-            try:
-                self.run(vid)
-            except NoRoom:
-                pass  # queda con final_pending: se retoma al abrir la app (ya se avisó en la consola)
-            except Exception:  # noqa: BLE001 — un video que falla no frena a los demás; queda en app.log
-                diag.exception("ajuste.video")
-            finally:
-                self._pending.discard(vid)
-                try:  # la biblioteca deja de mostrarla en curso (o la ofrece de nuevo si quedó a medias)
-                    self.notify({"type": "final_state", "videos": {vid: self.state(vid)}})
-                except Exception:  # noqa: BLE001
-                    diag.exception("ajuste.estado")
+            self._one(self._q.get())
+
+    def _one(self, vid: str):
+        """Una pasada de la cola de pasadas: cómo terminó queda anotado (_outcome) y la biblioteca se entera."""
+        try:
+            self.run(vid)
+            self._outcome(vid, None)
+        except NoRoom:
+            self._outcome(vid, "final_room")  # queda con final_pending: se retoma más tarde (ya se avisó en la consola)
+        except Exception:  # noqa: BLE001 — un video que falla no frena a los demás; queda en app.log
+            diag.exception("ajuste.video")
+            self._outcome(vid, "final_fail")
+        finally:
+            self._pending.discard(vid)
+            try:  # la biblioteca deja de mostrarla en curso (o la ofrece de nuevo si quedó a medias)
+                self.notify({"type": "final_state", "videos": {vid: self.state(vid)}})
+            except Exception:  # noqa: BLE001
+                diag.exception("ajuste.estado")
+
+    def _outcome(self, vid: str, fail: str | None):
+        """Anota en la transcripción cómo terminó: un fallo (`final_fail` {n, t}) o sin lugar en la gráfica
+        (`final_room`) hacen esperar a la pasada automática (held_back); una pasada terminada borra los dos."""
+        try:
+            v = self.vaults.of(vid)
+            tr = v.store.open(vid) if v else None
+            if tr is None:
+                return
+            if fail is None:
+                if "final_pass" not in tr.data or not ({"final_fail", "final_room"} & tr.data.keys()):
+                    return
+                tr.data.pop("final_fail", None)
+                tr.data.pop("final_room", None)
+            elif fail == "final_room":
+                tr.data["final_room"] = round(time.time())
+            else:
+                old = tr.data.get("final_fail") if isinstance(tr.data.get("final_fail"), dict) else {}
+                try:
+                    n = int(old.get("n") or 0) + 1
+                except (TypeError, ValueError):
+                    n = 1
+                tr.data["final_fail"] = {"n": n, "t": round(time.time())}
+            tr.save()
+        except Exception:  # noqa: BLE001 — anotarlo no debe frenar la cola de pasadas
+            diag.exception("ajuste.anotar")
 
     def run(self, vid: str, cancelled=lambda: False) -> dict:
         """La pasada final del video: personas y voces fijas → traducción revisada → frases a tiempo → voz."""

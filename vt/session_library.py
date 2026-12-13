@@ -263,9 +263,10 @@ class LibraryMixin:
                     v["progress"] = {"asr": 0, "dub": 0}
         fit = getattr(self.processor, "fitter", None) if self.access.owner else None
         if fit:  # «Mejorar doblaje»: los que necesitan la pasada final o la esperan (solo el dueño la pide)
+            busy = fit.queue_ids()  # una vez por mensaje: O(videos + cola), no la cola por cada video
             for vid, v in data["videos"].items():
                 try:
-                    if st := fit.state(vid):
+                    if st := fit.state(vid, busy):
                         v["final"] = st
                 except Exception:  # noqa: BLE001
                     pass
