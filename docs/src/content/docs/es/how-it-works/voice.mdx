@@ -29,7 +29,9 @@ La referencia de una persona son sus mejores frases originales, completas, unida
 - Solo aportan frases de 1,6 s o más (las cortas dan huellas poco fiables) y de al menos 1 s sin los silencios de los bordes.
 - Cada frase entra **entera, de hasta 8 s** (`MAX_CLIP_S`). Una frase de 8 a 12 s (`MAX_FALLBACK_S`) se usa solo como último recurso, si la persona no tiene otra, y la reemplaza la primera frase de largo normal.
 - Cada frase se puntúa por largo y limpieza: `min(duración, 6) × (SNR / 30)`, con el factor de limpieza entre 0,2 y 1. Se guardan las mejores hasta sumar 9 s.
-- Con la referencia ya al 75 %, una frase nueva solo entra si es 1,3 veces mejor que la peor: cada cambio obliga al motor a recalcular la voz (1 a 2 s de GPU).
+- Con la referencia ya en la mitad de esos 9 s, una frase nueva solo entra si es 1,3 veces mejor que la peor: cada cambio obliga al motor a recalcular la voz (1 a 2 s de GPU), y la voz cambia. Al 75 %, quitar la frase sobrante la dejaba otra vez bajo el umbral y la referencia de una persona cambió 203 veces en un video.
+
+Esa referencia es provisional. En la [pasada final](#la-pasada-final), la voz de cada persona se elige de nuevo con todo el video a la vista (`pick_reference` en `vt/speakers.py`): frases completas de 3 a 8 s sin otra persona a menos de 0,25 s, puntuadas por parecido con la huella media de la persona (el doble de peso), limpieza y largo, hasta unos 9 s. Desde ahí queda fija (`people_pass` en la transcripción) y todas las frases se doblan con ella, así la voz no cambia entre el comienzo y el final del video.
 
 Las referencias se guardan en `<biblioteca>/voices/<video>/spk<persona>_v<versión>.wav`, con `voices.json` (archivo, versión, texto y puntaje). Cada versión lleva un nombre nuevo (el motor guarda en caché la voz calculada por ruta y fecha del archivo, y así nunca reutiliza una vieja). Se conservan la actual y la anterior, que el proceso de voz puede estar leyendo en ese momento; las más viejas se borran.
 
@@ -49,6 +51,8 @@ El largo tiene un costo directo: con Whisper ocupando la GPU, una referencia de 
 | En «Personas» elegiste la voz de otra persona del video | La de esa persona (`voice_map` en la transcripción). |
 | Elegiste una persona guardada en la biblioteca | Su WAV en `<biblioteca>/people/` (`voice_map` con el prefijo `p:`). |
 | La persona aún no tiene referencia | La de la persona con referencia cuya huella más se le parece. |
+
+Antes de que la voz lea una frase, `speakable` (`vt/dub.py`) quita marcas de formato (`*prompt*`, `` `npm` ``: la voz leía los asteriscos), dice `snake_case` como «snake case» y separa los dígitos pegados a letras («Llama2» → «Llama 2»).
 
 ## Síntesis
 
@@ -72,9 +76,7 @@ Mientras escuchas doblado, el reproductor hace sonar ese fondo sincronizado con 
 
 ## Duración
 
-El español suele ser más largo que el inglés, y una voz que se acelera para caber suena apurada (y, comprimida lo suficiente, se vuelve ininteligible). Por eso cada frase se dice al ritmo natural de la voz, y las que no caben se dicen con menos palabras, no más rápido:
-
-<Diagram {...timedDub("es")} />
+El español suele ser más largo que el inglés, y una voz que se acelera para caber suena apurada y, comprimida lo suficiente, se vuelve ininteligible. Por eso cada frase se dice al ritmo natural de la voz, y las que no caben se dicen con menos palabras, sin perder el sentido.
 
 | Paso | Regla |
 |---|---|
@@ -82,11 +84,30 @@ El español suele ser más largo que el inglés, y una voz que se acelera para c
 | Ritmo natural | OmniVoice estima cuánto tarda el texto con esa voz, por el largo del texto frente al de la referencia y la duración de la referencia, sin generar audio (`estimate` en `vt/tts_worker.py`). Nunca se le pide más que eso: estirar una frase corta a la duración de la original la llenaba de suspiros y pedazos de sílaba al final. |
 | Si no cabe | El motor acelera hasta 1,15 veces; lo que aún falte, WSOLA lo comprime hasta 1,25 veces. La frase registra `dub.natural` (lo que habría durado) y `dub.slot`. |
 | Recorte | Silencios de los bordes, dejando 0,03 s, y el ruido de sala que la voz clonada deja al final: con una referencia grabada en una sala, el motor clona también su ruido y, cuando la frase termina antes que el audio, dejaba 0,5 a 1 s de ese piso, unos 25 dB bajo la voz. Si los últimos 0,3 s son planos y están 18 dB o más bajo la voz, `trim_tail` (`vt/audiofx.py`) corta donde el sonido vuelve a subir, dejando 0,06 s. En 80 frases de *Intro to LLMs*, el sonido después de la última palabra bajó del 7,5 % al 2,5 % sin perder ninguna palabra. |
-| Con menos palabras | Cuando el video termina de procesarse, `vt/fit.py` toma las frases cuyo ritmo natural pasa su espacio en más de 8 % y le pide al modelo del agente 4 versiones más cortas, con las dos frases anteriores como contexto y ejemplos de cómo acorta un adaptador de doblaje. El motor de voz estima la duración de cada versión con la voz de esa persona, y el traductor puntúa qué tan fiel es al original (`Translator.score`: log-probabilidad media por token). Gana la más fiel de las que caben; si ninguna cabe, la más corta entre las casi tan fieles como la mejor, si dura al menos 10 % menos. Se descartan las versiones que pierden un nombre, un número o un término que el borrador conserva del original (código, marcas). El modelo no cabe en la GPU junto a Whisper, el traductor y la voz, así que corre en tandas de 60 frases con la GPU para sí: los demás duermen y vuelven al terminar, como con el [resumen](../agent/). La frase se vuelve a doblar con ella. |
+| Con menos palabras | Parte de la [pasada final](#la-pasada-final): las frases cuyo ritmo natural pasa su espacio en más de 15 % (hasta ahí no se nota la aceleración del motor). |
 
-La traducción completa queda en `fit.draft`: clic derecho › **Usar la traducción completa** la vuelve a poner como frase corregida a mano. Una frase corregida a mano nunca se acorta, y cualquier traducción nueva (glosario, otro traductor) borra el ajuste. Necesita el agente en la tarjeta gráfica (Qwen3.5 4B o Gemma 4 E2B): los modelos chicos del procesador o la gráfica integrada pierden el sentido, así que ahí las frases quedan al ritmo más rápido. Se apaga en Ajustes › Audio y subtítulos › **Doblaje a tiempo**.
+## La pasada final
 
-Medido con `tools/lab/timed_dub.py` sobre 103 frases de dos charlas en inglés de la biblioteca (RTX 4060):
+Mientras un video se procesa, cada frase se traduce sola y se dobla al momento, para poder verlo ya. Cuando termina, `vt/fit.py` (`Fitter.run`) lo recorre de nuevo con todo el video a la vista, en cuatro pasos:
+
+<Diagram {...timedDub("es")} />
+
+| Paso | Qué hace |
+|---|---|
+| 1. Personas y voces fijas | Las personas se agrupan de nuevo y cada una recibe una referencia para todo el video ([Diarización](../pipeline/#segunda-pasada)). |
+| 2. Traducción fiel | El modelo del agente revisa cada traducción con las frases anteriores ([Traducción](../pipeline/#traducción-fiel)). |
+| 3. A tiempo, mismo sentido | Para las frases que no caben, el modelo escribe 4 versiones de unas sílabas que quepan, quitando solo lo que no aporta sentido (muletillas, repeticiones, giros largos), con las dos frases anteriores y ejemplos. El motor de voz estima cuánto dura cada versión con la voz de esa persona, y el traductor puntúa qué tan fiel es (`Translator.score`: log-probabilidad media por token). Solo cuentan las que conservan nombres, números y términos, puntúan más de -2,4 y no más de 0,9 por debajo de la traducción completa. De las que caben, entre las casi tan fieles como la mejor (0,5), gana la más fiel que llene al menos el 80 % de su espacio. Si ninguna cabe, o ninguna conserva el sentido, queda la traducción completa y se dice un poco más rápido, con la frase siguiente entrando justo después: el sentido va antes que el tiempo. Antes, cuando ninguna cabía, se usaba la más larga que ahorrara un 10 %, y quitaba matices sin llegar a caber («Thank you so much, Michael» → «Gracias, Michael»). |
+| 4. Voz final | Toda frase cuyo texto, persona o referencia de voz cambió se vuelve a doblar (`dub.ref` guarda con qué referencia se dobló cada una). |
+
+El modelo no cabe en la GPU junto a Whisper, el traductor y la voz, así que trabaja con la GPU para él solo y los demás dormidos, como con el [resumen](../agent/), y es trabajo de fondo: mientras la cola procesa otro video, espera antes de cada uso de la GPU (`Fitter._wait`), y trabaja en turnos de 60 s como mucho (`SLICE_S`), así un video que empieza mientras tanto espera un minuto como mucho. Antes, una frase del video en proceso llegó a esperar su voz 86 minutos; solo con turnos, cada paso de la cola esperaba un turno entero y la primera voz de un video nuevo llegaba a los 3 minutos. Con una cola larga, las pasadas finales se hacen cuando se vacía. Es Gemma 4 E4B con 7 GB de memoria de video o más y Gemma 4 E2B desde 3,5 GB (`FINAL_MODELS` en `vt/agentsvc.py`); con menos, o sin tarjeta gráfica, los pasos 2 y 3 no se hacen.
+
+La traducción completa de una frase acortada queda en `fit.draft`, y el borrador del traductor de una revisada en `rev.draft`: clic derecho › **Usar la traducción completa** vuelve a poner la completa como frase corregida a mano. Una frase corregida a mano nunca se revisa ni se acorta, y cualquier traducción nueva (glosario, otro traductor) borra las dos cosas. El acortado se apaga en Ajustes › Audio y subtítulos › **Doblaje a tiempo**.
+
+Un video que termina de procesarse queda con `final_pending` en su transcripción, y una pasada terminada deja `final_pass`. Si la app se cerró antes o durante la pasada, 30 s después de abrirse de nuevo busca los videos pendientes o reagrupados pero sin terminar y los repasa (`Fitter.resume`); lo ya hecho se salta. Cada pasada escribe en el registro cuánto tardó cada paso (`[final] … {'t': {'people': …, 'revise': …, 'fit': …, 'redub': …}}`): en un podcast de 70 minutos la revisión tardó unos 15 min y la voz final unos 20 min.
+
+Cuando una frase doblada igual dura más que su espacio, la siguiente empieza entera justo después, un poco más rápida (1,08×) hasta alcanzar al video, como un doblador que se atrasa (`web/js/dubaudio.js`, hasta 1,5 s de atraso). Antes empezaba desde la mitad y se perdían sus primeras palabras. El video exportado ya ponía cada frase después de la anterior.
+
+Medido con `tools/lab/timed_dub.py` sobre 103 frases de dos charlas en inglés de la biblioteca (RTX 4060), con la primera versión del acortado:
 
 | | Antes | Ritmo natural | + menos palabras |
 |---|---|---|---|
@@ -97,7 +118,14 @@ Medido con `tools/lab/timed_dub.py` sobre 103 frases de dos charlas en inglés d
 | Sonido después de la última palabra | 2–3 % | 0–2 % | 0–2 % |
 | Naturalidad (UTMOS) — orador rápido | 3,62 | 3,62 | 3,76 |
 
-`tools/lab/timed_fit.py` comparó los modelos en las 60 frases que no cabían: Qwen3.5 4B hace caber el 73 % a su ritmo natural (y acorta el 90 %) con la menor pérdida de fidelidad, en 1,3 s por frase; Gemma 4 E2B, el 75 % en 0,7 s; Gemma 4 E4B, el 75 % en 1,3 s.
+Esa primera versión elegía la versión más fiel de las que cabían, y el modelo acortaba de más: en la biblioteca, las frases acortadas duraban el 73 % de su espacio (silencio después) y perdían sentido. `tools/lab/fit_fidelity.py` rehízo 80 de esas frases de dos videos con las reglas actuales y Gemma 4 E4B, y un revisor las calificó a ciegas (sentido 0-3):
+
+| | Primera versión | Traducción completa | Actual |
+|---|---|---|---|
+| Sentido completo | 49 % | 80 % | 85 % |
+| Un error de sentido | 10 % | 10 % | 5 % |
+| Dura menos del 80 % de su espacio | 61 % | — | 4 % |
+| Conserva la traducción completa | 0 % | — | 19 % |
 
 `time_stretch` (`vt/audiofx.py`) es un WSOLA propio: ventanas Hann de 30 ms con salto de 15 ms y una búsqueda de ±10 ms por correlación para continuar la forma de onda. Cambia la duración sin cambiar el tono; `tests/test_core.py` lo comprueba con un tono de 150 Hz comprimido 1,3 veces.
 

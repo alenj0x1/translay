@@ -106,7 +106,9 @@ La interfaz no usa framework ni compilación: `web/index.html` carga los CSS y l
 | `textkind.py` | Registro de tipos de texto (texto, comentario, código, comando, enlace…): qué se traduce. |
 | `screentext.py` | [Texto en el video](../screen-text/): lo lee a lo largo del video, lo sigue, lo traduce y lo escribe como ASS para exportar. |
 | `dub.py` | Doblaje por frase: persona, referencia, síntesis a su ritmo natural, ajuste a su espacio y sonoridad. |
-| `fit.py` | [Doblaje a tiempo](../voice/#duración): al terminar un video, las frases que no cupieron se dicen con menos palabras (modelo del agente) y se vuelven a doblar. |
+| `fit.py` | La [pasada final](../voice/#la-pasada-final) al terminar un video: personas, traducción fiel, menos palabras para lo que no cabe (modelo del agente) y volver a doblar lo que cambió. |
+| `finish.py` | Personas de la pasada final: agrupa de nuevo todas las frases con el video completo a la vista y elige una voz fija por persona. |
+| `revise.py` | Traducción fiel: el modelo del agente revisa cada traducción con el título del video y las frases anteriores. |
 | `syllables.py` | Sílabas de un texto en español, portugués o inglés (el largo hablado de una frase). |
 | `tts.py` | Cliente del proceso de voz. |
 | `tts_worker.py` | Proceso de voz: OmniVoice (y Chatterbox o VoxCPM, para comparar). |

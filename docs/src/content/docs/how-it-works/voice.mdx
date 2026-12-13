@@ -29,7 +29,9 @@ A person's reference is their best original sentences, complete, joined with 0.1
 - Only sentences of 1.6 s or more contribute (short ones give unreliable voiceprints) and with at least 1 s excluding the silences at the edges.
 - Each sentence goes in **whole, up to 8 s** (`MAX_CLIP_S`). A sentence of 8 to 12 s (`MAX_FALLBACK_S`) is used only as a last resort, if the person has no other, and the first sentence of normal length replaces it.
 - Each sentence is scored by length and cleanliness: `min(duration, 6) × (SNR / 30)`, with the cleanliness factor between 0.2 and 1. The best ones are kept until they add up to 9 s.
-- With the reference already at 75%, a new sentence only gets in if it is 1.3 times better than the worst: each change forces the engine to recompute the voice (1 to 2 s of GPU).
+- With the reference already at half of those 9 s, a new sentence only gets in if it is 1.3 times better than the worst: each change forces the engine to recompute the voice (1 to 2 s of GPU), and the voice changes. At 75%, removing the leftover sentence dropped it below the threshold again and one person's reference changed 203 times in a video.
+
+That reference is provisional. In the [final pass](#the-final-pass), each person's voice is chosen again with the whole video in view (`pick_reference` in `vt/speakers.py`): complete sentences of 3 to 8 s with no other person within 0.25 s, scored by similarity to the person's mean voiceprint (twice the weight), cleanliness and length, up to about 9 s. From then on it stays fixed (`people_pass` in the transcript) and every sentence is dubbed with it, so the voice doesn't change between the start and the end of the video.
 
 References are stored in `<library>/voices/<video>/spk<person>_v<version>.wav`, with `voices.json` (file, version, text and score). Each version gets a new name (the engine caches the computed voice by file path and date, so it never reuses an old one). The current and the previous one are kept, since the voice process may be reading it at that moment; older ones are deleted.
 
@@ -49,6 +51,8 @@ Length has a direct cost: with Whisper occupying the GPU, a 15 s reference made 
 | In "Personas" you chose another person's voice from the video | That person's (`voice_map` in the transcript). |
 | You chose a person saved in the library | Their WAV in `<library>/people/` (`voice_map` with the `p:` prefix). |
 | The person doesn't have a reference yet | That of the person with a reference whose voiceprint is most similar. |
+
+Before the voice reads a sentence, `speakable` (`vt/dub.py`) removes formatting marks (`*prompt*`, `` `npm` ``: the voice read the asterisks), says `snake_case` as "snake case" and separates digits stuck to letters ("Llama2" → "Llama 2").
 
 ## Synthesis
 
@@ -72,9 +76,7 @@ While you listen dubbed, the player plays that background in sync with the video
 
 ## Duration
 
-Spanish tends to be longer than English, and a voice that speeds up to fit sounds rushed (and, compressed enough, garbled). So each sentence is said at the voice's natural pace, and the ones that don't fit are said with fewer words, not faster:
-
-<Diagram {...timedDub("en")} />
+Spanish tends to be longer than English, and a voice that speeds up to fit sounds rushed and, compressed enough, garbled. So each sentence is said at the voice's natural pace, and the ones that don't fit are said with fewer words, without losing meaning.
 
 | Step | Rule |
 |---|---|
@@ -82,11 +84,30 @@ Spanish tends to be longer than English, and a voice that speeds up to fit sound
 | Natural pace | OmniVoice estimates how long the text takes with that voice, from the length of the text against that of the reference and the reference's duration, without generating audio (`estimate` in `vt/tts_worker.py`). It is never asked for more than that: stretching a short sentence to the original's length filled it with breaths and bits of syllables at the end. |
 | If it doesn't fit | The engine speeds up to 1.15 times; what is still missing, WSOLA compresses up to 1.25 times. The sentence records `dub.natural` (how long it would have taken) and `dub.slot`. |
 | Trimming | Silences at the edges, leaving 0.03 s, and the room noise the cloned voice leaves at the end: with a reference recorded in a room, the engine also clones its noise, and when the sentence ends before the audio it left 0.5 to 1 s of that floor, about 25 dB under the voice. If the last 0.3 s are flat and 18 dB or more under the voice, `trim_tail` (`vt/audiofx.py`) cuts where the sound rises again, leaving 0.06 s. On 80 sentences of *Intro to LLMs*, sound after the last word went from 7.5% to 2.5% without losing a word. |
-| Shorter wording | When the video finishes processing, `vt/fit.py` takes the sentences whose natural pace exceeds their space by more than 8% and asks the agent's model for 4 shorter versions, with the two sentences before as context and examples of how a dubbing writer shortens. The voice engine estimates each version's duration with that person's voice, and the translator scores how faithful it is to the original (`Translator.score`: mean log-probability per token). The most faithful one that fits wins; if none fits, the shortest among those almost as faithful as the best, if it lasts at least 10% less. Versions that lose a name, a number or a term the draft keeps from the original (code, brands) are discarded. The model doesn't fit on the GPU next to Whisper, the translator and the voice, so it runs in batches of 60 sentences with the GPU to itself: the others sleep and come back afterwards, as with the [summary](../agent/). The sentence is dubbed again with it. |
+| Shorter wording | Part of the [final pass](#the-final-pass): sentences whose natural pace exceeds their space by more than 15% (up to that, the engine's speed-up isn't noticed). |
 
-The full translation stays in `fit.draft`: right-click › **Usar la traducción completa** (Use the full translation) brings it back as a hand-fixed sentence. A sentence fixed by hand is never shortened, and any new translation (glossary, another translator) drops the adjustment. It needs the agent on the graphics card (Qwen3.5 4B or Gemma 4 E2B): the small models of the processor or the integrated graphics lose the meaning, so there the sentences stay at the faster pace. It can be turned off in Settings › Audio and subtitles › **Doblaje a tiempo** (Timed dubbing).
+## The final pass
 
-Measured with `tools/lab/timed_dub.py` on 103 sentences of two English talks of the library (RTX 4060):
+While a video is processed, each sentence is translated alone and dubbed at once, so it can be watched right away. When the video finishes, `vt/fit.py` (`Fitter.run`) goes over it again with the whole video in view, in four steps:
+
+<Diagram {...timedDub("en")} />
+
+| Step | What it does |
+|---|---|
+| 1. People and fixed voices | The people are grouped again and each gets one reference for the whole video ([Diarization](../pipeline/#second-pass)). |
+| 2. Faithful translation | The agent's model reviews every translation with the sentences before ([Translation](../pipeline/#faithful-translation)). |
+| 3. On time, same meaning | For the sentences that don't fit, the model writes 4 versions of about the syllables that fit, removing only what adds no meaning (fillers, repetitions, long phrasings), with the two sentences before and examples. The voice engine estimates each version's duration with that person's voice, and the translator scores how faithful it is (`Translator.score`: mean log-probability per token). Only versions that keep the names, numbers and terms, score above -2.4 and no more than 0.9 below the full translation count. Of those that fit, among the ones almost as faithful as the best (0.5), the most faithful that fills at least 80% of its space wins. If none fits, or none keeps the meaning, the full translation stays and is said a little faster, with the next sentence starting right after it: meaning comes before time. Before, when none fit, the longest one that saved 10% was used, and it dropped nuances without even fitting ("Thank you so much, Michael" → «Gracias, Michael»). |
+| 4. Final voice | Every sentence whose text, person or voice reference changed is dubbed again (`dub.ref` records the reference each one was dubbed with). |
+
+The model doesn't fit on the GPU next to Whisper, the translator and the voice, so it works with the GPU to itself, the others asleep, as with the [summary](../agent/), and it is background work: while the queue is processing another video it waits before each use of the GPU (`Fitter._wait`), and it works in turns of at most 60 s (`SLICE_S`), so a video that starts in the meantime waits a minute at most. Before, a sentence of the video being processed once waited 86 minutes for its voice; with turns alone, each step of the queue waited a whole turn and the first voice of a new video came after 3 minutes. With a long queue, the final passes are done when it empties. It is Gemma 4 E4B with 7 GB of video memory or more and Gemma 4 E2B from 3.5 GB (`FINAL_MODELS` in `vt/agentsvc.py`); with less, or without a graphics card, steps 2 and 3 are skipped.
+
+The full translation of a shortened sentence stays in `fit.draft`, and the translator's draft of a reviewed one in `rev.draft`: right-click › **Usar la traducción completa** (Use the full translation) brings back the full one as a hand-fixed sentence. A sentence fixed by hand is never reviewed or shortened, and any new translation (glossary, another translator) drops both. Shortening can be turned off in Settings › Audio and subtitles › **Doblaje a tiempo** (Timed dubbing).
+
+A video that finishes processing is marked `final_pending` in its transcript, and a finished pass leaves `final_pass`. If the app closed before or during the pass, 30 s after it opens again it looks for videos pending or regrouped but not finished and goes over them (`Fitter.resume`); what was already done is skipped. Each pass writes how long each step took in the log (`[final] … {'t': {'people': …, 'revise': …, 'fit': …, 'redub': …}}`): on a 70-minute podcast, the revision took about 15 min and the final voice about 20 min.
+
+When a dubbed sentence still lasts longer than its space, the next one starts whole right after it, a little faster (1.08×) until it catches up with the video, as a dubbing actor who falls behind (`web/js/dubaudio.js`, up to 1.5 s late). Before, it started from the middle and its first words were lost. The exported video already placed each sentence after the previous one.
+
+Measured with `tools/lab/timed_dub.py` on 103 sentences of two English talks of the library (RTX 4060), with the first version of the shortening:
 
 | | Before | Natural pace | + shorter wording |
 |---|---|---|---|
@@ -97,7 +118,14 @@ Measured with `tools/lab/timed_dub.py` on 103 sentences of two English talks of 
 | Sound after the last word | 2–3% | 0–2% | 0–2% |
 | Naturalness (UTMOS) — fast speaker | 3.62 | 3.62 | 3.76 |
 
-`tools/lab/timed_fit.py` compared the models on the 60 sentences that didn't fit: Qwen3.5 4B fits 73% at their natural pace (and shortens 90%) with the smallest loss of faithfulness, in 1.3 s per sentence; Gemma 4 E2B, 75% in 0.7 s; Gemma 4 E4B, 75% in 1.3 s.
+That first version picked the most faithful version that fit, and the model shortened too much: in the library, shortened sentences lasted 73% of their space (silence after them) and lost meaning. `tools/lab/fit_fidelity.py` redid 80 of those sentences from two videos with the current rules and Gemma 4 E4B, and a reviewer graded them blind (meaning 0-3):
+
+| | First version | Full translation | Current |
+|---|---|---|---|
+| Whole meaning | 49% | 80% | 85% |
+| A meaning error | 10% | 10% | 5% |
+| Lasts under 80% of its space | 61% | — | 4% |
+| Keeps the full translation | 0% | — | 19% |
 
 `time_stretch` (`vt/audiofx.py`) is a custom WSOLA: 30 ms Hann windows with a 15 ms hop and a ±10 ms search by correlation to continue the waveform. It changes the duration without changing the pitch; `tests/test_core.py` checks it with a 150 Hz tone compressed 1.3 times.
 

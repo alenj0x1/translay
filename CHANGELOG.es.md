@@ -9,10 +9,21 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 ### Agregado
 
 - Doblaje: doblaje a tiempo. Cada frase se dice al ritmo natural de la voz, y las traducciones demasiado largas para su tiempo se dicen con menos palabras en vez de más rápido: al terminar de procesarse un video, el modelo del agente escribe versiones más cortas de esas frases, el motor de voz estima cuánto duraría cada una con la voz de esa persona, el traductor puntúa qué tan fiel es y la más fiel de las que caben se vuelve a doblar. En dos charlas en inglés, las frases apuradas bajaron del 85 % al 28 % (orador rápido) y del 35 % al 16 % (orador pausado), y subió la naturalidad. Necesita el agente en la tarjeta gráfica; se apaga en Ajustes › Audio y subtítulos › **Doblaje a tiempo**.
+- Traducción: al terminar un video, el modelo del agente revisa cada traducción con el título del video y las frases de alrededor, en español latinoamericano neutro, y corrige solo lo que cambia el sentido (un apodo traducido como palabra, «PRs» como relaciones públicas, una negación perdida, una palabra que el reconocimiento oyó mal). En 112 frases de cinco videos calificadas a ciegas, las traducciones con un error de sentido bajaron del 22-26 % al 7 %.
+- Personas: al terminar un video, las personas se agrupan de nuevo con todo el video a la vista, y cada una queda con una sola voz para todo el video. Un podcast con tres personas que mostraba una ahora muestra tres, y un stream con dos que mostraba tres ahora muestra dos.
 - Transcripción: clic derecho en una frase acortada › **Usar la traducción completa** vuelve a poner la completa y la dobla de nuevo.
 
 ### Arreglado
 
+- Doblaje: una frase acortada conserva todo el sentido. Solo se quitan muletillas y repeticiones, una versión se usa solo si cabe y queda casi tan fiel como la traducción completa y, de esas, una que llene su tiempo; si no, queda la completa. En 80 frases calificadas a ciegas, las de sentido completo subieron del 49 % al 85 %, y las que dejaban un silencio después (menos del 80 % de su tiempo) bajaron del 61 % al 4 %.
+- Doblaje: cuando una frase se pasa un poco de su tiempo, la siguiente empieza entera justo después y algo más rápida hasta alcanzar al video, en vez de empezar desde la mitad.
+- Doblaje: la voz de una persona ya no cambia a medida que avanza el video (la referencia de una persona cambió 203 veces en un stream).
+- Personas: un entrevistador que solo hace preguntas cortas ya no se junta con la persona entrevistada (en un stand ruidoso de una feria, dos personas salían como una).
+- Reconocimiento: ya no pierde la puntuación por el resto de un video. Tras un fragmento corto sin punto, Whisper seguía en minúscula y sin puntos (un podcast del minuto 4 al final), las frases se cortaban cada 12 s, mezclaban a dos personas y dejaban silencios en el doblaje; desde ese mismo momento, las frases que terminan en puntuación pasaron del 37 % al 97 %. El título del video también le ayuda a escribir bien los nombres.
+- Doblaje: la pasada final de un video terminado ya no detiene al video que se está procesando: espera mientras la cola procesa y toma la tarjeta gráfica en turnos de un minuto como mucho. Antes, una frase del video en proceso esperó su voz 86 minutos.
+- Doblaje: si la app se cierra durante la pasada final, o antes de que empiece, se hace al volver a abrirla.
+- Cola: un video ya no falla con «Access is denied» cuando otro programa (un antivirus, el indexador) tiene abierta su transcripción justo al guardarla: guardar vuelve a intentarlo durante 2 s.
+- Doblaje: «lingüístico» y otras palabras con «ü» ya no salen con signos de pregunta, la voz ya no lee asteriscos ni comillas invertidas, y «Llama2» se dice «Llama 2».
 - Doblaje: las frases ya no terminan con un suspiro, un pedazo de sílaba o un segundo de ruido de sala. Al motor de voz se le pedía estirar las frases cortas a la duración de la original y llenaba el tiempo de más con ruidos; ahora nunca se le pide más que su ritmo natural (el 16 % de las frases de un orador pausado quedaban estiradas; ahora ninguna). Y se corta el ruido de sala que una voz clonada deja después de la última palabra: en una charla de una hora, las frases con sonido después de la última palabra bajaron del 7,5 % al 2,5 %.
 
 ## 1.16.0 · 2026-12-10

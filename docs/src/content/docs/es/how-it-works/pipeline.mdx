@@ -37,7 +37,7 @@ Un video que solo se transcribe (`mode: "transcribe"`, o en español o en un idi
 <Steps>
 
 1. El audio se acumula en un búfer con su tiempo de inicio en el video.
-2. Cada 0,5 s de audio nuevo (y con al menos 1 s en el búfer) se vuelve a transcribir el búfer completo, con los últimos 200 caracteres como contexto.
+2. Cada 0,5 s de audio nuevo (y con al menos 1 s en el búfer) se vuelve a transcribir el búfer completo, con el título del video y los últimos 200 caracteres como contexto.
 3. Las palabras que coinciden entre dos hipótesis seguidas se **confirman**; el resto queda como **tentativo**. La última palabra siempre espera: todavía puede ganar puntuación.
 4. Una frase se **cierra** al confirmar un final de oración, tras 0,6 s de silencio después de la voz o al pasar 12 s sin puntuación (se corta en la última coma o punto y coma).
 5. Al cerrar, el búfer se recorta y avanza `final_t`: todo lo anterior es definitivo y queda registrado como tramo cubierto (`covered`), con silencios incluidos.
@@ -50,6 +50,16 @@ Reglas que evitan errores medidos:
 - **Palabras fuera de la voz.** Se descarta cada palabra que cae donde el VAD no oyó voz (con 0,2 s de margen).
 - **Alucinaciones de borde.** Una frase que es solo una de las que Whisper inventa sobre silencio en ese idioma («Thank you», «Thanks for watching», «Obrigado por assistir», «Subtítulos realizados por la comunidad de Amara.org»…) se descarta si la probabilidad media de sus palabras es menor que 0,9.
 - **Cortes sin punto.** Whisper suele omitir el punto en el borde del búfer: una pausa de 0,4 s, o de 0,2 s seguida de mayúscula, también cierra la oración (salvo tras palabras con las que una oración casi nunca termina en ese idioma, como «the», «to», «with» en inglés o «de», «para», «com» en portugués). Estas listas y las palabras que van en minúscula después de una coma son de cada idioma (`vt/streaming.py`); un idioma sin las suyas solo usa la puntuación y las pausas.
+- **Puntuación que no vuelve.** Whisper escribe al estilo de su contexto. Cuando se cuela un fragmento corto sin punto, el contexto pierde la puntuación, las hipótesis siguientes salen en minúscula y sin puntos, y las frases solo se cortan a los 12 s: en la biblioteca, un podcast quedó así del minuto 4 al final (80 % de sus frases de más de 10 s) y un stream durante 15 minutos. Frases tan largas mezclan a dos personas y dejan silencios en el doblaje. Un contexto de 60 caracteres o más casi sin puntuación (menos de un signo cada 60 caracteres) se cambia por unas frases de ejemplo bien puntuadas en el idioma del video (`PRIMER`, `_prompt`). Medido con `tools/lab/asr_punct.py` desde el momento exacto en que el podcast perdió la puntuación, con el mismo contexto:
+
+  | | Sin el resguardo | Con el resguardo |
+  |---|---|---|
+  | Frases que terminan en puntuación | 37 % | 97 % |
+  | Empiezan en minúscula | 63 % | 6 % |
+  | Más de 10 s | 47 % | 12 % |
+  | Duración mediana | 9,9 s | 3,9 s |
+
+  El título del video va delante del contexto (`hint`), así los nombres salen bien: en 11 minutos del mismo podcast, «Reynold» pasó de 0 a 2 y «Matei» de 1 a 2.
 - **Búfer largo.** Whisper trabaja con ventanas de 30 s; el búfer se recorta a partir de 24 s, y si en ese tiempo no se confirmó nada, la frase se cierra a la fuerza.
 - **Saltos.** Un salto en el tiempo de más de 0,5 s descarta la frase abierta en vez de guardarla cortada; ese tramo se vuelve a transcribir completo la próxima vez.
 
@@ -72,6 +82,25 @@ Cada frase cerrada (`Segment`) lleva su audio original (desde 0,05 s antes hasta
 
 Cada frase guarda el modelo con que se tradujo (`tr_model`). Al abrir un video, las frases sin traducir o traducidas con otro modelo se traducen de nuevo, de a 16. Al cambiar el glosario, se traducen otra vez las frases de la biblioteca que usan los términos cambiados y su voz se rehace en la cola.
 
+### Traducción fiel
+
+Traducir frase por frase y sin contexto es lo que permite ver un video mientras se procesa, pero cambia el sentido: un apodo traducido como palabra («And it is Potato» → «Y es patata»), «PRs» como «relaciones públicas», «ship» como «enviar», una negación perdida. En la [pasada final](../voice/#la-pasada-final) el modelo del agente revisa cada traducción (`vt/revise.py`): recibe el título y el canal del video, las tres frases anteriores, la frase, la siguiente (una palabra mal oída suele aclararse ahí: a «Jack's leader» le sigue «Java User Group») y el borrador; primero revisa qué está mal (sentido equivocado para el contexto, un nombre traducido, una idea que falta o sobra, quién hace qué, una negación perdida, una redacción literal, una palabra que el reconocimiento oyó mal) y cambia solo eso. Nombres, apodos, productos y código quedan tal cual, y a un oyente se le habla de «tú», pero «ustedes» se conserva cuando quien habla se dirige a varias personas (antes, «all of you» quedaba «a ti»). El español es latinoamericano neutro (sin «vale», «vosotros» ni «al cien por cien») y se revisa la concordancia de género y número. Una respuesta vacía o de un largo que no corresponde al borrador se descarta (`revise.clean`). El borrador queda en `rev.draft`.
+
+`tools/lab/mt_fidelity.py` tradujo 112 frases de cinco videos de la biblioteca (charlas, un podcast, un stream, una clase) con cada opción, y un revisor independiente las calificó a ciegas (sentido 0-3, naturalidad 0-2):
+
+| Opción | Sentido completo | Un error de sentido | Naturalidad | ms por frase |
+|---|---|---|---|---|
+| Opus-MT solo (mientras procesa) | 64–65 % | 22–26 % | 1,16–1,30 | 52 |
+| **Gemma 4 E4B revisa el borrador** (elegida) | 76 % | 7 % | 1,76 | 544 |
+| Gemma 4 E4B, primer prompt | 78–85 % | 5–7 % | 1,53–1,65 | 563 |
+| Gemma 4 E4B traduce directo | 80 % | 6 % | 1,46 | 527 |
+| Gemma 4 E2B revisa (3,5 a 7 GB) | 76 % | 12 % | 1,59 | 309 |
+| Qwen3.5 4B revisa | 75 % | 15 % | 1,56 | 623 |
+| Hy-MT2 7B (Tencent, hecho para traducir) | 77 % | 12 % | 1,71 | 711 |
+| Hy-MT2 1.8B | 59 % | 18 % | 1,47 | 290 |
+
+Las dos filas con rangos se calificaron en las dos rondas. La traducción revisada es la que después se [ajusta a su tiempo](../voice/#la-pasada-final). Los errores que quedan vienen sobre todo del reconocimiento («we are at time», se acabó el tiempo, traducido como «a tiempo»).
+
 ### Elección del traductor
 
 Para el inglés, medido con `tools/eval_translation.py` (39 frases típicas de video, una a la vez como en vivo). El portugués tiene su propia medición en [Idiomas](../languages/#un-traductor-por-par-de-idiomas).
@@ -92,6 +121,32 @@ También existe `opus-base` (Marian más pequeño) y se acepta el repositorio de
 - **Agrupamiento incremental.** Cada huella se compara (similitud coseno) con el centroide de cada persona. Con 0,30 o más se asigna a la más parecida; si no, es una persona nueva. Los centroides se ponderan por duración (hasta 6 s por frase), y dos personas cuyos centroides superan 0,5 se unen.
 - **Frases cortas** (menos de 1,6 s): sus huellas son poco fiables. Se asignan a la persona más parecida sin mover su centroide y solo crean una persona nueva si no se parecen a nadie (menos de 0,15). Una frase sin huella queda con la persona de la frase anterior.
 - **Corrección.** Las últimas 40 frases cortas se revisan cuando hay personas confirmadas (con al menos una frase larga): si otra persona se les parece más por un margen de 0,08, la frase cambia de persona y se vuelve a doblar con la voz correcta.
+
+### Segunda pasada
+
+Decidir en vivo es rápido, pero en conversaciones largas se equivoca de cuenta: en la biblioteca, un podcast con tres personas (*The Agent Cloud*, Latent Space) quedó como una, y un stream con dos (poteto con Matt Pocock) como tres, la tercera con una sola frase. Cuando el video termina, la [pasada final](../voice/#la-pasada-final) agrupa a todos de nuevo con el video completo a la vista (`vt/finish.py`):
+
+<Steps>
+
+1. **Huellas** de todas las frases desde el audio original; las largas, como la media de ventanas de 3 s (`embed_long`).
+2. **Agrupamiento aglomerativo** con enlace promedio sobre la distancia coseno, parando en 0,5 (`recluster`, `RECLUSTER_TH`). Los grupos con menos de 20 s de habla pasan al grupo grande más parecido (`MIN_PERSON_S`), salvo que no se parezcan a nadie: un grupo con 3 frases y 8 s o más cuya voz no se parece a ningún grupo grande (similitud menor a 0,5) es una persona aparte. Es el entrevistador que solo hace preguntas cortas; los fragmentos sueltos de una voz conocida se le parecen 0,65 o más y se absorben.
+3. **Mismos números.** Cada grupo conserva el número de la persona con la que comparte más tiempo, así las voces elegidas en «Personas» siguen apuntando a la misma persona.
+4. **Voz fija** para cada persona ([Referencias de voz](../voice/#referencias-de-voz)), y las frases que cambiaron de persona se vuelven a doblar.
+
+</Steps>
+
+`tools/lab/diarize.py` compara las dos en los videos de la biblioteca (el agrupamiento en vivo se repite con las mismas huellas):
+
+| Video | Personas | En vivo | Segunda pasada |
+|---|---|---|---|
+| *The Agent Cloud* (Latent Space) | 3 | 1 (en la app) | 3 |
+| poteto con Matt Pocock (stream) | 2 | 3 | 2 |
+| poteto en UninformedInvestors | 2 | 3 | 2 |
+| *Intro to Large Language Models* | 1 | 1 | 1 |
+| JavaOne, entrevistas en el pasillo | 2 | — | 2 |
+| Stand de CES, piso ruidoso | 2 | — | 2 |
+
+Cortando en 0,6 o 0,7, los dos invitados de *The Agent Cloud* se juntan en uno; en 0,5 los seis videos salen bien. Tarda unos 80 s de CPU por hora de video.
 
 Resultado medido con `tools/eval_pipeline.py` en 12 videos (2, 3 y 4 personas; limpio, cafetería, música y ruido rosa): 97,6 % de frases con la persona correcta y error de palabras del reconocimiento entre 0,6 % y 9,4 % según el ruido.
 

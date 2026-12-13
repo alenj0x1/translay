@@ -29,6 +29,9 @@ from . import diag
 
 IDLE_S = 300
 FIT_PLANS = ("gpu-big", "gpu")  # los que acortan traducciones para el doblaje a tiempo (vt/fit.py)
+# el modelo de la pasada final (revisar traducciones y acortarlas, vt/fit.py), con la GPU para sí: Gemma 4 E4B fue el
+# más fiel en tools/lab/mt_fidelity.py (errores de sentido 22 % → 5 %); con menos de 7 GB, el E2B
+FINAL_MODELS = {"gpu-big": "gemma4-e4b", "gpu": "gemma4-e2b"}
 DESCRIBE_MODEL = "qwen3.5-0.8b"  # la descripción corta: el más chico basta (~0,5 GB, unos segundos)
 HISTORY = 60   # mensajes que se guardan por video
 # plan → (build, modelo por defecto, presupuesto de tokens del video, contexto del servidor)
@@ -348,21 +351,32 @@ class AgentService:
         los chicos de la CPU o la gráfica integrada pierden el sentido)."""
         return self.choose(whole=True)["plan"] in FIT_PLANS
 
+    def final_plan(self) -> dict:
+        """El plan de la pasada final: el de este equipo con la GPU para sí, con el modelo de FINAL_MODELS (no el que
+        se haya fijado para conversar: la pasada se midió con ese)."""
+        plan = dict(self.choose(whole=True, auto=True))
+        plan["model"] = FINAL_MODELS.get(plan["plan"], plan["model"])
+        plan["ctx"] = 8192
+        return plan
+
     def fit_need_mb(self) -> int:
-        """Cuánta VRAM libre necesita el ajuste: si no la hay, Resources.exclusive duerme los demás modelos."""
-        plan = self.choose(whole=True)
-        return int(llm.MODELS[plan["model"]].gb * 1024) + 600
+        """Cuánta VRAM libre necesita la pasada final: si no la hay, Resources.exclusive duerme los demás modelos."""
+        return int(llm.MODELS[self.final_plan()["model"]].gb * 1024) + 600
 
     def complete(self, vid: str, prompts: list[list[dict]], max_tokens: int = 256, temperature: float = 0.3,
-                 cancelled=lambda: False) -> list[str]:
+                 cancelled=lambda: False, plan: dict | None = None, budget_s: float | None = None) -> list[str]:
         """Varios pedidos sueltos, de a uno, con el modelo del agente y en segundo plano (descansa entre pedidos
-        según «Uso del equipo»). Devuelve el texto de cada uno ("" si se canceló o falló)."""
+        según «Uso del equipo»). Devuelve el texto de cada uno ("" si se canceló o falló). Con `budget_s` para
+        tras ese tiempo (con al menos uno respondido) y devuelve solo los respondidos: quien pide sigue después."""
         out: list[str] = []
+        t0 = time.monotonic()
         with self.lock:
-            plan = self.choose()
+            plan = plan or self.choose()
             srv = self._paced(self._ensure(vid, plan), cancelled)
             try:
                 for p in prompts:
+                    if budget_s and out and time.monotonic() - t0 > budget_s:
+                        break
                     if cancelled():
                         out.append("")
                         continue

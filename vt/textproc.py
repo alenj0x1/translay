@@ -210,6 +210,8 @@ def match_shape(src: str, es: str) -> str:
 
 def polish(es: str, lang: str = "es") -> str:
     """Espacios y símbolos en cualquier destino; las convenciones latinoamericanas, solo en español."""
+    # Opus-MT en→es no tiene la «ü» en su vocabulario: sale «ling ⁇ ístico». En español solo va entre g y e/i
+    es = re.sub(r"([gG])\s*⁇\s*([eiéí])", r"\1ü\2", es)
     es = re.sub(r"\s+", " ", es).strip()
     es = re.sub(r"\s+([,.;:!?%])", r"\1", es)
     es = re.sub(r"([¿¡])\s+", r"\1", es)

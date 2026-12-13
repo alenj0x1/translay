@@ -25,12 +25,12 @@ import time
 import uuid
 from pathlib import Path
 
-from . import langs
+from . import jsonio, langs
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 _LANG_CODE = re.compile(r"^[a-z]{2,3}$")  # código de Whisper (un idioma detectado puede no estar en el registro)
 MODES = ("translate", "transcribe")
-_PER_TARGET = ("translation", "tr_model", "dub", "manual", "takes", "fit")  # campos de cada frase que dependen del idioma de destino
+_PER_TARGET = ("translation", "tr_model", "dub", "manual", "takes", "fit", "rev")  # campos de cada frase que dependen del idioma de destino
 
 
 def merge_ranges(ranges: list[list[float]], tol: float = 0.25) -> list[list[float]]:
@@ -215,7 +215,8 @@ class Transcript:
         for s in self.segments:
             if s["id"] == seg_id:
                 s["translation"], s["tr_model"] = translation, tr_model
-                s.pop("fit", None)  # el acortado (vt/fit.py) era de la traducción anterior
+                s.pop("fit", None)  # el acortado (vt/fit.py) y la revisión (vt/revise.py) eran de la traducción anterior
+                s.pop("rev", None)
                 return True
         return False
 
@@ -244,7 +245,7 @@ class Transcript:
             self.data["updated"] = time.time()
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.replace(tmp, self.path)
 
     def public(self) -> dict:
         segs = [{k: v for k, v in x.items() if k != "alt"} for x in self.segments]  # otros idiomas: no viajan

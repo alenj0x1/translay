@@ -12,6 +12,7 @@ seguir con las mismas voces (la carpeta sale de la transcripción: <biblioteca>/
 """
 
 import json
+import re
 import threading
 from pathlib import Path
 
@@ -24,6 +25,15 @@ from .speakers import SR, SpeakerEmbedder, SpeakerTracker
 # cuánto puede acelerar el motor una frase que no cabe (más rápido se nota apurado; lo que sigue faltando lo
 # comprime WSOLA hasta Dubber.max_rate). Las que no caben a ritmo natural las acorta vt/fit.py al terminar el video.
 MAX_SPEEDUP = 1.15
+
+
+def speakable(text: str) -> str:
+    """El texto como se dice: sin marcas de formato (el modelo a veces escribe *prompt* o `código`: la voz leía los
+    asteriscos o se trababa) y con las cifras pegadas a letras separadas («Llama2» → «Llama 2»)."""
+    t = re.sub(r"(?<=\w)_(?=\w)", " ", text)  # snake_case se dice «snake case»
+    t = re.sub(r"[*_`]+", "", t)
+    t = re.sub(r"(?<=[A-Za-zÁÉÍÓÚáéíóúñ])(?=\d)", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
 
 
 class VideoVoices:
@@ -47,6 +57,11 @@ class VideoVoices:
     def add(self, spk: int, audio: np.ndarray, text: str) -> bool:
         if not self.tracker.add_reference(spk, audio, text):
             return False
+        self.save_reference(spk)
+        return True
+
+    def save_reference(self, spk: int) -> str:
+        """Escribe la referencia actual de la persona en un archivo nuevo (el motor no reutiliza la voz vieja)."""
         x, ref_text = self.tracker.reference(spk)
         version = self.meta.get(str(spk), {}).get("version", 0) + 1
         name = f"spk{spk}_v{version}.wav"  # nombre nuevo: el motor no reutiliza la voz vieja
@@ -62,7 +77,7 @@ class VideoVoices:
         self.meta[str(spk)] = {"file": name, "version": version, "text": ref_text,
                                "score": float(max(r[0] for r in self.tracker.refs[spk]))}
         write_json(self.meta_path, self.meta)
-        return True
+        return name
 
     def ref_for(self, spk: int | None) -> tuple[str | None, str | None]:
         v = self.tracker.voice_for(spk)
@@ -81,6 +96,7 @@ class Dubber:
         self.audio_root = data_root / "audio"
         self.voice_root = data_root / "voices"
         self.max_rate = max_rate
+        self.max_slowdown = 1.0  # >1: a una frase que le sobra tiempo se le pide hasta esto más lenta (tools/lab/timed_dub.py «slow»)
         # parámetros de la voz (los perfiles de rendimiento bajan los pasos en equipos chicos)
         self.tts_params = {"num_step": 16}
         self.timing = "natural"  # "fixed": la duración de la frase original (la política anterior, para el lab)
@@ -128,8 +144,8 @@ class Dubber:
             if spk is None:  # demasiado corta para una huella: misma persona que antes
                 prev = [x for x in tr.segments if x["start"] < seg["start"] and x.get("speaker") is not None]
                 return prev[-1]["speaker"] if prev else None
-            if spk is not None and dur >= vv.tracker.min_new_s:
-                vv.add(spk, audio, seg["text"])
+            if spk is not None and dur >= vv.tracker.min_new_s and not tr.data.get("people_pass"):
+                vv.add(spk, audio, seg["text"])  # tras la pasada final (vt/finish.py) la voz de cada persona queda fija
             tr.data["speakers"] = vv.tracker.state()
             return vv.tracker.resolve(spk)
 
@@ -204,9 +220,11 @@ class Dubber:
             timing["duration"] = self.target_duration(seg, slot)
         elif self.tts.engine == "omnivoice":
             timing = {"max_duration": self.max_duration(slot), "max_speedup": MAX_SPEEDUP}
+            if self.max_slowdown > 1:
+                timing["max_slowdown"] = self.max_slowdown
         else:  # motores sin estimador de duración: el tope de antes
             timing["duration"] = self.target_duration(seg, slot)
-        y, sr, gpu = self.tts.synth(text, ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",
+        y, sr, gpu = self.tts.synth(speakable(text), ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",
                                     **timing, **self.tts_params)
         natural = (getattr(self.tts, "last", None) or {}).get("natural")
         y = trim_tail(trim_silence(y, sr, pad_s=0.03), sr)  # y el ruido de sala que la voz clonada deja al final
@@ -223,7 +241,8 @@ class Dubber:
         name = f"{seg['id']}.{tr.target}{name_suffix}.wav"  # una por idioma de destino (las de otro idioma se guardan)
         write_wav(out / name, y, sr)
         info = {"file": f"{tr.data['id']}/{name}", "dur": round(len(y) / sr, 3), "rate": round(rate, 3),
-                "gpu": round(gpu, 2), "engine": self.tts.engine, "voice": seg.get("speaker"), "slot": round(slot, 2)}
+                "gpu": round(gpu, 2), "engine": self.tts.engine, "voice": seg.get("speaker"), "slot": round(slot, 2),
+                "ref": Path(ref).name if ref else None}  # la pasada final redobla lo que se hizo con otra referencia
         if natural:  # a su ritmo habría durado esto: >1 = se aceleró para caber (vt/fit.py acorta esas frases)
             info["natural"] = natural
         return info

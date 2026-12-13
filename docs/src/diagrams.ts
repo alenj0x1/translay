@@ -160,21 +160,21 @@ export const captureSound = (lang: Lang) => ({
 // fewer words once the video finishes, and dubbed again.
 export const timedDub = (lang: Lang) => ({
   width: 520,
-  height: 720,
+  height: 900,
   label: t(lang,
-    "Each translated sentence is dubbed at the voice's natural pace. If it doesn't fit before the next sentence, it is sped up a little and marked. When the video finishes, the agent writes shorter versions of the marked sentences; the voice engine estimates how long each would last and the translator scores how faithful it is; the most faithful one that fits is dubbed again.",
-    "Cada frase traducida se dobla al ritmo natural de la voz. Si no cabe antes de la frase siguiente, se acelera un poco y queda marcada. Al terminar el video, el agente escribe versiones más cortas de las marcadas; el motor de voz estima cuánto duraría cada una y el traductor puntúa qué tan fiel es; la más fiel de las que caben se vuelve a doblar."),
+    "While the video is processed, each sentence is translated sentence by sentence and dubbed at the voice's natural pace, so it can be watched at once. When it finishes, a final pass: the people are grouped again with the whole video in view and each gets one fixed voice; the agent's model reviews every translation with the sentences before it; the sentences that don't fit get versions that only drop filler, and one is used only if it keeps the meaning; whatever changed is dubbed again.",
+    "Mientras el video se procesa, cada frase se traduce sola y se dobla al ritmo natural de la voz, para verlo ya. Al terminar, una pasada final: las personas se agrupan de nuevo con todo el video a la vista y cada una queda con una voz fija; el modelo del agente revisa cada traducción con las frases anteriores; para las que no caben escribe versiones que solo quitan relleno, y se usa una solo si conserva el sentido; lo que cambió se vuelve a doblar."),
   nodes: [
-    { id: "mt", x: 260, y: 70, icon: "language", label: t(lang, "Translated sentence\n(translate.py)", "Frase traducida\n(translate.py)") },
-    { id: "dub", x: 260, y: 250, icon: "microphone", label: t(lang, "Voice at its natural pace\n(dub.py)", "Voz a su ritmo natural\n(dub.py)") },
-    { id: "agent", x: 130, y: 450, icon: "sparkles", label: t(lang, "Shorter versions\n(agent, fit.py)", "Versiones más cortas\n(agente, fit.py)") },
-    { id: "pick", x: 390, y: 450, icon: "scale", label: t(lang, "Fits + faithful\n(voice engine + translator)", "Cabe + es fiel\n(motor de voz + traductor)") },
-    { id: "redub", x: 260, y: 650, icon: "player-play", label: t(lang, "Dubbed again", "Se vuelve a doblar") },
+    { id: "draft", x: 260, y: 70, icon: "language", label: t(lang, "Draft while processing\n(translate.py, dub.py)", "Borrador mientras procesa\n(translate.py, dub.py)") },
+    { id: "people", x: 260, y: 240, icon: "users", label: t(lang, "People and fixed voices\n(finish.py)", "Personas y voces fijas\n(finish.py)") },
+    { id: "rev", x: 260, y: 410, icon: "sparkles", label: t(lang, "Faithful translation\n(agent, revise.py)", "Traducción fiel\n(agente, revise.py)") },
+    { id: "fit", x: 260, y: 580, icon: "scale", label: t(lang, "On time, same meaning\n(fit.py)", "A tiempo, mismo sentido\n(fit.py)") },
+    { id: "redub", x: 260, y: 790, icon: "player-play", label: t(lang, "What changed is dubbed again", "Se vuelve a doblar lo que cambió") },
   ],
   edges: [
-    { from: "mt", to: "dub" },
-    { from: "dub", to: "agent", label: t(lang, "doesn't fit", "no cabe") },
-    { from: "agent", to: "pick", label: t(lang, "4 versions", "4 versiones") },
-    { from: "pick", to: "redub" },
+    { from: "draft", to: "people", label: t(lang, "video done", "video terminado") },
+    { from: "people", to: "rev" },
+    { from: "rev", to: "fit", label: t(lang, "doesn't fit", "no cabe") },
+    { from: "fit", to: "redub" },
   ],
 });

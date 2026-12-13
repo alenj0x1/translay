@@ -166,6 +166,8 @@ class OmniVoice:
             top = float(p["max_duration"])
             if nat > top:  # más rápido, pero no más de max_speedup (el resto lo comprime el servidor)
                 kw["duration"] = max(top, nat / float(p.get("max_speedup") or 1e9))
+            elif p.get("max_slowdown") and nat * 1.05 < top:  # le sobra tiempo: un poco más pausado, sin pasar del tope
+                kw["duration"] = min(top, nat * float(p["max_slowdown"]))
         y = np.asarray(self.model.generate(**kw)[0], np.float32).reshape(-1)
         _trim_gpu_cache()
         return y

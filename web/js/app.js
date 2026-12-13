@@ -199,6 +199,7 @@ function onMessage(m) {
     case "people":
       state.people.names = m.speaker_names || {};
       state.people.voices = m.voice_map || {};
+      if (m.voice_refs) state.people.refs = m.voice_refs;  // la pasada final eligió las voces de nuevo
       renderTranscript();
       renderPeople();
       if (m.redub) toast(m.redub === 1 ? t("Se rehace la voz de 1 frase en la cola.") : t("Se rehace la voz de {n} frases en la cola.", { n: m.redub }), "ok");
@@ -384,7 +385,7 @@ function onMessage(m) {
     }
     case "speaker": {
       const seg = state.segments.find((s) => s.id === m.id);
-      if (seg) { seg.speaker = m.speaker; renderTranscript(); }
+      if (seg) { seg.speaker = m.speaker; renderTranscript(); renderPeople(); }
       break;
     }
     case "prefs":

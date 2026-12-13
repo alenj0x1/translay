@@ -443,3 +443,26 @@ def test_glossary_marker_split_by_the_translator(tmp_path):
 
     assert Glossary.restore("plantando árboles y ZQX J2.", ["x", "acciones"]) == "plantando árboles y acciones."
     assert Glossary.restore("ZQXJ 1 y zqxj2", ["Tdoong", "TWICE"]) == "Tdoong y TWICE"
+
+
+def test_prompt_guard_replaces_unpunctuated_context_and_adds_the_title():
+    """Whisper imita el prompt: un contexto sin puntuación se cambia por frases de ejemplo puntuadas
+    (tools/lab/asr_punct.py), y el título del video va delante para los nombres propios."""
+    from vt.streaming import PRIMER, Config
+
+    st = StreamingTranscriber(None, language="en")
+    st.context = "you just want to build the stuff that lets you deliver the agent maybe control it if you care"
+    assert st._prompt() == PRIMER["en"]
+    st.context = "We built Spark. Then, years later, we started Databricks; it grew. Agents are next, I think."
+    assert st._prompt() == st.context  # bien puntuado: se queda tal cual
+    st.context = "short"
+    assert st._prompt() == "short"  # muy poco para juzgar
+
+    titled = StreamingTranscriber(None, language="en", hint="The Agent Cloud:\n Databricks' Bet")
+    assert titled._prompt() == "The Agent Cloud: Databricks' Bet."
+    titled.context = "We built Spark. Then we started Databricks."
+    assert titled._prompt() == "The Agent Cloud: Databricks' Bet. We built Spark. Then we started Databricks."
+
+    off = StreamingTranscriber(None, cfg=Config(prompt_guard=False, prompt_hint=False), language="en", hint="T")
+    off.context = "lowercase words with no punctuation at all going on and on and on for a while"
+    assert off._prompt() == off.context

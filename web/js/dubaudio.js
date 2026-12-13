@@ -381,7 +381,8 @@ for (const ev of ["play", "pause", "seeked", "ratechange", "loadedmetadata"]) vE
 bgEl.addEventListener("canplay", bgSync);
 setInterval(bgSync, 500);
 const dubBuf = new Map();    // id de frase → AudioBuffer
-const player = { cur: null, queue: [], volume: 1, muted: false };
+const player = { cur: null, queue: [], volume: 1, muted: false, ended: null };
+const SLIP_S = 1.5;  // hasta cuánto atraso una frase empieza entera tras la anterior
 
 let decodeCtx = null;
 // a lo sumo 3 descargas de voz a la vez: el video y sus rangos siempre tienen conexión libre
@@ -427,7 +428,8 @@ function stopDub() {
 function playDub(seg, offset = 0, rate = 1) {
   const item = dubBuf.get(seg.id);
   if (!item?.buf || !state.audio) return;
-  if (vEn.playbackRate !== 1) return playDubStretched(seg, item, offset, rate * vEn.playbackRate);
+  // otra velocidad (el video, o alcanzarlo): sin cambiar el tono
+  if (vEn.playbackRate !== 1 || rate !== 1) return playDubStretched(seg, item, offset, rate * vEn.playbackRate);
   const src = state.audio.ctx.createBufferSource();
   src.buffer = item.buf;
   src.playbackRate.value = rate;
@@ -437,6 +439,7 @@ function playDub(seg, offset = 0, rate = 1) {
   src.onended = () => {
     if (player.cur?.src === src) {
       player.cur = null;
+      player.ended = { id: seg.id, at: vEn.currentTime };
       liveNext();
     }
   };
@@ -458,6 +461,7 @@ function playDubStretched(seg, item, offset, rate) {
     release();
     if (player.cur?.src === handle) {
       player.cur = null;
+      player.ended = { id: seg.id, at: vEn.currentTime };
       liveNext();
     }
   });
@@ -492,7 +496,12 @@ setInterval(() => {
     const d = s.dub;
     if (!d || t > s.start + d.dur - 0.15) continue;
     if (!dubBuf.get(s.id)?.buf) continue;
-    playDub(s, Math.max(0, t - s.start));
+    const late = t - s.start;
+    // la frase anterior se pasó un poco de su tiempo: esta empieza desde el principio (antes se cortaban sus
+    // primeras palabras) y algo más rápida, hasta alcanzar al video, como un doblador que se atrasa
+    const slip = late > 0.1 && late < SLIP_S && player.ended && player.ended.id !== s.id
+      && Math.abs(player.ended.at - t) < 0.3;
+    playDub(s, slip ? 0 : Math.max(0, late), slip ? 1.08 : 1);
     break;
   }
 }, 80);

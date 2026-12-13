@@ -639,7 +639,10 @@ class Processor:
         # del idioma del video, con su glosario
         tx = partial(self.translator.translate, glossary=vault.glossary if vault else None, src=tr.lang)
         mt_name = self.translator.name_for(tr.lang)
-        st = StreamingTranscriber(self.asr, language=tr.lang)
+        # el título orienta a Whisper con los nombres propios (los agregados en lote solo lo tienen en la biblioteca)
+        lib = vault.library if vault else self.library
+        hint = tr.data.get("name") or (lib.data["videos"].get(vid) or {}).get("title") or ""
+        st = StreamingTranscriber(self.asr, language=tr.lang, hint=hint)
         # solo transcribir (lo eligió la persona o ya está en español): sin traducción, personas ni voz
         dubber = self.dubber if tr.translates else None
         key = (tr.lang, tr.mode)
@@ -674,6 +677,7 @@ class Processor:
                     seg["translation"] = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
                     seg["tr_model"] = mt_name
                     seg.pop("fit", None)
+                    seg.pop("rev", None)
                     self._bg(vid, {"type": "translations", "items": [{"id": seg["id"], "translation": seg["translation"]}]})
                 if needs_dub(seg):
                     while sum(not f.done() for f in dubs) > MAX_PENDING_DUBS:

@@ -31,6 +31,14 @@ _NORM = re.compile(r"[^\w']+")
 # espacio. Su punto final, si no es «.».
 NO_SPACES = {"ja"}
 PERIOD = {"ja": "。"}
+_PUNCT = re.compile(r"[.!?,;:¿¡…]")
+# frases de ejemplo bien puntuadas, para cuando lo último reconocido no tiene puntuación (StreamingTranscriber._prompt)
+PRIMER = {
+    "en": "Hello, and welcome back. Today, we're talking about something new. Let's get started!",
+    "es": "Hola, bienvenidos de nuevo. Hoy hablamos de algo nuevo. ¡Empecemos!",
+    "pt": "Olá, bem-vindos de volta. Hoje, vamos falar de algo novo. Vamos começar!",
+    "it": "Ciao, e bentornati. Oggi parliamo di qualcosa di nuovo. Cominciamo!",
+}
 MIN_CHARS = 5  # en esos idiomas, lo que equivale a «3 palabras» para cerrar con un punto
 
 # Reglas por idioma (código de vt/langs.py). Un idioma sin reglas propias usa solo lo
@@ -193,6 +201,8 @@ class Config:
     max_segment_s: float = 12.0  # duración máxima de una frase sin puntuación
     max_buffer_s: float = 24.0   # Whisper procesa ventanas de 30 s
     prompt_chars: int = 200      # contexto previo pasado como prompt
+    prompt_guard: bool = True    # contexto sin puntuación → frase de ejemplo puntuada (ver _prompt)
+    prompt_hint: bool = True     # el título del video al comienzo del prompt (nombres, términos)
     gap_s: float = 0.5           # salto de tiempo que se considera discontinuidad
     detect_speech_s: float = 3.0   # voz mínima para detectar el idioma
     detect_prob: float = 0.7       # confianza para darlo por detectado (si no, se espera más voz)
@@ -225,8 +235,10 @@ class Detected:
 
 
 class StreamingTranscriber:
-    def __init__(self, asr, cfg: Config | None = None, vad: EnergyVAD | None = None, language: str = "en"):
+    def __init__(self, asr, cfg: Config | None = None, vad: EnergyVAD | None = None, language: str = "en",
+                 hint: str = ""):
         self.asr = asr
+        self.hint = " ".join(hint.split())[:120]  # título del video
         self.language = language  # el que se habla en el video (Transcript.lang); "" = detectarlo
         self.cfg = cfg or Config()
         self.vad = vad or EnergyVAD()
@@ -380,8 +392,21 @@ class StreamingTranscriber:
         self.language = code
         return Detected(code, round(prob, 3))
 
+    def _prompt(self) -> str | None:
+        """El prompt de Whisper: lo último reconocido. Whisper imita el estilo del prompt, así que un contexto sin
+        puntuación lo hace seguir sin puntuación y sin mayúsculas, sin salir nunca (en la biblioteca, una entrevista
+        quedó así desde el minuto 5 hasta el final: frases de 13 s que mezclaban personas). Si lo último no tiene
+        puntuación, va una frase de ejemplo bien puntuada en su lugar (tools/lab/asr_punct.py)."""
+        ctx = self.context[-self.cfg.prompt_chars:] if self.context else ""
+        primer = PRIMER.get(self.language)
+        if self.cfg.prompt_guard and primer and len(ctx) >= 60 and len(_PUNCT.findall(ctx)) < max(2, len(ctx) // 60):
+            ctx = primer
+        if self.cfg.prompt_hint and self.hint:
+            ctx = f"{self.hint}. {ctx}".strip()
+        return ctx or None
+
     def _hypothesis(self) -> list[Word]:
-        prompt = self.context[-self.cfg.prompt_chars:] if self.context else None
+        prompt = self._prompt()
         words = [w.shifted(self.t0) for w in self.asr.transcribe(self.audio, prompt, self.language)]
         # descartar palabras que caen donde el VAD no oyó voz (alucinaciones)
         out = []

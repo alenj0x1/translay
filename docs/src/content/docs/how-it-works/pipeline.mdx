@@ -37,7 +37,7 @@ A video that is only transcribed (`mode: "transcribe"`, or in Spanish or a langu
 <Steps>
 
 1. Audio accumulates in a buffer with its start time in the video.
-2. Every 0.5 s of new audio (and with at least 1 s in the buffer) the whole buffer is transcribed again, with the last 200 characters as context.
+2. Every 0.5 s of new audio (and with at least 1 s in the buffer) the whole buffer is transcribed again, with the video's title and the last 200 characters as context.
 3. Words that match between two consecutive hypotheses are **confirmed**; the rest stay **tentative**. The last word always waits: it can still gain punctuation.
 4. A sentence **closes** when a sentence ending is confirmed, after 0.6 s of silence following voice, or after 12 s without punctuation (it is cut at the last comma or semicolon).
 5. On closing, the buffer is trimmed and `final_t` advances: everything before it is final and is recorded as a covered range (`covered`), silences included.
@@ -50,6 +50,16 @@ Rules that prevent measured errors:
 - **Words outside the voice.** Every word that falls where the VAD heard no voice is discarded (with 0.2 s of margin).
 - **Edge hallucinations.** A sentence that is just one of the phrases Whisper makes up on silence in that language ("Thank you", "Thanks for watching", "Obrigado por assistir", "Subtítulos realizados por la comunidad de Amara.org"…) is discarded if the average probability of its words is lower than 0.9.
 - **Cuts without a period.** Whisper often omits the period at the buffer edge: a pause of 0.4 s, or of 0.2 s followed by a capital letter, also closes the sentence (except after words a sentence almost never ends on in that language, like "the", "to", "with" in English or "de", "para", "com" in Portuguese). These lists and the words written in lowercase after a comma are per language (`vt/streaming.py`); a language without its own only uses punctuation and pauses.
+- **Punctuation that doesn't come back.** Whisper writes in the style of its context. When a short fragment without a period slips in, the context loses its punctuation, the next hypotheses come out in lowercase without periods, and sentences are only cut at 12 s: in the library, a podcast stayed like that from minute 4 to the end (80% of its sentences over 10 s) and a stream for 15 minutes. Such long sentences mix two people and leave silences in the dub. A context of 60 characters or more with almost no punctuation (fewer than one mark every 60 characters) is replaced with a few well-punctuated example sentences in the video's language (`PRIMER`, `_prompt`). Measured with `tools/lab/asr_punct.py` from the exact moment the podcast lost its punctuation, with the same context:
+
+  | | Without the guard | With the guard |
+  |---|---|---|
+  | Sentences ending in punctuation | 37% | 97% |
+  | Starting in lowercase | 63% | 6% |
+  | Over 10 s | 47% | 12% |
+  | Median length | 9.9 s | 3.9 s |
+
+  The video's title goes in front of the context (`hint`), so names come out right: on 11 minutes of the same podcast, "Reynold" went from 0 to 2 and "Matei" from 1 to 2.
 - **Long buffer.** Whisper works with 30 s windows; the buffer is trimmed from 24 s on, and if nothing was confirmed in that time, the sentence is force-closed.
 - **Jumps.** A time jump of more than 0.5 s discards the open sentence instead of saving it cut off; that range is transcribed in full again next time.
 
@@ -72,6 +82,25 @@ Each closed sentence (`Segment`) carries its original audio (from 0.05 s before 
 
 Each sentence stores the model it was translated with (`tr_model`). When opening a video, sentences that are untranslated or translated with another model are translated again, 16 at a time. When the glossary changes, the library's sentences that use the changed terms are translated again and their voice is redone in the queue.
 
+### Faithful translation
+
+Translating sentence by sentence and without context is what allows watching a video while it is processed, but it changes the meaning: a nickname translated as a word ("And it is Potato" → "Y es patata"), "PRs" as "relaciones públicas" (public relations), "ship" as "enviar" (send), a lost negation. In the [final pass](../voice/#the-final-pass) the agent's model reviews every translation (`vt/revise.py`): it gets the video's title and channel, the three sentences before, the sentence, the next one (a misheard word often becomes clear there: "Jack's leader" is followed by "Java User Group") and the draft; it first checks what's wrong (wrong meaning for the context, a translated name, a missing or added idea, who does what, a lost negation, literal wording, a word the recognition misheard) and changes only that. Names, nicknames, products and code stay as they are, and one listener is addressed as «tú», but «ustedes» stays when the speaker talks to several people (before, "all of you" became "a ti"). Spanish is neutral Latin American (no «vale», «vosotros» or «al cien por cien») and gender and number agreement is checked. An answer that is empty or of a length that doesn't match the draft is discarded (`revise.clean`). The draft stays in `rev.draft`.
+
+`tools/lab/mt_fidelity.py` translated 112 sentences of five library videos (talks, a podcast, a stream, a class) with each option, and an independent reviewer graded them blind (meaning 0-3, naturalness 0-2):
+
+| Option | Whole meaning | A meaning error | Naturalness | ms per sentence |
+|---|---|---|---|---|
+| Opus-MT alone (while processing) | 64–65% | 22–26% | 1.16–1.30 | 52 |
+| **Gemma 4 E4B reviews the draft** (chosen) | 76% | 7% | 1.76 | 544 |
+| Gemma 4 E4B, first prompt | 78–85% | 5–7% | 1.53–1.65 | 563 |
+| Gemma 4 E4B translates directly | 80% | 6% | 1.46 | 527 |
+| Gemma 4 E2B reviews (3.5 to 7 GB) | 76% | 12% | 1.59 | 309 |
+| Qwen3.5 4B reviews | 75% | 15% | 1.56 | 623 |
+| Hy-MT2 7B (Tencent, made for translation) | 77% | 12% | 1.71 | 711 |
+| Hy-MT2 1.8B | 59% | 18% | 1.47 | 290 |
+
+The two rows with ranges were graded in both rounds. The reviewed translation is the one that is then [fitted to its time](../voice/#the-final-pass). Errors that remain come mostly from recognition ("we are at time", out of time, translated as "on time").
+
 ### Choosing the translator
 
 For English, measured with `tools/eval_translation.py` (39 typical video sentences, one at a time as in live use). Portuguese has its own measurement in [Languages](../languages/#a-translator-per-language-pair).
@@ -92,6 +121,32 @@ For English, measured with `tools/eval_translation.py` (39 typical video sentenc
 - **Incremental clustering.** Each voiceprint is compared (cosine similarity) with each person's centroid. At 0.30 or more it is assigned to the closest one; otherwise, it is a new person. Centroids are weighted by duration (up to 6 s per sentence), and two people whose centroids exceed 0.5 are merged.
 - **Short sentences** (under 1.6 s): their voiceprints are unreliable. They are assigned to the closest person without moving their centroid and only create a new person if they resemble nobody (under 0.15). A sentence without a voiceprint stays with the previous sentence's person.
 - **Correction.** The last 40 short sentences are reviewed when there are confirmed people (with at least one long sentence): if another person resembles them more by a margin of 0.08, the sentence changes person and is dubbed again with the correct voice.
+
+### Second pass
+
+Deciding online is fast, but in long conversations it miscounts: in the library, a podcast with three people (*The Agent Cloud*, Latent Space) ended up as one, and a stream with two (poteto with Matt Pocock) as three, the third with a single sentence. When the video finishes, the [final pass](../voice/#the-final-pass) groups everyone again with the whole video in view (`vt/finish.py`):
+
+<Steps>
+
+1. **Voiceprints** of every sentence from the original audio, long ones as the mean of 3 s windows (`embed_long`).
+2. **Agglomerative clustering** with average linkage over the cosine distance, stopping at 0.5 (`recluster`, `RECLUSTER_TH`). Groups with less than 20 s of speech go to the most similar large group (`MIN_PERSON_S`), unless they sound like nobody: a group with 3 sentences and 8 s or more whose voice resembles no large group (similarity under 0.5) is a person of its own. That is the interviewer who only asks short questions; the stray fragments of a known voice resemble it at 0.65 or more and are absorbed.
+3. **Same numbers.** Each group keeps the number of the person it shares the most time with, so the voices chosen in «Personas» still point to the same person.
+4. **Fixed voice** for each person ([Voice references](../voice/#voice-references)), and the sentences that changed person are dubbed again.
+
+</Steps>
+
+`tools/lab/diarize.py` compares both on the library's videos (the online grouping is re-run with the same voiceprints):
+
+| Video | People | Online | Second pass |
+|---|---|---|---|
+| *The Agent Cloud* (Latent Space) | 3 | 1 (in the app) | 3 |
+| poteto with Matt Pocock (stream) | 2 | 3 | 2 |
+| poteto on UninformedInvestors | 2 | 3 | 2 |
+| *Intro to Large Language Models* | 1 | 1 | 1 |
+| JavaOne, interviews in the hallway | 2 | — | 2 |
+| CES booth, loud show floor | 2 | — | 2 |
+
+Cut at 0.6 or 0.7, the two guests of *The Agent Cloud* merge into one; at 0.5 all six videos come out right. It takes about 80 s of CPU for an hour of video.
 
 Result measured with `tools/eval_pipeline.py` on 12 videos (2, 3 and 4 people; clean, café, music and pink noise): 97.6% of sentences with the correct person and recognition word error between 0.6% and 9.4% depending on the noise.
 

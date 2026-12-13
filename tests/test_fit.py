@@ -65,20 +65,46 @@ def test_choose_rejects_unfaithful_and_useless():
     assert fit.choose(draft, ["Me gusta el helado."], [1.0], [-3.8], draft_secs=2.6, slot=0.9) is None
     # ninguna cabe y la más corta apenas mejora (menos de 10 %): se queda el borrador
     assert fit.choose(draft, ["¿Qué podemos hacer para facilitar todo?"], [2.5], [-1.0], draft_secs=2.6, slot=1.0) is None
-    # ninguna cabe pero una mejora bastante: se usa
-    text, info = fit.choose(draft, ["¿Cómo lo facilitamos?"], [1.6], [-1.9], draft_secs=2.6, slot=1.0)
-    assert text == "¿Cómo lo facilitamos?" and not info["fits"]
+    # ninguna cabe aunque una ahorra bastante: el sentido va primero, se queda la completa
+    assert fit.choose(draft, ["¿Cómo lo facilitamos?"], [1.6], [-1.9], draft_secs=2.6, slot=1.0) is None
 
 
 def test_prompt_puts_instruction_last_with_target():
     msgs = fit.prompt("Hello there, my friend.", "Hola, amigo mío, ¿cómo estás?", 6, [("Hi.", "Hola.")], "es")
     body = msgs[0]["content"]
-    assert body.rstrip().endswith("nothing else.") and "at most 6 syllables" in body
+    assert body.rstrip().endswith("nothing else.") and "about 6 syllables" in body
     assert "Hi. → Hola." in body
 
 
 def test_choose_without_fit_keeps_meaning():
-    # «So it's near at hand»: ninguna cabe; «Ya está.» es más corta pero cambia el sentido
-    text, _ = fit.choose("Así que está cerca.", ["Está cerca.", "Ya está.", "Está aquí."], [1.52, 1.32, 1.44],
+    # «So it's near at hand»: «Ya está.» es más corta pero cambia el sentido; la fiel que cabe gana
+    text, _ = fit.choose("Así que está cerca.", ["Está cerca.", "Ya está.", "Está aquí."], [1.02, 0.9, 0.98],
                          [-0.96, -2.3, -2.2], draft_secs=1.8, slot=1.04)
     assert text == "Está cerca."
+
+
+def test_choose_keeps_the_meaning_over_the_time():
+    draft = "Los humanos no estaban leyendo el código en absoluto."
+    src = "The humans were not reading the code at all."
+    # la que cabe perdió demasiado sentido frente al borrador (-0,5): se queda la traducción completa
+    assert fit.choose(draft, ["Leían el código."], [1.0], [-2.0], draft_secs=2.4, slot=1.2, src=src,
+                      draft_score=-0.5) is None
+
+
+def test_choose_prefers_a_version_that_fills_its_slot():
+    draft = "Y entonces, básicamente, lo que hicimos fue reescribir todo el servidor desde cero."
+    cands = ["Reescribimos el servidor.", "Básicamente reescribimos todo el servidor desde cero."]
+    # la corta es un poco más fiel según el traductor, pero deja medio espacio en silencio
+    text, _ = fit.choose(draft, cands, [1.1, 2.3], [-1.0, -1.2], draft_secs=3.4, slot=2.5, draft_score=-0.6)
+    assert text == cands[1]
+
+
+def test_shortened_version_is_checked_for_every_idea():
+    """El puntaje del traductor no ve una idea entera que falta: el modelo confirma antes de usar la versión corta."""
+    msgs = fit.verify_prompt("It's still under patent so we can't tell you much, but it's called TFAT.",
+                             "Todavía está bajo patente, así que no podemos decir mucho, pero se llama TFAT.",
+                             "Tiene patente; se llama TFAT.", "es")
+    body = msgs[0]["content"]
+    assert "Shorter version: Tiene patente; se llama TFAT." in body and body.rstrip().endswith("YES or NO.")
+    assert fit.verified("YES") and fit.verified(" yes.") and fit.verified("Sí")
+    assert not fit.verified("NO") and not fit.verified("") and not fit.verified("No, it drops an idea")

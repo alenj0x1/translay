@@ -196,7 +196,9 @@ class SpeakerTracker:
         total = sum(len(r[1]) for r in refs) / SR
         # con la referencia ya completa solo se cambia por un fragmento claramente
         # mejor: cada cambio obliga al motor a recalcular la voz (1–2 s de GPU)
-        if total >= self.max_ref_s * 0.75 and score <= min(r[0] for r in refs) * 1.3:
+        # (con 0,75 la referencia caía por debajo al sacar el fragmento sobrante y volvía a cambiar: 203 versiones
+        # en un video; desde la mitad del tope ya se pide un fragmento claramente mejor)
+        if total >= self.max_ref_s * 0.5 and score <= min(r[0] for r in refs) * 1.3:
             return False
         refs.append((score, x, text))
         refs.sort(key=lambda r: -r[0])
@@ -218,3 +220,102 @@ class SpeakerTracker:
         # la limpieza fina (DeepFilterNet) la hace el proceso de voz; la compuerta
         # propia resta identidad, por eso queda desactivada por defecto
         return (denoise(x, SR) if clean and snr_estimate(x, SR) < 25 else x), text
+
+
+# ------------------------------------------------------------ segunda pasada
+# Al terminar un video, las personas se vuelven a agrupar con todas las frases a la vista (tools/lab/diarize.py):
+# en línea, una persona que empieza con frases cortas o una huella mezclada junta a todos en uno (Databricks: 3
+# personas → 1) o inventa una de una frase (poteto: 2 → 3). Enlace promedio sobre distancia coseno, corte en
+# RECLUSTER_TH (0,5-0,7 dio lo mismo en 3 de 4 videos; 0,6 juntó a dos invitados en Databricks), y los grupos con
+# menos de MIN_PERSON_S de voz van al grupo grande más parecido.
+RECLUSTER_TH = 0.5
+MIN_PERSON_S = 20.0
+# o al menos tantas frases y segundos: un entrevistador que solo pregunta («¿Y el precio?») habla poco, pero en varias
+# frases; una persona de más por error suele ser una sola frase (tools/lab/diarize.py)
+MIN_PERSON_N, MIN_PERSON_N_S, MIN_PERSON_SIM = 3, 8.0, 0.5
+
+
+def embed_long(emb: SpeakerEmbedder, a: np.ndarray) -> np.ndarray | None:
+    """Huella de una frase: las largas, como promedio de ventanas de 3 s (una sola huella mezcla más)."""
+    if len(a) <= 4.5 * SR:
+        return emb.embed(a)
+    w = [emb.embed(a[i:i + 3 * SR]) for i in range(0, len(a) - 2 * SR, 3 * SR)]
+    w = [e for e in w if e is not None]
+    if not w:
+        return None
+    e = np.mean(w, axis=0)
+    return e / (np.linalg.norm(e) + 1e-9)
+
+
+def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: float = MIN_PERSON_S) -> np.ndarray:
+    """Grupo de cada huella (filas normalizadas de E). Agrupamiento aglomerativo de enlace promedio."""
+    n = len(E)
+    if n == 0:
+        return np.zeros(0, int)
+    groups = [[i] for i in range(n)]
+    sim = (E @ E.T).astype(np.float64)
+    np.fill_diagonal(sim, -9)
+    size = np.ones(n)
+    alive = np.ones(n, bool)
+    while alive.sum() > 1:
+        m = np.where(alive[:, None] & alive[None, :], sim, -9)
+        i, j = np.unravel_index(np.argmax(m), m.shape)
+        if 1 - m[i, j] >= th:
+            break
+        sim[i, :] = (sim[i, :] * size[i] + sim[j, :] * size[j]) / (size[i] + size[j])
+        sim[:, i] = sim[i, :]
+        sim[i, i] = -9
+        size[i] += size[j]
+        groups[i] += groups[j]
+        alive[j] = False
+        sim[j, :] = -9
+        sim[:, j] = -9
+    gs = [groups[k] for k in range(n) if alive[k]]
+    secs = [float(dur[g].sum()) for g in gs]
+    def unit(g):
+        c = E[g].mean(0)
+        return c / (np.linalg.norm(c) + 1e-9)
+    big = [g for g, s in zip(gs, secs) if s >= min_s] or [gs[int(np.argmax(secs))]]
+    # pocas frases, pero una voz claramente distinta de todas las grandes: también es una persona (el entrevistador
+    # de CES: 0,04 de parecido; los pedazos sueltos de una misma persona se le parecen 0,65 a 0,76)
+    for g, s in zip(gs, secs):
+        if g not in big and len(g) >= MIN_PERSON_N and s >= MIN_PERSON_N_S and \
+                max(float(unit(g) @ unit(b)) for b in big) < MIN_PERSON_SIM:
+            big.append(g)
+    big.sort(key=lambda g: min(g))  # la primera persona en hablar queda primero
+    cents = [E[g].mean(0) / (np.linalg.norm(E[g].mean(0)) + 1e-9) for g in big]
+    lab = np.zeros(n, int)
+    for k, g in enumerate(big):
+        lab[g] = k
+    for g in gs:
+        if g not in big:
+            for i in g:
+                lab[i] = int(np.argmax([float(c @ E[i]) for c in cents]))
+    return lab
+
+
+def pick_reference(clips: list[tuple[np.ndarray, str, np.ndarray | None]], centroid: np.ndarray,
+                   max_s: float = 9.0) -> tuple[list[tuple[float, np.ndarray, str]], float]:
+    """La referencia fija de una persona, elegida con todo el video a la vista: frases completas de 3-8 s (el
+    texto coincide exacto con el audio), las más limpias y más parecidas a su huella promedio, hasta ~max_s.
+    clips: (audio, texto, huella). Devuelve (fragmentos como en SpeakerTracker.refs, puntaje)."""
+    scored = []
+    for x, text, e in clips:
+        x = trim_silence(x, SR)
+        d = len(x) / SR
+        if d < 3.0 or d > MAX_CLIP_S or e is None or not text:
+            continue
+        snr = snr_estimate(x, SR)
+        sim = float(e @ centroid)
+        score = sim * 2 + min(snr, 35) / 35 + min(d, 6) / 6
+        scored.append((score, x, text))
+    scored.sort(key=lambda r: -r[0])
+    out, total = [], 0.0
+    for r in scored:
+        if total + len(r[1]) / SR > max_s and out:
+            continue
+        out.append(r)
+        total += len(r[1]) / SR
+        if total >= max_s * 0.7:
+            break
+    return out, (out[0][0] if out else 0.0)

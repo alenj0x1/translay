@@ -24,7 +24,7 @@ What is written in the video and is worth having at hand (code blocks, commands,
 
 Double-click a sentence's translation (or right-click it › **Editar traducción**, Edit translation) to fix it right there in the transcript. **Rehacer voz** (Redo voice, or Enter) saves the text and dubs the sentence again in three takes: the first one plays as the sentence's voice right away, and **Toma 1**, **Toma 2**, **Toma 3** (Take 1, 2, 3) play each one and make it the voice; the chosen take is marked. **Cerrar** (Close) or Esc closes the box. Without the voice engine the button is **Guardar** (Save) and only the text changes.
 
-A translation that was too long for its time is said with fewer words once the video finishes processing ([timed dubbing](../../how-it-works/voice/#duration)), so the transcript and the subtitles show the shorter version. Right-click it › **Usar la traducción completa** (Use the full translation) to bring back the full one: it stays as a sentence fixed by hand and is dubbed again.
+When the video finishes processing, a [final pass](../../how-it-works/voice/#the-final-pass) reviews every translation with the sentences before it, and a translation too long for its time is said with fewer words without losing meaning, so the transcript and the subtitles can change a little. Right-click a sentence › **Usar la traducción completa** (Use the full translation) to bring back the translator's full one: it stays as a sentence fixed by hand and is dubbed again.
 
 A sentence fixed by hand keeps your text: changing the glossary or the translator doesn't translate it again. Only the owner edits translations.
 
@@ -65,6 +65,7 @@ Translay tells apart the people who speak by their voice and dubs each one with 
 In each row you can:
 
 - **Name them.** The name replaces «P1» in the transcript and in the exported TXT.
+- **Count them right.** While the video is processed, people are told apart sentence by sentence and in a long conversation there may be one too many or too few; when it finishes, they are grouped again with the whole video in view and each keeps one voice ([second pass](../../how-it-works/pipeline/#second-pass)). The tab updates by itself.
 - **Choose their Spanish voice.** «Su propia voz» (Their own voice) (or «Su voz (aún sin referencia)» (Their voice, no reference yet), if there isn't yet a clean enough sample of theirs), another person's voice from the same video, or that of a person saved in the library. When you change it, their sentences are dubbed again in the queue.
 - **«Escuchar»** (Listen) the reference voice being used. The same button pauses it.
 - **«Guardar»** (Save) the person in the library, with their name and voice. If one with the same name is already saved, the button says «Actualizar voz» (Update voice).

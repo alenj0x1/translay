@@ -25,20 +25,23 @@ import threading
 from functools import partial
 import time
 import queue as _queue
+from pathlib import Path
 
 from . import diag, hardware
 from .syllables import count as syllables
 
-TIGHT = 1.08        # a su ritmo dura más que esto × su espacio: se acorta (hasta ~8 % más rápido no se nota)
+TIGHT = 1.15       # a su ritmo dura más que esto × su espacio: se acorta. Hasta ×1,15 el motor la dice algo más rápido
+                    # (dub.MAX_SPEEDUP) sin que se note; quien dobla prefiere apurar un poco antes que cambiar el texto
 BUDGET = 1.05       # lo que puede durar una versión, a ritmo natural, respecto del espacio
-MIN_GAIN = 0.9      # si ninguna cabe: la más corta, solo si dura al menos un 10 % menos que el borrador
-MIN_SCORE = -2.4    # fidelidad mínima (log-prob media del traductor; el borrador da ~-0,4, una frase sin relación ~-3,8 y
-                    # en tools/lab/timed_fit.py las que cambiaban el sentido quedaron por debajo de -2,4)
-CLOSE = 0.8         # si ninguna cabe: «casi tan fiel» = hasta esto por debajo de la más fiel
+MIN_SCORE = -2.4    # fidelidad mínima absoluta (log-prob media del traductor; una frase sin relación da ~-3,8)
+MAX_DROP = 0.9      # y relativa: a lo sumo esto por debajo del borrador (tools/lab/fit_fidelity.py)
+FILL = 0.8          # una versión «llena su espacio» si dura al menos esto de él
+CLOSE = 0.5         # «casi tan fiel» = hasta esto por debajo de la más fiel
 CANDIDATES = 4
 CONTEXT = 2         # frases anteriores que ve el modelo
 MAX_PER_VIDEO = 400
 BATCH = 60          # frases por tanda del modelo (~1,3 s cada una en una RTX 4060)
+SLICE_S = 60.0      # segundos seguidos con la GPU para sí: luego le toca a la cola (Fitter._ask)
 
 _EXAMPLES = [
     ("And what I want to talk about today is basically how we went about building this thing.",
@@ -77,13 +80,16 @@ def prompt(src: str, draft: str, target: int, before: list[tuple[str, str]], lan
         ctx = "Previous lines of the video:\n" + "\n".join(f"- {o} → {t}" for o, t in before) + "\n\n"
     n = syllables(draft, lang)
     # la instrucción va al final (tools/lab/lang_adherence.py: los modelos la siguen mejor ahí)
-    text = (f"A video is being dubbed into {name}. Each dubbed line must be spoken in the same time as the original "
-            f"line, so long translations have to be said with fewer words while keeping the meaning.\n\n"
+    text = (f"A video is being dubbed into {name}. Each dubbed line must be spoken in about the same time as the "
+            f"original line, so a translation that is too long has to be said with a few words less. The meaning comes "
+            f"first: the viewer must understand exactly what the speaker said.\n\n"
             f"Examples (in Spanish):\n\n{shots}\n\n{ctx}"
             f"Original: {src}\nDraft ({n} syllables): {draft}\n\n"
-            f"Write {CANDIDATES} different {name} versions of the draft with at most {target} syllables each. Keep "
-            f"names, numbers and technical terms exactly as in the draft; drop filler words, use shorter words and "
-            f"rephrase freely, as a dubbing writer would. One version per line, numbered 1-{CANDIDATES}, nothing else.")
+            f"Write {CANDIDATES} different {name} versions of the draft of about {target} syllables each (not much "
+            f"shorter). Remove only what adds no meaning: filler words (like, you know, sort of, basically, actually, "
+            f"so), repetitions and long phrasings that have a shorter equivalent. Keep every idea, who does what, "
+            f"negations, names, numbers and technical terms exactly. One version per line, numbered 1-{CANDIDATES}, "
+            f"nothing else.")
     return [{"role": "user", "content": text}]
 
 
@@ -110,31 +116,51 @@ def _keep(src: str, draft: str) -> set[str]:
     return keep
 
 
+def verify_prompt(src: str, full: str, short: str, lang: str) -> list[dict]:
+    name = _NAMES.get(lang, lang)
+    text = (f"Original: {src}\nFull {name} translation: {full}\nShorter version: {short}\n\nDoes the shorter version "
+            f"keep every idea of the original (it may drop only fillers, repetitions and hedges like «you know», "
+            f"«basically», «really»)? Answer YES or NO.")
+    return [{"role": "user", "content": text}]
+
+
+def verified(answer: str) -> bool:
+    return (answer or "").strip().upper().startswith(("YES", "SÍ", "SI"))
+
+
 def keeps(src: str, draft: str, cand: str) -> bool:
     c = cand.lower()
     return all(re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", c) for k in _keep(src, draft))
 
 
 def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] | None, draft_secs: float,
-           slot: float, src: str = "") -> tuple[str, dict] | None:
-    """La mejor versión: la más fiel de las que caben; si ninguna cabe, la más corta que mejore de verdad."""
+           slot: float, src: str = "", draft_score: float | None = None) -> tuple[str, dict] | None:
+    """La versión que dice lo mismo en el tiempo de la frase, o None (queda la traducción completa).
+
+    Solo cuentan las que conservan nombres, números y términos y son casi tan fieles como el borrador (puntaje del
+    traductor). De las que caben, la más fiel entre las que llenan su espacio: se quita lo mínimo (antes ganaba la
+    más fiel a secas y el modelo recortaba de más: las acortadas duraban el 73 % de su espacio y dejaban silencios).
+    Si ninguna cabe, queda la completa: recortar sin llegar a caber quitaba matices («Thank you so much» → «Gracias»;
+    tools/lab/final_check.py) y la completa cabe igual algo más rápida, con la siguiente frase entrando justo después."""
     rows = []
     for i, (c, s) in enumerate(zip(cands, secs)):
         sc = scores[i] if scores else 0.0
-        if not keeps(src, draft, c) or (scores and sc < MIN_SCORE) or s >= draft_secs:
+        if not keeps(src, draft, c) or s >= draft_secs:
+            continue
+        if scores and (sc < MIN_SCORE or (draft_score is not None and sc < draft_score - MAX_DROP)):
             continue
         rows.append((c, s, sc))
     if not rows:
         return None
     fits = [r for r in rows if r[1] <= slot * BUDGET]
-    if fits:
-        c, s, sc = max(fits, key=lambda r: r[2])
-    else:  # ninguna cabe: la más corta entre las casi tan fieles como la mejor (la más corta a secas cambiaba el sentido)
-        best = max(r[2] for r in rows)
-        c, s, sc = min((r for r in rows if r[2] >= best - CLOSE), key=lambda r: r[1])
-        if s > draft_secs * MIN_GAIN:
-            return None
-    return c, {"natural": round(s, 3), "score": sc, "fits": bool(fits)}
+    if not fits:  # ninguna cabe: el sentido va primero
+        return None
+    # de las que caben, las casi tan fieles como la mejor; de esas, la más fiel de las que llenan su espacio
+    best = max(r[2] for r in fits)
+    pool = [r for r in fits if r[2] >= best - CLOSE]
+    full = [r for r in pool if r[1] >= slot * FILL] or pool
+    c, s, sc = max(full, key=lambda r: r[2])
+    return c, {"natural": round(s, 3), "score": sc, "fits": True}
 
 
 def _vram_free() -> int:
@@ -142,26 +168,61 @@ def _vram_free() -> int:
     return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else 0
 
 
+FINAL_PASS = 1  # la pasada final terminó (si la app se cierra en medio, resume() la retoma)
+
+
 class Fitter:
     """Acorta, al terminar cada video, las frases que no cupieron (una cola, de a un video)."""
 
-    def __init__(self, vaults, prefs, notify, agent, translator, dubber, res, gpu, tts_exec, url=lambda vid, u: u):
+    def __init__(self, vaults, prefs, notify, agent, translator, dubber, res, gpu, tts_exec, url=lambda vid, u: u,
+                 media=None):
         self.vaults, self.prefs, self.notify, self.agent = vaults, prefs, notify, agent
+        self.media = media  # vid → archivo con el audio original (para reagrupar las personas)
         self.translator, self.dubber, self.res, self.url = translator, dubber, res, url
         self.gpu, self.tts_exec = gpu, tts_exec  # los mismos hilos que la cola: un solo uso de la GPU y de la voz a la vez
         self._q: _queue.Queue = _queue.Queue()
         self._pending: set[str] = set()
+        # vid → ¿la cola está procesando otro video? (vt/app.py: processor.current). La pasada final es trabajo de
+        # fondo: mientras la cola trabaja, espera antes de cada uso de la GPU (_wait)
+        self.queue_busy = lambda vid: False
+        self._vid = ""
         threading.Thread(target=self._loop, daemon=True, name="ajuste").start()
 
+    def resume(self):
+        """Las pasadas que quedaron a medias o sin empezar (la app se cerró antes) vuelven a la cola. Se reconocen por
+        el texto del archivo, sin abrir cada transcripción: un video terminado queda con `final_pending` (request)."""
+        for v in self.vaults.all():
+            for p in v.root.joinpath("transcripts").glob("*.json"):
+                try:
+                    raw = p.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+                if ('"final_pending"' in raw or '"people_pass"' in raw) and '"final_pass"' not in raw:
+                    self.request(p.stem, mark=False)
+
+    def _wait(self, cancelled=lambda: False):
+        """Espera a que la cola termine el video que está procesando. Turnarse con ella no alcanza: cada paso de la
+        cola (reconocer, traducir, doblar) esperaba un turno entero más el cambio de modelos, y la primera voz de un
+        video nuevo llegaba a los 3 minutos."""
+        while self.queue_busy(self._vid) and not cancelled():
+            time.sleep(1.0)
+
     def _voice(self, fn, *a, **kw):
+        self._wait()
         return self.tts_exec.submit(self.res.run, ("tts",), partial(fn, *a, **kw)).result()
 
     def enabled(self) -> bool:
         return bool(self.prefs.values.get("dub_fit", True)) and self.dubber is not None
 
-    def request(self, vid: str):
+    def request(self, vid: str, mark: bool = True):
         if not self.enabled() or vid in self._pending:
             return
+        if mark:  # queda anotada en la transcripción: si la app se cierra antes de empezarla, resume() la encuentra
+            v = self.vaults.of(vid)
+            tr = v.store.open(vid) if v else None
+            if tr and not tr.data.get("final_pending"):
+                tr.data["final_pending"] = 1
+                tr.save()
         self._pending.add(vid)
         self._q.put(vid)
 
@@ -176,20 +237,173 @@ class Fitter:
                 self._pending.discard(vid)
 
     def run(self, vid: str, cancelled=lambda: False) -> dict:
+        """La pasada final del video: personas y voces fijas → traducción revisada → frases a tiempo → voz."""
         v = self.vaults.of(vid)
         if not v:
             return {}
         tr = v.store.open(vid)
-        if not tr.translates:
+        if not tr.translates:  # solo transcribir: no hay nada que ajustar
+            if tr.data.pop("final_pending", None):
+                tr.save()
             return {}
-        todo = [s for s in tr.segments if tight(s)][:MAX_PER_VIDEO]
-        if not todo:
-            return {"tight": 0}
-        if not self.agent.can_fit():
-            print(f"[ajuste] {vid}: {len(todo)} frases no caben; el modelo de este equipo no las acorta", flush=True)
-            return {"tight": len(todo), "skipped": True}
-        print(f"[ajuste] {vid}: {len(todo)} frases no caben en su tiempo", flush=True)
+        # el canal ayuda a corregir nombres mal oídos («InSpace» por Latent Space)
+        entry = (v.library.data.get("videos") or {}).get(vid) or {}
+        self._channel = entry.get("channel") or ""
+        self._vid = vid
+        self._title = tr.data.get("name") or entry.get("title") or ""  # los agregados en lote no lo guardan en la transcripción
         t0 = time.time()
+        out: dict = {"t": {}}
+        lap = [t0]
+
+        def mark(stage):  # cuánto tardó cada etapa
+            now = time.time()
+            out["t"][stage] = round(now - lap[0], 1)
+            lap[0] = now
+        if not tr.data.get("people_pass") and self.media:
+            out["people"] = self._people(vid, tr)
+        mark("people")
+        plan = self.agent.final_plan() if self.agent.can_fit() else None
+        if plan is None:
+            print(f"[final] {vid}: el modelo de este equipo no revisa ni acorta traducciones", flush=True)
+        else:
+            out["revised"] = self._revise(vid, tr, plan, cancelled)
+        mark("revise")
+        nat = self._natural(tr, cancelled)
+        mark("natural")
+        if plan is not None and not cancelled():
+            out.update(self._fit(vid, tr, plan, nat, cancelled))
+        mark("fit")
+        out["dubbed"] = self._redub(vid, tr, cancelled)
+        mark("redub")
+        out["seconds"] = round(time.time() - t0, 1)
+        if not cancelled():
+            tr.data["final_pass"] = FINAL_PASS
+            tr.data.pop("final_pending", None)
+            tr.save()
+        print(f"[final] {vid}: {out}", flush=True)
+        return out
+
+    # ------------------------------------------------------------ 1. personas
+    def _people(self, vid: str, tr) -> dict:
+        from .finish import regroup
+        from .processor import decode_audio
+
+        try:
+            path = self.media(vid)
+        except FileNotFoundError:  # sin el audio original (se borró la copia): las personas quedan como están
+            return {}
+        if not path or not path.exists():
+            return {}
+        audio = decode_audio(path)
+        with self.dubber._lock:
+            vv = self.dubber.voices(tr)
+            res = regroup(tr, vv, self.dubber.embedder, audio)
+        tr.save()
+        by_id = {s["id"]: s for s in tr.segments}
+        for sid in res["changed"]:
+            self.notify({"type": "bg", "video": vid, "msg": {"type": "speaker", "id": sid,
+                                                              "speaker": by_id[sid]["speaker"]}})
+        # la pestaña «Personas» se rehace con la lista final y sus voces nuevas
+        refs = {k: self.url(vid, f"/voices/{vid}/{m['file']}") for k, m in vv.meta.items() if m.get("file")}
+        self.notify({"type": "bg", "video": vid, "msg": {
+            "type": "people", "speaker_names": tr.data.get("speaker_names") or {},
+            "voice_map": tr.data.get("voice_map") or {}, "voice_refs": refs, "redub": 0}})
+        print(f"[final] {vid}: {res['people']} personas, {len(res['changed'])} frases cambiaron de persona", flush=True)
+        return {"people": res["people"], "changed": len(res["changed"])}
+
+    # ------------------------------------------------------- 2. traducción fiel
+    def _revise(self, vid: str, tr, plan: dict, cancelled) -> int:
+        from . import revise
+
+        order = sorted(tr.segments, key=lambda s: s["start"])
+        todo = [(i, s) for i, s in enumerate(order) if s.get("translation") and not s.get("manual") and not s.get("rev")]
+        if not todo:
+            return 0
+        title = getattr(self, "_title", "") or tr.data.get("name", "")
+        if getattr(self, "_channel", ""):
+            title += f" ({self._channel})"
+        prompts = []
+        for i, s in todo:
+            draft = (s.get("fit") or {}).get("draft") or s["translation"]  # lo ya acortado se revisa completo
+            before = [x["text"] for x in order[max(0, i - revise.CONTEXT):i]]
+            after = [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
+            prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after))
+        print(f"[final] {vid}: revisando {len(todo)} traducciones", flush=True)
+        done = 0
+        for k in range(0, len(prompts), BATCH):
+            if cancelled():
+                break
+            answers = self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=200, temperature=0.0)
+            items = []
+            for (_, s), ans in zip(todo[k:k + BATCH], answers):
+                draft = (s.get("fit") or {}).get("draft") or s["translation"]
+                new = revise.clean(ans, draft)
+                if not new or s.get("manual"):
+                    continue
+                with tr._lock:
+                    s["rev"] = {"draft": draft}
+                    s.pop("fit", None)
+                    s["translation"] = new
+                items.append({"id": s["id"], "translation": new})
+                done += int(new != draft)
+            tr.save()
+            if items:
+                self.notify({"type": "bg", "video": vid, "msg": {"type": "translations", "items": items}})
+        return done
+
+    def _ask(self, vid, prompts, plan, cancelled, **kw) -> list[str]:
+        # el modelo no cabe junto a Whisper, el traductor y la voz: corre con la GPU para sí (los demás duermen y
+        # vuelven al terminar) en turnos de SLICE_S como mucho. Entre turno y turno la GPU pasa por orden de llegada
+        # (FairLock) a la cola: el video que estás viendo no espera la pasada final de otro.
+        out: list[str] = []
+        while len(out) < len(prompts) and not cancelled():
+            self._wait(cancelled)
+            if cancelled():
+                break
+            got = self.res.exclusive(self.agent.fit_need_mb(), _vram_free,
+                                     partial(self.agent.complete, vid, prompts[len(out):], cancelled=cancelled,
+                                             plan=plan, budget_s=SLICE_S, **kw),
+                                     release=self.agent.unload)
+            if not got:
+                break
+            out += got
+        return out + [""] * (len(prompts) - len(out))
+
+    # ------------------------------------------------- duración a ritmo natural
+    def _natural(self, tr, cancelled) -> dict[int, float]:
+        """Cuánto duraría cada frase con su voz y su texto de ahora (la del doblaje si no cambió; si no, la estima
+        el motor de voz sin generar audio)."""
+        nat: dict[int, float] = {}
+        todo: dict[int, list[dict]] = {}
+        for s in tr.segments:
+            d = s.get("dub") or {}
+            if not s.get("translation"):
+                continue
+            if d.get("text") == s["translation"] and d.get("natural") and d.get("voice") == s.get("speaker"):
+                nat[s["id"]] = d["natural"]
+            else:
+                todo.setdefault(s.get("speaker"), []).append(s)
+        vv = self.dubber.voices(tr)
+        for spk, segs in todo.items():
+            ref, ref_text = vv.ref_for(spk)
+            for k in range(0, len(segs), 40):
+                if cancelled():
+                    return nat
+                part = segs[k:k + 40]
+                secs = self._voice(self.dubber.tts.estimate, [s["translation"] for s in part], ref, ref_text,
+                                   clean_ref="auto") or []
+                for s, x in zip(part, secs):
+                    nat[s["id"]] = x
+        return nat
+
+    # --------------------------------------------------------- 3. frases a tiempo
+    def _fit(self, vid: str, tr, plan: dict, nat: dict[int, float], cancelled) -> dict:
+        slot = {s["id"]: self.dubber.slot(tr, s) for s in tr.segments}
+        todo = [s for s in tr.segments if s.get("translation") and not s.get("manual") and not s.get("fit")
+                and nat.get(s["id"]) and nat[s["id"]] > slot[s["id"]] * TIGHT][:MAX_PER_VIDEO]
+        if not todo:
+            return {"tight": 0, "fitted": 0}
+        print(f"[final] {vid}: {len(todo)} frases no caben en su tiempo", flush=True)
         order = sorted(tr.segments, key=lambda s: s["start"])
         pos = {s["id"]: i for i, s in enumerate(order)}
         lang = tr.target
@@ -197,56 +411,90 @@ class Fitter:
         for s in todo:
             i = pos[s["id"]]
             before = [(x["text"], x.get("translation") or "") for x in order[max(0, i - CONTEXT):i]]
-            d = s["dub"]
-            prompts.append(prompt(s["text"], s["translation"], target_syllables(s["translation"], d["natural"],
-                                                                                  d["slot"], lang), before, lang))
-        # el modelo del agente no cabe junto a Whisper, el traductor y la voz en la GPU: cada tanda corre con la GPU
-        # para sí (los demás duermen y vuelven al terminar, como el resumen). Tandas cortas, para que la cola y lo que
-        # estás viendo no esperen todo el video.
-        need = self.agent.fit_need_mb()
+            prompts.append(prompt(s["text"], s["translation"], target_syllables(s["translation"], nat[s["id"]],
+                                                                                  slot[s["id"]], lang), before, lang))
         answers = []
         for k in range(0, len(prompts), BATCH):
             if cancelled():
                 break
-            answers += self.res.exclusive(need, _vram_free, partial(self.agent.complete, vid, prompts[k:k + BATCH],
-                                                                    max_tokens=320, temperature=0.7,
-                                                                    cancelled=cancelled), release=self.agent.unload)
+            answers += self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=320, temperature=0.7)
+        vv = self.dubber.voices(tr)
         done = 0
+        picks = []
         for s, ans in zip(todo, answers):
             if cancelled():
                 break
             cands = parse(ans)
-            if not cands or s.get("translation") != s["dub"].get("text"):
-                continue  # sin propuestas, o la frase cambió mientras tanto
-            ref, ref_text = self.dubber.voices(tr).ref_for(s.get("speaker"))
+            if not cands:
+                continue
+            ref, ref_text = vv.ref_for(s.get("speaker"))
             secs = self._voice(self.dubber.tts.estimate, cands, ref, ref_text, clean_ref="auto")
             if not secs:
                 continue
-            scores = self.gpu.submit(self.res.run, ("mt",), partial(self.translator.score, [s["text"]] * len(cands),
-                                                                    cands, src=tr.lang)).result()
-            pick = choose(s["translation"], cands, secs, scores, s["dub"]["natural"], s["dub"]["slot"], s["text"])
-            if not pick:
+            self._wait(cancelled)
+            allsc = self.gpu.submit(self.res.run, ("mt",), partial(self.translator.score, [s["text"]] * (len(cands) + 1),
+                                                                   [s["translation"]] + cands, src=tr.lang)).result()
+            dsc, scores = (allsc[0], allsc[1:]) if allsc else (None, None)
+            pick = choose(s["translation"], cands, secs, scores, nat[s["id"]], slot[s["id"]], s["text"], draft_score=dsc)
+            if pick:
+                picks.append((s, *pick))
+        # el puntaje del traductor no ve una idea entera que falta («still under patent so we can't tell you much»):
+        # el modelo confirma que la versión corta dice todo lo de la completa; si no, queda la completa
+        verdicts = self._ask(vid, [verify_prompt(s["text"], s["translation"], text, lang) for s, text, _ in picks],
+                             plan, cancelled, max_tokens=4, temperature=0.0) if picks else []
+        for (s, text, info), v in zip(picks, verdicts):
+            if cancelled():
+                break
+            if not verified(v):
                 continue
-            text, info = pick
             with tr._lock:
-                draft = s["translation"]
-                s["fit"] = {"draft": draft, **info}
+                s["fit"] = {"draft": s["translation"], **info}
                 s["translation"] = text
-            info2 = self._voice(self.dubber.synthesize, tr, s, s.get("orig_db"))
-            if not info2:
-                with tr._lock:  # sin voz nueva: vuelve el borrador (su voz sigue siendo la de antes)
-                    s["translation"] = draft
-                    s.pop("fit", None)
-                continue
-            info2["text"] = text
-            s["dub"] = info2
-            tr.save()
+            nat[s["id"]] = info["natural"]
             done += 1
             self.notify({"type": "bg", "video": vid, "msg": {"type": "translations", "items": [
                 {"id": s["id"], "translation": text, "fit": s["fit"]}]}})
+        tr.save()
+        return {"tight": len(todo), "fitted": done}
+
+    # ------------------------------------------------------------- 4. voz final
+    def _redub(self, vid: str, tr, cancelled) -> int:
+        """Vuelve a doblar lo que cambió: el texto, la persona o la referencia de su voz."""
+        vv = self.dubber.voices(tr)
+        want = {}
+        for s in tr.segments:
+            ref, _ = vv.ref_for(s.get("speaker"))
+            want[s["id"]] = Path(ref).name if ref else None
+        chosen = tr.data.get("voice_map") or {}
+        todo = []
+        for s in tr.segments:
+            d = s.get("dub") or {}
+            if not s.get("translation") or s.get("manual") and d:
+                continue
+            if str(s.get("speaker")) in chosen:  # una voz elegida a mano en «Personas»: su referencia es otra
+                stale = d.get("text") != s["translation"] or d.get("voice") != s.get("speaker")
+            else:
+                stale = (d.get("text") != s["translation"] or d.get("voice") != s.get("speaker")
+                         or d.get("ref") != want[s["id"]])
+            if stale:
+                todo.append(s)
+        if todo:
+            print(f"[final] {vid}: doblando de nuevo {len(todo)} frases", flush=True)
+        done = 0
+        for s in sorted(todo, key=lambda x: x["start"]):
+            if cancelled():
+                break
+            info = self._voice(self.dubber.synthesize, tr, s, s.get("orig_db"))
+            if not info:
+                continue
+            info["text"] = s["translation"]
+            s["dub"] = info
+            done += 1
+            if done % 20 == 0:
+                tr.save()
             self.notify({"type": "bg", "video": vid, "msg": {
                 "type": "dub", "id": s["id"], "speaker": s.get("speaker"),
-                "url": self.url(vid, "/audio/" + info2["file"]) + f"?v={int(time.time() * 1000)}",
-                "dur": info2["dur"], "live": False}})
-        print(f"[ajuste] {vid}: {done}/{len(todo)} frases acortadas en {time.time() - t0:.0f}s", flush=True)
-        return {"tight": len(todo), "fitted": done, "seconds": round(time.time() - t0, 1)}
+                "url": self.url(vid, "/audio/" + info["file"]) + f"?v={int(time.time() * 1000)}",
+                "dur": info["dur"], "live": False}})
+        tr.save()
+        return done

@@ -9,10 +9,21 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 ### Added
 
 - Dubbing: timed dubbing. Each sentence is said at the voice's natural pace, and the translations too long for their time are said with fewer words instead of faster: when a video finishes processing, the agent's model writes shorter versions of those sentences, the voice engine estimates how long each would last with that person's voice, the translator scores how faithful it is, and the most faithful one that fits is dubbed again. On two English talks, rushed sentences went from 85% to 28% (fast speaker) and from 35% to 16% (calm speaker), and naturalness rose. Needs the agent on the graphics card; it can be turned off in Settings › Audio and subtitles › **Doblaje a tiempo** (Timed dubbing).
+- Translation: when a video finishes, the agent's model reviews every translation with the video's title and the sentences around it, in neutral Latin American Spanish, and fixes only what changes the meaning (a nickname translated as a word, "PRs" as public relations, a lost negation, a word the recognition misheard). On 112 sentences of five videos graded blind, translations with a meaning error went from 22-26% to 7%.
+- People: when a video finishes, the people are grouped again with the whole video in view, and each one gets one voice for the whole video. A podcast with three people that showed one now shows three, and a stream with two that showed three now shows two.
 - Transcript: right-click a shortened sentence › **Usar la traducción completa** (Use the full translation) brings back the full one and dubs it again.
 
 ### Fixed
 
+- Dubbing: a shortened sentence keeps the whole meaning. Only fillers and repetitions are removed, a version is used only if it fits and stays almost as faithful as the full translation, and among those, one that fills its time; otherwise the full translation stays. On 80 sentences graded blind, those with the whole meaning went from 49% to 85%, and those that left a silence after them (under 80% of their time) from 61% to 4%.
+- Dubbing: when a sentence runs a little past its time, the next one starts whole right after it and a little faster until it catches up, instead of starting from the middle.
+- Dubbing: a person's voice no longer changes as the video advances (one person's reference changed 203 times in a stream).
+- People: an interviewer who only asks short questions is no longer merged with the person interviewed (on a loud trade-show booth, two people showed as one).
+- Recognition: it no longer loses the punctuation for the rest of a video. After a short fragment without a period, Whisper went on in lowercase without periods (a podcast from minute 4 to the end), the sentences were cut every 12 s, mixed two people and left silences in the dub; from that same moment, sentences ending in punctuation went from 37% to 97%. The video's title also helps it write the names right.
+- Dubbing: the final pass of a finished video no longer holds up the video being processed: it waits while the queue is processing and takes the graphics card in turns of at most a minute. Before, a sentence of the video being processed waited 86 minutes for its voice.
+- Dubbing: if the app closes during the final pass, or before it starts, it is done when the app opens again.
+- Queue: a video no longer fails with "Access is denied" when another program (an antivirus, the indexer) has its transcript open just as it is saved: saving tries again for up to 2 s.
+- Dubbing: "lingüístico" and other words with "ü" no longer come out with question marks, the voice no longer reads asterisks or backticks, and "Llama2" is said as "Llama 2".
 - Dubbing: sentences no longer end with a breath, a piece of a syllable or a second of room noise. The voice engine was asked to stretch short sentences to the length of the original and filled the extra time with noises; now it is never asked for more than its natural pace (16% of a calm speaker's sentences were stretched; now none). And the room noise a cloned voice leaves after the last word is cut: on a one-hour talk, sentences with sound after the last word went from 7.5% to 2.5%.
 
 ## 1.16.0 · 2026-12-10

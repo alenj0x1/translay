@@ -452,8 +452,13 @@ def main():
     # doblaje a tiempo (vt/fit.py): las frases que no cupieron se dicen con menos palabras, al terminar el video
     from .fit import Fitter
 
-    fitter = Fitter(vaults, prefs, notify, processor.agent, translator, dubber, res, gpu, tts_exec, url=processor._url)
+    fitter = Fitter(vaults, prefs, notify, processor.agent, translator, dubber, res, gpu, tts_exec, url=processor._url,
+                    media=processor._media)
     processor.fitter = fitter
+    fitter.queue_busy = lambda vid: processor.current not in (None, vid)  # la cola va primero
+    resume = threading.Timer(30, fitter.resume)  # las pasadas finales que quedaron a medias
+    resume.daemon = True
+    resume.start()
 
     def on_done(vid: str):  # un video terminó: sus frases a tiempo, su resumen (si es automático), la descripción y su fondo
         fitter.request(vid)

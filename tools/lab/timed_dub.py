@@ -9,12 +9,16 @@ Variantes
             ~20 caracteres/s, siempre dentro del espacio hasta la frase siguiente.
   natural   fase 1: el motor habla a su ritmo; si no cabe, hasta MAX_SPEEDUP más rápido y luego WSOLA.
   fit       fase 3: «natural» con las traducciones acortadas por vt/fit.py (las que no cabían).
+  slow      «natural», y a la frase que le sobra tiempo se le pide al motor hasta SLOWDOWN más lenta (el doblaje
+            calla menos mientras la persona sigue hablando; estirarla después con WSOLA bajaba la naturalidad,
+            tools/lab/slow_dub.py).
 
 Medidas (por frase; mediana o % por variante)
   ritmo       aceleración respecto del ritmo natural de esa voz: natural ÷ duración final (1,00 = a su ritmo;
               >1 apurada; <1 estirada). «natural» la estima el propio motor sin generar audio.
   apuradas    % de frases con ritmo > 1,15 (se nota rápido)       estiradas   % con ritmo < 0,85 (se nota lento)
   desborde    % de frases que siguen sonando más de 0,2 s después de que empieza la siguiente.
+  hueco       % de frases que terminan más de 0,5 s antes que la persona (el doblaje calla mientras ella habla).
   cola        % de frases con ruido después de la última palabra: Whisper (con marcas de tiempo por palabra) sobre
               la voz doblada; si después del fin de la última palabra quedan más de 0,35 s de sonido, o se oyen
               palabras que el texto no tiene al final, hay cola (el suspiro o pedazo de palabra que se oía).
@@ -49,7 +53,8 @@ from vt.syllables import count as syllables  # noqa: E402
 OUT = ROOT / "data" / "labs" / "timed_dub"
 SR = 16000
 TAIL_S = 0.35
-VARIANTS = ("fixed", "natural", "fit")
+VARIANTS = ("fixed", "natural", "fit", "slow")
+SLOWDOWN = 1.09
 
 
 class _Tr:
@@ -95,6 +100,7 @@ def produce(variant: str, data_dir: Path, vid: str, n: int, start: float, models
     if dub is None:
         dub = models["dubber"] = Dubber(models["tts"], out)
     dub.timing = "fixed" if variant == "fixed" else "natural"
+    dub.max_slowdown = SLOWDOWN if variant == "slow" else 1.0
     dub._videos.clear()
     tr = _Tr(out, d, segs)
     rows = []
@@ -190,6 +196,7 @@ def measure(out: Path, asr) -> dict:
     return {"variante": meta["variant"], "video": meta["video"], "frases": len(fr),
             "apuradas": pct(lambda f: f["pace"] > 1.15), "estiradas": pct(lambda f: f["pace"] < 0.85),
             "ritmo": med("pace"), "desborde": pct(lambda f: f["over"] > 0.2),
+            "hueco": pct(lambda f: f["dur"] < min(f["end"] - f["start"], f["slot"]) - 0.5),
             "cola": pct(lambda f: f["tail_s"] > TAIL_S or f["tail_words"]), "cer": med("cer"),
             "mos": med("mos") if any(f.get("mos") for f in fr) else None,
             "sil_s": med("sps"), "sil_s_p90": sps[int(0.9 * (len(sps) - 1))] if sps else None,
@@ -251,7 +258,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     summary = OUT / f"resumen-{a.label or time.strftime('%Y%m%d-%H%M%S')}.json"
     summary.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    cols = ["frases", "apuradas", "estiradas", "ritmo", "desborde", "cola", "cer", "mos", "sil_s", "sil_s_p90", "rtf_voz"]
+    cols = ["frases", "apuradas", "estiradas", "ritmo", "desborde", "hueco", "cola", "cer", "mos", "sil_s", "sil_s_p90", "rtf_voz"]
     print("\n" + "variante/video".ljust(28) + "".join(c.rjust(10) for c in cols))
     for r in rows:
         print(f"{r['variante']}/{r['video']}".ljust(28) + "".join(str(r.get(c, "")).rjust(10) for c in cols))
