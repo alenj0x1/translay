@@ -31,7 +31,7 @@ import uuid
 from collections import ChainMap
 from pathlib import Path
 
-from . import i18n
+from . import i18n, jsonio
 from .glossary import Glossary
 from .jsonio import read_json, write_json
 from .library import Library
@@ -48,7 +48,7 @@ ICONS = ["library", "flask", "smile", "music", "book", "globe", "star", "film", 
 _PATTERN = re.compile(r"[a-z0-9]{0,12}")  # semilla del banner (web/js/patterns.js)
 # subcarpetas que son de la biblioteca (al eliminarla se borra solo esto, nunca la carpeta entera)
 OWN = ("vault.json", "library.json", "glossary.json", "transcripts", "youtube", "library", "audio", "voices",
-       "people", "library.tmp", "glossary.tmp", "vault.tmp")
+       "people", "library.tmp", "glossary.tmp", "vault.tmp", "vault.json.bak", "library.json.bak", "glossary.json.bak")
 _ID = re.compile(r"^[a-z0-9-]{1,40}$")
 
 
@@ -58,11 +58,13 @@ class Vault:
         root.mkdir(parents=True, exist_ok=True)
         self.meta_path = root / "vault.json"
         self.meta = {"name": "Principal" if main else root.name, "color": COLORS[0], "icon": "library", "prefs": {}}
-        if self.meta_path.exists():
-            try:
-                self.meta.update(json.loads(self.meta_path.read_text(encoding="utf-8")))
-            except ValueError:
-                pass
+        saved, how = jsonio.load(self.meta_path, None, check=lambda d: isinstance(d, dict))
+        if how == "bak" and saved.get("access"):
+            # el respaldo es la versión anterior: su acceso puede ser uno que ya se cambió (pública, una contraseña
+            # vieja). Falla cerrado: privada y sin contraseña hasta que el dueño la vuelva a elegir
+            acc = saved["access"] if isinstance(saved["access"], dict) else {}
+            saved["access"] = {"mode": "privada", "perm": "ver", "pv": int(acc.get("pv") or 0) + 1}
+        self.meta.update(saved or {})
         self.library = Library(root / "library.json")
         self.store = Store(root / "transcripts")
         self.youtube = YouTube(root / "youtube", cookies)
@@ -77,9 +79,7 @@ class Vault:
 
     def save_meta(self):
         with self._lock:
-            tmp = self.root / "vault.tmp"
-            tmp.write_text(json.dumps({**self.meta, "id": self.id}, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.meta_path)
+            jsonio.write_json(self.meta_path, {**self.meta, "id": self.id})
 
     def download(self, vid: str, progress=None, session: str = "ninguna", audio_only: bool = False,
                  careful: bool = False) -> dict:
@@ -171,11 +171,14 @@ class Vaults:
         self.path = data / "libraries.json"
         self._lock = threading.RLock()
         saved = {"list": [], "last": MAIN}
-        if self.path.exists():
-            try:
-                saved.update(json.loads(self.path.read_text(encoding="utf-8")))
-            except ValueError:
-                pass
+        # sin respaldo .bak: una lista anterior podría devolver una biblioteca quitada (y pública). Dañada, queda
+        # aparte y solo está Principal: las demás se vuelven a abrir con «Abrir carpeta» (vt/jsonio.py)
+        listed = jsonio.load(self.path, None, report=False, use_bak=False,
+                             check=lambda d: isinstance(d, dict) and isinstance(d.get("list", []), list))
+        if listed[1] == "broken":
+            jsonio.note(self.path, "broken", jsonio.aside.get(str(self.path)), kind="libraries",
+                        detail="solo queda Principal; las demás se abren de nuevo con «Abrir carpeta»")
+        saved.update(listed[0] or {})
         self.last = saved.get("last") or MAIN
         self._vaults: dict[str, Vault] = {MAIN: Vault(MAIN, data, self.cookies, main=True)}
         for e in saved["list"]:
@@ -201,9 +204,7 @@ class Vaults:
         with self._lock:
             out = {"list": [{"id": v.id, "path": str(v.root)} for v in self._vaults.values() if not v.main],
                    "last": self.last}
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, out, backup=False)
 
     @property
     def main(self) -> Vault:

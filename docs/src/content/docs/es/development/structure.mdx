@@ -38,7 +38,8 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - perf.py Ajustes › Rendimiento: perfil, límites, avisos y reinicio
   - limits.py límites de RAM y CPU con un Job Object de Windows
   - trash.py papelera de 30 días (videos y bibliotecas borrados)
-  - jsonio.py JSON que no queda a medias (temporal + reemplazo, copia .bak)
+  - jsonio.py JSON que aguanta un corte de luz (temporal + fsync + reemplazo, copia .bak, lo dañado queda aparte)
+  - librepair.py rearma library.json con su carpeta cuando él y su .bak están dañados
   - gpu.py DLL de CUDA en Windows y caché de CTranslate2
   - store.py transcripción de cada video
   - library.py videos y colecciones

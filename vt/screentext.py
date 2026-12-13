@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import events, textkind
+from . import events, jsonio, textkind
 from . import diag
 
 STEP_S = 0.5            # un cuadro cada medio segundo
@@ -520,9 +520,7 @@ class ScreenText:
 
     def _save(self, vid: str, data: dict):
         p = self.path(vid)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        tmp.replace(p)
+        jsonio.write_atomic(p, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
     def _run(self, vid: str, job: dict):
         tr = self.store.open(vid)

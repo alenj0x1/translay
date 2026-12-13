@@ -15,6 +15,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import jsonio
+
 MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",
               "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac"}
 _DROPBOX = re.compile(r"^(?:www\.|dl\.)?dropbox(?:usercontent)?\.com$", re.I)
@@ -95,7 +97,7 @@ class Links:
             if media != m4a:
                 media.unlink(missing_ok=True)  # solo audio: el video completo no se guarda
             data.update(video="", audio_only=True)
-        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
         if progress:
             progress("listo", 1.0, title)
         return data

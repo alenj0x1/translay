@@ -26,7 +26,7 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-from . import events
+from . import events, jsonio
 
 RETRIES = (10, 60, 300)
 TIMEOUT_S = 8
@@ -36,12 +36,9 @@ class Webhooks:
     def __init__(self, path: Path, notify=lambda m: None):
         self.path, self.notify = path, notify
         self._lock = threading.Lock()
-        self.hooks: list[dict] = []
-        if path.exists():
-            try:
-                self.hooks = json.loads(path.read_text(encoding="utf-8"))
-            except ValueError:
-                self.hooks = []
+        # sin respaldo .bak: una versión anterior podría revivir un webhook quitado (y mandarle los eventos)
+        self.hooks: list[dict] = jsonio.load(path, [], use_bak=False,
+                                             check=lambda d: isinstance(d, list) and all(isinstance(h, dict) for h in d))[0]
         self.log: deque = deque(maxlen=60)
         self._q: queue.Queue = queue.Queue()
         self._pending: dict = {}  # (webhook, evento) agrupado → datos más recientes
@@ -51,9 +48,7 @@ class Webhooks:
 
     def _save(self):
         with self._lock:
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.hooks, ensure_ascii=False, indent=1), encoding="utf-8")
-            tmp.replace(self.path)
+            jsonio.write_json(self.path, self.hooks, backup=False)
 
     # ------------------------------------------------------------ administrar
     def public(self) -> dict:

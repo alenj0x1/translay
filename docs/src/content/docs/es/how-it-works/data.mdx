@@ -11,7 +11,7 @@ Translay no usa base de datos: todo son archivos JSON, WAV y los medios descarga
 
 La carpeta de datos es `data/` en la raíz del repositorio al correr `python run.py`, o la que indiques con `--data-dir` (o `TRANSLAY_DATA`). La app de escritorio usa la que elegiste al instalar (por defecto `Videos\Translay`; se cambia en **Ajustes › App de escritorio**). En esta página, `data/` es esa carpeta.
 
-Los JSON se escriben de forma atómica: primero un `.tmp` al lado y después se reemplaza el original. Un corte a mitad de una escritura no deja un archivo a medias.
+Los JSON se escriben de forma que aguanten un cuelgue o un corte de luz: ver [Durabilidad y reparación automática](#durabilidad-y-reparación-automática).
 
 <Aside type="caution">
 `data/` está en `.gitignore` y nunca va al repositorio: tiene tu sesión de YouTube, las credenciales del acceso y tus videos.
@@ -128,6 +128,41 @@ Las colecciones automáticas (recientes, todos, canales, categorías) no se guar
 Una frase nueva reemplaza a las que se solapan con ella en más de la mitad de la más corta.
 
 Junto a ella, `transcripts/<video>.screen.json` (`vt/screentext.py`) guarda el [texto en el video](../screen-text/): `items` (cada uno con `start`, `end`, `box` como `[x, y, w, h]` en fracción del cuadro, `kind`, `text`, `translation`, `lines`, `align`, `bg` y `fg`), `upto` (hasta dónde se leyó) y `done`. Va aparte porque se escribe desde otro hilo; se mueve, va a la papelera y se borra con el video.
+
+## Durabilidad y reparación automática
+
+Todo JSON pasa por `vt/jsonio.py`:
+
+1. **Escribir.** Lo nuevo va a un temporal único al lado (`<archivo>.<8 hex>.tmp`), se baja al disco (`flush` + `fsync`) y recién entonces reemplaza al original. Sin el `fsync`, Windows deja los datos en su caché y escribe primero el reemplazo: si el equipo se cuelga o se corta la luz justo después, el archivo queda del tamaño correcto pero lleno de ceros.
+2. **Respaldo.** Lo que se escribe con `write_json` además deja la versión anterior como `<archivo>.bak` (un enlace duro: no cuesta otra escritura). El `.bak` solo se reemplaza con una versión que se lee como JSON completo: un archivo dañado nunca pisa un respaldo bueno.
+3. **Leer.** Si el archivo está dañado (ceros, cortado, basura) se usa el `.bak`, que vuelve a ser el archivo. Si los dos lo están, quedan aparte como `<archivo>.broken-<fecha>` (nada se borra), se anota una línea en `app.log` (`datos.reparado`) y el propietario ve un aviso la próxima vez que abre la página.
+
+Qué pasa con cada archivo si las dos copias están dañadas:
+
+| Archivo | Respaldo | Si no se puede leer |
+|---|---|---|
+| `library.json` | `.bak` | **Se rearma con su carpeta** (`vt/librepair.py`, ver abajo). |
+| `prefs.json`, `queue.json`, `glossary.json`, `voices/<video>/voices.json`, `people/people.json` | `.bak` | Empieza con los valores por defecto (cola vacía, glosario vacío, voces elegidas de nuevo). |
+| `vault.json` | `.bak` | Nombre, color y preferencias vuelven del `.bak`, pero **el acceso vuelve como privada y sin contraseña**: el respaldo puede tener un acceso que el propietario ya cambió. |
+| `auth.json` | ninguno | **Falla cerrado**: sin contraseña de propietario, sesiones, claves de API ni acceso desde la red. Desde este equipo el propietario sigue entrando y las vuelve a poner; desde otro, nadie entra como propietario. Nunca vuelve a una copia anterior: una clave revocada o una contraseña cambiada no pueden volver. Si otro programa tiene el archivo tomado, Translay no arranca en vez de escribir encima. |
+| `webhooks.json` | ninguno | Empieza vacío: una copia anterior podría revivir un webhook quitado y mandarle eventos. |
+| `libraries.json` | ninguno | Solo queda Principal; las demás bibliotecas se vuelven a abrir con «Abrir carpeta» (sus carpetas no se tocan). Una copia anterior podría revivir una biblioteca quitada. |
+| `transcripts/<video>.json` | ninguno (el `fsync` basta, y una transcripción pesa hasta 1 MB) | Queda aparte; la cola vuelve a transcribir el video. |
+| `youtube/<id>.json` | ninguno | Sus datos se le vuelven a pedir a YouTube la próxima vez que se usa. |
+
+### Rearmar una biblioteca
+
+Cuando `library.json` y su `.bak` están dañados, `vt/librepair.py` arma de nuevo la biblioteca con lo que hay en su carpeta:
+
+| Fuente | Qué vuelve |
+|---|---|
+| `youtube/<id>.json` | Título, canal, categorías, duración, miniatura, video y audio de cada descarga. |
+| `library/lk_<huella>.json` | Enlaces compartidos: título, enlace, duración, archivo. |
+| `library/<video>.<ext>` | Archivos importados del equipo y grabaciones de pantalla, con su miniatura. |
+| `transcripts/<video>.json` | Idioma, modo, si tiene resumen, el título cuando no hay otro y la duración. Un video con transcripción pero sin archivo vuelve sin `media`, como uno liberado. |
+| `audio/<video>/fondo.m4a` | El fondo sin la voz original. |
+
+Lo que no puede volver, porque solo estaba en `library.json`: las colecciones propias y las playlists importadas, los nombres puestos a mano, el título de un archivo importado (queda el nombre de la transcripción o su id), el punto de reproducción, las categorías elegidas a mano y la descripción corta (el agente la vuelve a escribir al abrir el video).
 
 ## Rutas HTTP
 

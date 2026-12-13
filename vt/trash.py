@@ -22,7 +22,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import i18n
+from . import i18n, jsonio
 
 KEEP_DAYS = 30
 DIR = "papelera"
@@ -60,9 +60,7 @@ def _rename(src: Path, dst: Path) -> bool:
 
 
 def _write_json(path: Path, data: dict):
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    jsonio.write_atomic(path, json.dumps(data, ensure_ascii=False, indent=1))
 
 
 class Trash:

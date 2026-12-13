@@ -55,7 +55,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import events, i18n, langs
+from . import events, i18n, jsonio, langs
 from .audiofx import read_wav, resample
 from . import diag
 
@@ -320,9 +320,7 @@ class Exporter:
         keep = [{k: j[k] for k in ("id", "name", "videos", "kinds", "state", "pct", "detail", "url", "error",
                                     "path", "skipped", "added")}
                 for j in self.jobs if j["state"] == "listo" and j.get("path")][-HISTORY:]
-        tmp = self._history.with_suffix(".tmp")
-        tmp.write_text(json.dumps(keep, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self._history)
+        jsonio.write_atomic(self._history, json.dumps(keep, ensure_ascii=False, indent=1))
 
     def remove(self, jid: str):
         with self._cond:

@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import i18n
+from . import i18n, jsonio
 
 _PF = os.environ.get("ProgramFiles", r"C:\Program Files")
 _PF86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
@@ -270,9 +270,7 @@ class Session:
 
     def _write_meta(self, **kw):
         m = {**self.meta(), **kw}
-        tmp = self.meta_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(m), encoding="utf-8")
-        tmp.replace(self.meta_path)
+        jsonio.write_atomic(self.meta_path, json.dumps(m))
 
     def _save(self, cookies: list[dict]) -> int:
         keep = [c for c in cookies if _youtube(c)]

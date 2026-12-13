@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import agent, hardware, i18n, llm
+from . import agent, hardware, i18n, jsonio, llm
 from . import diag
 
 IDLE_S = 300
@@ -192,9 +192,7 @@ class AgentService:
 
     def _save(self, vid: str, msgs: list[dict]):
         p = self._path(vid)
-        tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"messages": msgs[-HISTORY:]}, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(p)
+        jsonio.write_atomic(p, json.dumps({"messages": msgs[-HISTORY:]}, ensure_ascii=False))
 
     def clear(self, vid: str):
         self._path(vid).unlink(missing_ok=True)

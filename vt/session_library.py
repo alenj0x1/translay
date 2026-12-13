@@ -32,7 +32,10 @@ class LibraryMixin:
                 if vid not in self.library.data["videos"]:
                     continue
                 tr = self.store._cache.get(vid)
-                data = tr.data if tr else json.loads(f.read_text(encoding="utf-8"))
+                try:
+                    data = tr.data if tr else json.loads(f.read_text(encoding="utf-8"))
+                except (OSError, ValueError):  # dañada: se aparta al abrir el video (vt/store.py)
+                    continue
                 comments = data.get("comments") or {}
                 hits = []
                 for s in data.get("segments", []):

@@ -25,7 +25,6 @@ aparte los baja en orden (sin GPU), a lo sumo MAX_DOWNLOADED_AHEAD por delante
 de lo procesado para no llenar el disco; la cola procesa solo lo descargado.
 """
 
-import json
 import random
 import threading
 import time
@@ -34,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import events, i18n
+from . import events, i18n, jsonio
 from .streaming import Segment, StreamingTranscriber, speech_samples, vote_language
 from . import diag
 
@@ -93,9 +92,10 @@ class Processor:
         self.store, self.library, self.asr = store, library, asr
         self.translator, self.dubber, self.res = translator, dubber, res
         self.gpu, self.tts_exec, self.notify = gpu, tts_exec, notify
-        self.data = {"jobs": [], "paused": False}
-        if self.path.exists():
-            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+        # dañada y sin copia buena (un apagón): queda aparte y la cola empieza vacía (vt/jsonio.py)
+        self.data = jsonio.load(self.path, None, check=lambda d: isinstance(d, dict) and isinstance(d.get("jobs"), list))[0] \
+            or {"jobs": [], "paused": False}
+        if self.data["jobs"]:
             for j in self.data["jobs"]:
                 if j["state"] == "procesando":
                     j["state"] = "en cola"  # se cortó al cerrar el servidor: se retoma
@@ -841,9 +841,7 @@ class Processor:
         self.notify({"type": "bg", "video": vid, "msg": msg})
 
     def _save(self):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+        jsonio.write_json(self.path, self.data)
 
     def _broadcast(self):
         try:

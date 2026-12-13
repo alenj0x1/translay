@@ -13,7 +13,7 @@ import urllib.error
 from collections import defaultdict
 from pathlib import Path
 
-from . import i18n, ytsession
+from . import i18n, jsonio, ytsession
 
 _ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
 _LIST = re.compile(r"[?&]list=([A-Za-z0-9_-]{10,})")
@@ -85,10 +85,15 @@ class YouTube:
         mp4, m4a = self.paths(vid)
         meta = self.root / f"{vid}.json"
         if m4a.exists() and meta.exists() and (mp4.exists() or audio_only):
-            data = json.loads(meta.read_text(encoding="utf-8"))
+            try:
+                data = json.loads(meta.read_bytes().decode("utf-8-sig"))
+            except ValueError:  # dañado (un apagón con una versión anterior): sus datos se vuelven a pedir
+                jsonio.note(meta, "broken", jsonio.set_aside([meta]), kind="youtube")
+                data = {"id": vid, "video": f"/media/yt/{vid}.mp4" if mp4.exists() else "",
+                        "audio": f"/media/yt/{vid}.m4a"}
             if "categories" not in data or not (self.root / f"{vid}.jpg").exists():
                 data.update(self._extras(vid, download=False))  # descargado antes de tener miniaturas
-                meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
             if not mp4.exists():
                 data.update(video="", audio_only=True)
             return data
@@ -114,7 +119,7 @@ class YouTube:
         if audio_only:
             info = self._extras(vid, download=True, hook=hook, session=session, audio_only=True)
             data = {"id": vid, "video": "", "audio": f"/media/yt/{vid}.m4a", "audio_only": True, **info}
-            meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
             if progress:
                 progress("listo", 1.0, info["title"])
             return data
@@ -126,7 +131,7 @@ class YouTube:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vn", "-c:a", "copy", str(m4a)],
                        check=True)
         data = {"id": vid, "video": f"/media/yt/{vid}.mp4", "audio": f"/media/yt/{vid}.m4a", **info}
-        meta.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
         if progress:
             progress("listo", 1.0, info["title"])
         return data

@@ -157,6 +157,14 @@ function onMessage(m) {
     case "diag_report":  // Ajustes › Rendimiento › «Guardar informe» (prefs.js)
       diagReportDone(m);
       break;
+    case "repaired":  // archivos dañados por un apagón que se repararon al arrancar (vt/jsonio.py)
+      toast(m.items.map((x) => x.kind === "auth"
+        ? t("El archivo de acceso estaba dañado. Por seguridad quedó todo cerrado: vuelve a poner la contraseña de propietario y a crear las claves de API.")
+        : x.kind === "library" && x.how === "broken"
+          ? t("La biblioteca «{name}» estaba dañada y se rearmó con los {n} videos de su carpeta. Las colecciones no se pudieron recuperar.", { name: x.vault, n: x.videos })
+          : x.how === "bak" ? t("{file} estaba dañado y se recuperó de su copia.", { file: x.name })
+            : t("{file} estaba dañado y se reinició. La copia dañada quedó junto a él.", { file: x.name })).join(" "), "warn");
+      break;
     case "denied":
       toast(t("No tienes permiso para esta acción en esta biblioteca"), "warn");
       break;
