@@ -496,14 +496,14 @@ class Fitter:
             draft = (s.get("fit") or {}).get("draft") or s["translation"]  # lo ya acortado se revisa completo
             asked.append((draft, s["translation"]))
             before = [x["text"] for x in order[max(0, i - revise.CONTEXT):i]]
-            after = [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
+            after = [] if revise.is_cut(s["text"]) else [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
             prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after, names=listed))
         print(f"[final] {vid}: revisando {len(todo)} traducciones", flush=True)
         done = 0
         for k in range(0, len(prompts), BATCH):
             if cancelled():
                 break
-            answers = self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=200, temperature=0.0)
+            answers = self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=320, temperature=0.0)
             items = []
             for (_, s), ans, (draft, now) in zip(todo[k:k + BATCH], answers, asked[k:k + BATCH]):
                 new = revise.clean(ans, draft)

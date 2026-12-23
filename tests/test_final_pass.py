@@ -473,3 +473,47 @@ def test_a_sentence_you_edit_while_the_final_pass_runs_is_never_overwritten():
     f._ask, f.notify = ask, lambda m: None
     assert f._address("v", tr, {}, lambda: False) == 0
     assert tr.segments[0]["translation"] == "Si estás mirando esto, suscríbete ya."
+
+
+def test_a_sentence_without_its_end_is_cut():
+    assert revise.is_cut("the biggest difference is both companies started around the same time both went")
+    assert revise.is_cut("so what we decided is,")
+    assert not revise.is_cut("Databricks is open.")
+    assert not revise.is_cut("He said “ship it.”")
+    assert not revise.is_cut("Right?")
+    assert not revise.is_cut("これは本です。")
+
+
+def test_spilled_counts_what_only_the_next_sentence_says():
+    draft = "ambas compañías comenzaron al mismo tiempo"
+    nxt = "se enfocaron en la nube, pero Databricks es abierto y nunca tuvo un formato propietario"
+    assert revise.spilled(draft + " y se enfocaron en la nube, pero Databricks es abierto", draft, nxt) >= 3
+    # corregir palabras dentro de la frase no es pasarse a la siguiente
+    assert revise.spilled("las dos empresas empezaron a la vez", draft, nxt) == 0
+
+
+def test_the_revision_does_not_show_a_cut_sentence_what_comes_next():
+    import threading
+
+    from vt import fit
+
+    class Tr:
+        lang, target, data, _lock = "en", "es", {"name": "Charla"}, threading.Lock()
+        segments = [{"id": 1, "start": 0.0, "text": "and both companies went", "translation": "y ambas compañías fueron"},
+                    {"id": 2, "start": 4.0, "text": "To the cloud.", "translation": "A la nube."},
+                    {"id": 3, "start": 6.0, "text": "Databricks is open.", "translation": "Databricks es abierto."}]
+
+        def save(self):
+            pass
+
+    seen = []
+
+    def ask(vid, prompts, plan, cancelled, **kw):
+        seen.extend(p[0]["content"] for p in prompts)
+        return ["Bien."] * len(prompts)
+
+    f = fit.Fitter.__new__(fit.Fitter)
+    f._ask, f.notify = ask, lambda m: None
+    f._revise("local_1", Tr(), {}, lambda: False)
+    assert "Next sentence" not in seen[0]  # cortada: con la siguiente a la vista, la terminaba con ella
+    assert "Next sentence (context only, do not translate it): Databricks is open." in seen[1]

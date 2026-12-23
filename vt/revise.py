@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 CONTEXT = 3
-AFTER = 1  # la frase siguiente: aclara una palabra mal oída («Jack's leader» → la siguiente dice «Java User Group»)
+AFTER = 1  # la frase siguiente (menos si esta quedó cortada, ver is_cut): aclara una palabra mal oída («Jack's leader» → la siguiente dice «Java User Group»)
 _LANGS = {"es": "Latin American Spanish", "pt": "Brazilian Portuguese", "en": "English", "ja": "Japanese",
           "ko": "Korean", "it": "Italian"}
 RULES = ("Keep names of people, nicknames, companies, products, models and code exactly as in the source; never "
@@ -166,6 +166,22 @@ def plural_prompt(src: str, text: str, lang: str) -> list[dict]:
            f"Rewrite the translation addressing them in plural with «{yall}» (its verb forms and pronouns), changing "
            f"nothing else.{extra} Reply with the translation only.")
     return [{"role": "user", "content": msg}]
+
+
+def is_cut(src: str) -> bool:
+    """¿El reconocimiento cortó la frase antes de terminar? (sin punto final: sigue en la próxima)
+
+    A una frase cortada no se le muestra la siguiente: el modelo la completaba con lo que venía después, la idea se
+    decía dos veces y la voz ya no cabía (en una entrevista de 70 min, retrasos de hasta 50 s). De 30 frases así, 27
+    crecían; sin la siguiente, 2, y avisándole que estaba cortada, 8 (tools/lab/revise_cut.py)."""
+    return not re.search(r"[.?!…。？！][\"'”»)\]]*$", src.strip())
+
+
+def spilled(new: str, draft: str, next_draft: str) -> int:
+    """Cuántas palabras con peso agregó la revisión que no estaban en el borrador y sí en el de la frase siguiente."""
+    def heavy(t: str) -> set[str]:
+        return {w for w in _words(t) if len(w) > 3}
+    return len((heavy(new) - heavy(draft)) & heavy(next_draft))
 
 
 def clean(answer: str, draft: str) -> str | None:

@@ -14,6 +14,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 ### Fixed
 
 - Translation: each person keeps one way of addressing people. A general "you" («if you want to use TypeScript…») stays as «tú», and only what is said to several people («you guys», «those of you», the audience) uses «ustedes». Before, the same person switched between both within a video: the form each one uses most went from covering 69% of their sentences to 88%.
+- Dubbing: a sentence the recognition cut halfway no longer says what the next one says too. The final pass completed it with what came after, the idea was heard twice and the voice fell behind the picture, up to 50 seconds in a long interview.
 - People: someone who changes microphone or room halfway through a video no longer ends up as two people with two voices. With a simulated change, the right people came out in 24 of 31 cases instead of 17. The name and voice chosen in «Personas» are kept.
 - Data: a power cut or a forced restart no longer leaves the library, the settings or a transcript empty. Each file is written safely, a damaged one is restored from its copy, and the library is rebuilt from its folder if both are lost. A file held by another program is never written over.
 
