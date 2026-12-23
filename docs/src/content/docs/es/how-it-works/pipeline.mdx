@@ -132,8 +132,9 @@ Decidir en vivo es rápido, pero en conversaciones largas se equivoca de cuenta:
 
 1. **Huellas** de todas las frases desde el audio original; las largas, como la media de ventanas de 3 s (`embed_long`).
 2. **Agrupamiento aglomerativo** con enlace promedio sobre la distancia coseno, parando en 0,5 (`recluster`, `RECLUSTER_TH`). Los grupos con menos de 20 s de habla pasan al grupo grande más parecido (`MIN_PERSON_S`), salvo que no se parezcan a nadie: un grupo con 3 frases y 8 s o más cuya voz no se parece a ningún grupo grande (similitud menor a 0,5) es una persona aparte. Es el entrevistador que solo hace preguntas cortas; los fragmentos sueltos de una voz conocida se le parecen 0,65 o más y se absorben.
-3. **Mismos números.** Cada grupo conserva el número de la persona con la que comparte más tiempo, así las voces elegidas en «Personas» siguen apuntando a la misma persona.
-4. **Voz fija** para cada persona ([Referencias de voz](../voice/#referencias-de-voz)), y las frases que cambiaron de persona se vuelven a doblar.
+3. **La misma persona con otro micrófono.** Si alguien cambia de micrófono o de sala a mitad del video, su huella cambia y quedaba como dos personas (dos voces). Un grupo con menos del 15 % del tiempo de otro y muy parecido a él (0,7) vuelve a esa persona, y dos grupos se unen si son casi iguales (0,75) o si se parecen (0,5) y hablan en tramos distintos: dos personas que conversan se alternan, una persona con dos micrófonos no (`merge_apart`, `mixed`).
+4. **Mismos números.** Cada grupo conserva el número de la persona con la que comparte más tiempo, así las voces elegidas en «Personas» siguen apuntando a la misma persona; un número que se une a otro le pasa su nombre y su voz elegida (`carry_choices`).
+5. **Voz fija** para cada persona ([Referencias de voz](../voice/#referencias-de-voz)), y las frases que cambiaron de persona se vuelven a doblar.
 
 </Steps>
 
@@ -148,7 +149,7 @@ Decidir en vivo es rápido, pero en conversaciones largas se equivoca de cuenta:
 | JavaOne, entrevistas en el pasillo | 2 | — | 2 |
 | Stand de CES, piso ruidoso | 2 | — | 2 |
 
-Cortando en 0,6 o 0,7, los dos invitados de *The Agent Cloud* se juntan en uno; en 0,5 los seis videos salen bien. Tarda unos 80 s de CPU por hora de video.
+Cortando en 0,6 o 0,7, los dos invitados de *The Agent Cloud* se juntan en uno; en 0,5 los seis videos salen bien. Con un cambio de micrófono simulado a mitad del video (teléfono, sala, micrófono lejano, salón con eco; `--channels`), 24 de 31 casos quedan con las personas exactas, contra 17 sin el paso 3, y los videos sin cambio no varían. Dos límites: con mucho eco una persona todavía puede quedar dividida, y dos gemelos (los profesores de una clase de Stanford) quedan como una sola persona. Tarda unos 80 s de CPU por hora de video.
 
 Resultado medido con `tools/eval_pipeline.py` en 12 videos (2, 3 y 4 personas; limpio, cafetería, música y ruido rosa): 97,6 % de frases con la persona correcta y error de palabras del reconocimiento entre 0,6 % y 9,4 % según el ruido.
 

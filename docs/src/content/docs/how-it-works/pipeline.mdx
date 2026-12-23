@@ -132,8 +132,9 @@ Deciding online is fast, but in long conversations it miscounts: in the library,
 
 1. **Voiceprints** of every sentence from the original audio, long ones as the mean of 3 s windows (`embed_long`).
 2. **Agglomerative clustering** with average linkage over the cosine distance, stopping at 0.5 (`recluster`, `RECLUSTER_TH`). Groups with less than 20 s of speech go to the most similar large group (`MIN_PERSON_S`), unless they sound like nobody: a group with 3 sentences and 8 s or more whose voice resembles no large group (similarity under 0.5) is a person of its own. That is the interviewer who only asks short questions; the stray fragments of a known voice resemble it at 0.65 or more and are absorbed.
-3. **Same numbers.** Each group keeps the number of the person it shares the most time with, so the voices chosen in «Personas» still point to the same person.
-4. **Fixed voice** for each person ([Voice references](../voice/#voice-references)), and the sentences that changed person are dubbed again.
+3. **The same person on another microphone.** When someone changes microphone or room halfway, their voiceprint changes and they ended up as two people (two voices). A group with less than 15% of another's time that closely resembles it (0.7) goes back to that person, and two groups are joined if they are almost the same (0.75) or if they are alike (0.5) and speak in separate stretches: two people talking take turns, one person on two microphones doesn't (`merge_apart`, `mixed`).
+4. **Same numbers.** Each group keeps the number of the person it shares the most time with, so the voices chosen in «Personas» still point to the same person; a number that joins another hands over its name and chosen voice (`carry_choices`).
+5. **Fixed voice** for each person ([Voice references](../voice/#voice-references)), and the sentences that changed person are dubbed again.
 
 </Steps>
 
@@ -148,7 +149,7 @@ Deciding online is fast, but in long conversations it miscounts: in the library,
 | JavaOne, interviews in the hallway | 2 | — | 2 |
 | CES booth, loud show floor | 2 | — | 2 |
 
-Cut at 0.6 or 0.7, the two guests of *The Agent Cloud* merge into one; at 0.5 all six videos come out right. It takes about 80 s of CPU for an hour of video.
+Cut at 0.6 or 0.7, the two guests of *The Agent Cloud* merge into one; at 0.5 all six videos come out right. With a microphone change simulated halfway through the video (phone, room, far microphone, echoing hall; `--channels`), 24 of 31 cases keep the exact people, against 17 without step 3, and the videos without a change stay the same. Two limits: with heavy echo one person can still be split, and two twins (the teachers of a Stanford class) come out as one person. It takes about 80 s of CPU for an hour of video.
 
 Result measured with `tools/eval_pipeline.py` on 12 videos (2, 3 and 4 people; clean, café, music and pink noise): 97.6% of sentences with the correct person and recognition word error between 0.6% and 9.4% depending on the noise.
 

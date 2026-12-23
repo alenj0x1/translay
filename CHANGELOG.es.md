@@ -4,6 +4,12 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Arreglado
+
+- Personas: quien cambia de micrófono o de sala a mitad del video ya no queda como dos personas con dos voces. Con un cambio simulado, las personas salieron exactas en 24 de 31 casos en vez de 17. Se conservan el nombre y la voz elegidos en «Personas».
+
 ## 1.17.0 · 2026-12-13
 
 ### Agregado

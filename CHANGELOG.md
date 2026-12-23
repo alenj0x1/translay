@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Fixed
+
+- People: someone who changes microphone or room halfway through a video no longer ends up as two people with two voices. With a simulated change, the right people came out in 24 of 31 cases instead of 17. The name and voice chosen in «Personas» are kept.
+
 ## 1.17.0 · 2026-12-13
 
 ### Added

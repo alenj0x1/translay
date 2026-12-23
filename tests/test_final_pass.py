@@ -4,7 +4,7 @@ import numpy as np
 
 from vt import revise
 from vt.dub import speakable
-from vt.speakers import recluster
+from vt.speakers import mixed, recluster
 from vt.textproc import polish
 
 
@@ -47,6 +47,111 @@ def test_recluster_keeps_one_speaker_as_one():
     c = rng.normal(0, 1, 64)
     E, _ = _voices(rng, [c / np.linalg.norm(c) * 3], [60])
     assert set(recluster(E, np.full(60, 5.0))) == {0}
+
+
+def _two_mics(rng, offset=3.0, n=40):
+    """Una persona: n frases con un micrófono y n con otro (su huella se corre en una dirección fija)."""
+    c = rng.normal(0, 1, 64)
+    c = c / np.linalg.norm(c) * 3
+    o = rng.normal(0, 1, 64)
+    o = o / np.linalg.norm(o) * offset
+    E = np.array([c + (o if i >= n else 0) + rng.normal(0, 0.35, 64) for i in range(2 * n)])
+    return E / np.linalg.norm(E, axis=1, keepdims=True), c, c + o
+
+
+def test_one_person_on_another_microphone_stays_one():
+    """La misma voz en dos tramos con otro micrófono queda en dos grupos (se parecen 0,66 en promedio de centroides,
+    pero sus frases solo 0,41 entre sí); como no se alternan nunca, la segunda unión las junta."""
+    rng = np.random.default_rng(3)
+    E, _, _ = _two_mics(rng)
+    starts, dur = np.arange(len(E)) * 8.0, np.full(len(E), 5.0)
+    assert len(set(recluster(E, dur))) == 2  # sin los tiempos: dos personas
+    assert set(recluster(E, dur, starts=starts)) == {0}
+
+
+def test_two_similar_people_who_take_turns_are_never_merged():
+    """Las mismas dos huellas, pero alternándose como en una conversación: siguen siendo dos personas."""
+    rng = np.random.default_rng(3)
+    _, a, b = _two_mics(rng)
+    E = np.array([(a if i % 2 else b) + rng.normal(0, 0.35, 64) for i in range(80)])
+    E /= np.linalg.norm(E, axis=1, keepdims=True)
+    lab = recluster(E, np.full(80, 5.0), starts=np.arange(80) * 8.0)
+    assert len(set(lab)) == 2 and len(set(lab[::2])) == 1 and len(set(lab[1::2])) == 1
+
+
+def test_mixing_in_time_ignores_a_few_stray_sentences():
+    starts, dur = np.arange(20) * 5.0, np.full(20, 3.0)
+    apart = np.array([0] * 10 + [1] * 10)
+    assert mixed(apart, starts, dur, 0, 1) == 0
+    stray = apart.copy()
+    stray[3] = 1  # una frase del primer tramo quedó en el segundo grupo
+    assert mixed(stray, starts, dur, 0, 1) < 0.15
+    turns = np.array([0, 1] * 10)
+    assert mixed(turns, starts, dur, 0, 1) > 0.8
+
+
+def test_merged_people_keep_their_names_and_chosen_voices():
+    """El grupo 1 se unió al 0 (la misma persona con otro micrófono): su nombre y su voz elegida pasan al 0, que no
+    tenía, y quien usaba «la voz de 1» usa ahora la de 0. El 2 no se toca."""
+    from vt.finish import carry_choices
+
+    class Tr:
+        data = {"speaker_names": {"1": "Marvin", "2": "Ana"}, "voice_map": {"1": "p:narrador", "2": "1"}}
+        segments = []
+
+    tr = Tr()
+    share = {(0, 0): 300.0, (0, 1): 40.0, (1, 2): 200.0}  # el grupo nuevo 0 tiene a 0 y a 1; el 1, a 2
+    moved, revoiced = carry_choices(tr, share, {0: 0, 1: 2})
+    assert moved == {1: 0}
+    assert tr.data["speaker_names"] == {"0": "Marvin", "2": "Ana"}
+    assert tr.data["voice_map"] == {"0": "p:narrador", "2": "0"}
+    assert revoiced == {0, 1, 2}  # 0 y 2 suenan distinto ahora; 1 ya no existe
+
+
+def test_final_pass_moves_only_the_sentences_of_the_other_microphone(tmp_path):
+    """Con dos personas que se alternan y una de ellas que cambia de micrófono a la mitad: tras reagrupar, cambian de
+    persona solo las frases del tramo con el otro micrófono, y conservan el número que ya tenían las demás."""
+    from vt.dub import VideoVoices
+    from vt.finish import regroup
+    from vt.speakers import SR
+
+    rng = np.random.default_rng(5)
+    E1, _, _ = _two_mics(rng, n=20)  # persona A: 20 frases con un micrófono y 20 con otro
+    b = rng.normal(0, 1, 64)
+    EB = np.array([b + rng.normal(0, 0.12, 64) for _ in range(40)])  # persona B
+    EB /= np.linalg.norm(EB, axis=1, keepdims=True)
+    segs, prints = [], []
+    for i in range(80):  # A y B se alternan
+        e = E1[i // 2] if i % 2 == 0 else EB[i // 2]
+        a_mic2 = i % 2 == 0 and i // 2 >= 20
+        segs.append({"id": i + 1, "start": i * 4.0, "end": i * 4.0 + 3.0, "text": "x",
+                     "speaker": (2 if a_mic2 else 0) if i % 2 == 0 else 1,  # en línea, A con el otro micrófono = 2
+                     "dub": {"voice": None, "text": "y"}})
+        segs[-1]["dub"]["voice"] = segs[-1]["speaker"]
+        prints.append(e)
+    audio = np.zeros(int(81 * 4 * SR), np.float32)
+    for i, s in enumerate(segs):  # cada frase lleva su número en la primera muestra, para la huella falsa
+        audio[int(s["start"] * SR)] = (i + 1) / 1000
+
+    class Emb:
+        def embed(self, a):
+            return prints[int(round(a[0] * 1000)) - 1]
+
+    class Tr:
+        data = {"voice_map": {"2": "p:otra"}, "speaker_names": {"2": "Marvin"}}
+        segments = segs
+
+    vv = VideoVoices(tmp_path, "v", None)
+    vv.tracker._next = 3
+    res = regroup(Tr(), vv, Emb(), audio)
+    assert res["people"] == 2 and res["moved"] == {2: 0}
+    assert sorted(res["changed"]) == [s["id"] for s in segs if s["id"] % 2 == 1 and s["id"] > 40]
+    assert {s["speaker"] for s in segs} == {0, 1}
+    assert Tr.data["speaker_names"] == {"0": "Marvin"} and Tr.data["voice_map"] == {"0": "p:otra"}
+    # todas las frases de A quedan para doblar de nuevo (fit._redub compara dub["voice"] con la persona): las que
+    # cambiaron de número y también las que no, porque ahora usan la voz elegida para 2; las de B no se tocan
+    assert all(s["dub"]["voice"] != 0 for s in segs if s["speaker"] == 0)
+    assert all(s["dub"]["voice"] == 1 for s in segs if s["speaker"] == 1)
 
 
 def test_revision_is_cleaned_or_rejected():

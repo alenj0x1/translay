@@ -233,6 +233,9 @@ MIN_PERSON_S = 20.0
 # o al menos tantas frases y segundos: un entrevistador que solo pregunta («¿Y el precio?») habla poco, pero en varias
 # frases; una persona de más por error suele ser una sola frase (tools/lab/diarize.py)
 MIN_PERSON_N, MIN_PERSON_N_S, MIN_PERSON_SIM = 3, 8.0, 0.5
+# un grupo con menos de SATELLITE_SHARE del tiempo de otro y que se le parece SATELLITE_SIM o más no es otra persona:
+# son las frases de esa persona que otro micrófono, el eco o el ruido degradaron (tools/lab/diarize.py --channel)
+SATELLITE_SIM, SATELLITE_SHARE = 0.7, 0.15
 
 
 def embed_long(emb: SpeakerEmbedder, a: np.ndarray) -> np.ndarray | None:
@@ -247,8 +250,62 @@ def embed_long(emb: SpeakerEmbedder, a: np.ndarray) -> np.ndarray | None:
     return e / (np.linalg.norm(e) + 1e-9)
 
 
-def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: float = MIN_PERSON_S) -> np.ndarray:
-    """Grupo de cada huella (filas normalizadas de E). Agrupamiento aglomerativo de enlace promedio."""
+# La misma persona con otro micrófono (o en otra sala, o con ruido de fondo) puede quedar como dos grupos: su huella
+# cambia de un tramo del video al otro. Dos personas que conversan se pasan la palabra; la misma persona en dos
+# micrófonos no se alterna consigo misma: un tramo termina y el otro empieza. Por eso dos grupos se unen si se parecen
+# al menos SAME_SIM y sus tramos casi no se mezclan (MAX_MIXED, ver mixed). Con la voz muy degradada (eco y ruido),
+# sus frases se parecen poco entre sí (el enlace promedio no las une) aunque sus promedios sean casi iguales: dos grupos
+# que se parecen SAME_ALWAYS o más son la misma persona aunque se mezclen (dos personas distintas que conversan, en la
+# biblioteca, llegan a 0,61; tools/lab/diarize.py --channels).
+SAME_SIM = 0.5
+MAX_MIXED = 0.15
+SAME_ALWAYS = 0.75
+
+
+def mixed(lab: np.ndarray, starts: np.ndarray, dur: np.ndarray, a: int, b: int) -> float:
+    """Cuánto se mezclan en el tiempo los grupos a y b: con el mejor corte «uno antes, el otro después», la voz que
+    queda del lado equivocado, sobre la del grupo más chico. 0 = un tramo y después el otro; dos personas que
+    conversan, cerca de 1. Unas frases sueltas mal asignadas apenas lo mueven (no basta una para «alternar»)."""
+    idx = [i for i in np.argsort(starts, kind="stable") if lab[i] in (a, b)]
+    da = np.array([dur[i] if lab[i] == a else 0.0 for i in idx])
+    db = np.array([dur[i] if lab[i] == b else 0.0 for i in idx])
+    ca = np.concatenate([[0], np.cumsum(da)])
+    cb = np.concatenate([[0], np.cumsum(db)])
+    # cortar después de k frases: a antes y b después (a de más tras el corte, b de más antes), o al revés
+    wrong = np.minimum((ca[-1] - ca) + cb, (cb[-1] - cb) + ca)
+    return float(wrong.min() / (min(ca[-1], cb[-1]) + 1e-9))
+
+
+def merge_apart(lab: np.ndarray, E: np.ndarray, dur: np.ndarray, starts: np.ndarray | None) -> np.ndarray:
+    """Une los grupos que son la misma persona con otro micrófono: casi iguales, o parecidos y en tramos distintos del
+    video (si se conocen los tiempos). De a un par por vez, el más parecido primero: tras cada unión se vuelve a medir
+    (el grupo unido ya se alterna con quien conversaba)."""
+    lab = lab.copy()
+    while True:
+        ks = sorted(set(int(x) for x in lab))
+        cent = {k: E[lab == k].mean(0) for k in ks}
+        cent = {k: c / (np.linalg.norm(c) + 1e-9) for k, c in cent.items()}
+        best = None
+        for x, a in enumerate(ks):
+            for b in ks[x + 1:]:
+                s = float(cent[a] @ cent[b])
+                if (best is None or s > best[0]) and (s >= SAME_ALWAYS or s >= SAME_SIM and starts is not None
+                                                      and mixed(lab, starts, dur, a, b) <= MAX_MIXED):
+                    best = (s, a, b)
+        if best is None:
+            break
+        lab[lab == best[2]] = best[1]
+    # números seguidos, la primera persona en hablar primero
+    first = {int(k): int(np.flatnonzero(lab == k)[0]) for k in set(lab)}  # las huellas van en orden de tiempo
+    order = {k: n for n, k in enumerate(sorted(first, key=first.get))}
+    return np.array([order[int(x)] for x in lab])
+
+
+def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: float = MIN_PERSON_S,
+              starts: np.ndarray | None = None) -> np.ndarray:
+    """Grupo de cada huella (filas normalizadas de E, en orden de tiempo). Agrupamiento aglomerativo de enlace promedio
+    y después la misma persona con otro micrófono vuelve a ser una (merge_apart); con starts (inicio de cada frase, en
+    segundos) también los grupos parecidos que hablan en tramos distintos."""
     n = len(E)
     if n == 0:
         return np.zeros(0, int)
@@ -276,6 +333,13 @@ def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: f
         c = E[g].mean(0)
         return c / (np.linalg.norm(c) + 1e-9)
     big = [g for g, s in zip(gs, secs) if s >= min_s] or [gs[int(np.argmax(secs))]]
+    # un grupo chico que se parece mucho a uno grande es esa misma persona con su voz degradada (otro micrófono, eco,
+    # ruido): sus frases vuelven, una por una, a la persona más parecida
+    sec = {id(g): s for g, s in zip(gs, secs)}
+    for g in sorted(big, key=lambda g: sec[id(g)]):
+        if any(b is not g and sec[id(g)] <= SATELLITE_SHARE * sec[id(b)] and float(unit(g) @ unit(b)) >= SATELLITE_SIM
+               for b in big):
+            big.remove(g)
     # pocas frases, pero una voz claramente distinta de todas las grandes: también es una persona (el entrevistador
     # de CES: 0,04 de parecido; los pedazos sueltos de una misma persona se le parecen 0,65 a 0,76)
     for g, s in zip(gs, secs):
@@ -291,7 +355,7 @@ def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: f
         if g not in big:
             for i in g:
                 lab[i] = int(np.argmax([float(c @ E[i]) for c in cents]))
-    return lab
+    return merge_apart(lab, E, dur, starts) if len(big) > 1 else lab
 
 
 def pick_reference(clips: list[tuple[np.ndarray, str, np.ndarray | None]], centroid: np.ndarray,
