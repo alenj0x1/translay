@@ -22,6 +22,7 @@ import json
 import queue
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import agent, hardware, i18n, jsonio, llm
@@ -32,6 +33,9 @@ FIT_PLANS = ("gpu-big", "gpu")  # los que acortan traducciones para el doblaje a
 # el modelo de la pasada final (revisar traducciones y acortarlas, vt/fit.py), con la GPU para sí: Gemma 4 E4B fue el
 # más fiel en tools/lab/mt_fidelity.py (errores de sentido 22 % → 5 %); con menos de 7 GB, el E2B
 FINAL_MODELS = {"gpu-big": "gemma4-e4b", "gpu": "gemma4-e2b"}
+# pedidos a la vez en la pasada final: la GPU lee los prompts de la tanda juntos. Con 8, la revisión de 96 frases pasó
+# de 1,5 a 1,0 s por frase con la misma VRAM (contexto compartido, -kvu; tools/lab/final_speed.py)
+FINAL_SLOTS = 8
 DESCRIBE_MODEL = "qwen3.5-0.8b"  # la descripción corta: el más chico basta (~0,5 GB, unos segundos)
 HISTORY = 60   # mensajes que se guardan por video
 # plan → (build, modelo por defecto, presupuesto de tokens del video, contexto del servidor)
@@ -68,6 +72,17 @@ def reason(e: Exception) -> str:
     if "memory" in s or "terminó al cargar" in s:
         return i18n.t("Memoria insuficiente para el modelo. Elige uno más ligero en Ajustes › Agente.")
     return i18n.t("El agente no pudo responder.")
+
+
+def wave_size(prompts: list[list[dict]], max_tokens: int, ctx: int) -> int:
+    """Cuántos de estos pedidos caben a la vez en el contexto, que comparten (-kvu): lo que leen más lo que pueden
+    escribir. Un token son ~4 letras en inglés y una en japonés o coreano (3 bytes): bytes / 3 no se queda corto."""
+    used = 0
+    for i, msgs in enumerate(prompts):
+        used += sum(len(m["content"].encode("utf-8")) for m in msgs) // 3 + 32 + max_tokens
+        if used > ctx:
+            return max(1, i)
+    return max(1, len(prompts))
 
 
 class AgentService:
@@ -129,6 +144,14 @@ class AgentService:
         except (TypeError, ValueError):
             return 50
 
+    def _rest(self, worked: float, cancelled=lambda: False):
+        """Descanso tras un trabajo de `worked` segundos, según «Uso del equipo» (al 50 %, lo mismo que trabajó). Una
+        pregunta en la fila no espera."""
+        u = self.usage()
+        end = time.perf_counter() + min(60.0, worked * (100 - u) / u)
+        while time.perf_counter() < end and not cancelled() and self._q.empty():
+            time.sleep(0.1)
+
     def _paced(self, srv: llm.Server, cancelled=lambda: False):
         """El servidor para lo que el agente hace solo: tras cada pedido descansa en proporción a lo que tardó
         (al 50 %, lo mismo que trabajó), así la GPU y la CPU quedan libres para los otros programas la otra
@@ -146,11 +169,7 @@ class AgentService:
                 try:
                     return srv.chat(*a, **kw)
                 finally:
-                    u = svc.usage()
-                    rest = min(60.0, (time.perf_counter() - t0) * (100 - u) / u)
-                    end = time.perf_counter() + rest
-                    while time.perf_counter() < end and not cancelled() and svc._q.empty():  # una pregunta no espera
-                        time.sleep(0.1)
+                    svc._rest(time.perf_counter() - t0, cancelled)
         return Paced()
 
     def catalog(self) -> dict:
@@ -243,7 +262,7 @@ class AgentService:
             devs = llm.devices(exe)
             want = [d for d in devs if d["integrated"] == (plan["plan"] == "igpu")]
             device = (want or devs or [{"id": None}])[0]["id"]
-        key = (plan["build"], device, plan["model"], plan["ctx"], plan["threads"])
+        key = (plan["build"], device, plan["model"], plan["ctx"], plan["threads"], plan.get("slots", 1))
         if self.server and self.key == key and self.server.proc and self.server.proc.poll() is None:
             return self.server
         self.unload()
@@ -255,7 +274,8 @@ class AgentService:
         self._set(vid, state="cargando", pct=0, detail=llm.MODELS[plan["model"]].name)
         self.off = False
         srv = llm.Server(exe, llm.model_file(plan["model"]), ctx=plan["ctx"], threads=plan["threads"],
-                         gpu_layers=plan["gpu_layers"], device=device, low_priority=plan["build"] == "cpu")
+                         gpu_layers=plan["gpu_layers"], device=device, low_priority=plan["build"] == "cpu",
+                         slots=plan.get("slots", 1))
         srv.start()
         self.server, self.key, self.plan = srv, key, plan
         self._power()
@@ -355,6 +375,7 @@ class AgentService:
         plan = dict(self.choose(whole=True, auto=True))
         plan["model"] = FINAL_MODELS.get(plan["plan"], plan["model"])
         plan["ctx"] = 8192
+        plan["slots"] = FINAL_SLOTS
         return plan
 
     def fit_need_mb(self) -> int:
@@ -362,30 +383,53 @@ class AgentService:
         return int(llm.MODELS[self.final_plan()["model"]].gb * 1024) + 600
 
     def complete(self, vid: str, prompts: list[list[dict]], max_tokens: int = 256, temperature: float = 0.3,
-                 cancelled=lambda: False, plan: dict | None = None, budget_s: float | None = None) -> list[str]:
-        """Varios pedidos sueltos, de a uno, con el modelo del agente y en segundo plano (descansa entre pedidos
-        según «Uso del equipo»). Devuelve el texto de cada uno ("" si se canceló o falló). Con `budget_s` para
-        tras ese tiempo (con al menos uno respondido) y devuelve solo los respondidos: quien pide sigue después."""
+                 cancelled=lambda: False, plan: dict | None = None, budget_s: float | None = None,
+                 yield_now=None) -> list[str]:
+        """Varios pedidos sueltos con el modelo del agente y en segundo plano (descansa según «Uso del equipo»).
+        Devuelve el texto de cada uno ("" si se canceló o falló). Con `budget_s` para tras ese tiempo (con al menos
+        uno respondido) y devuelve solo los respondidos: quien pide sigue después. Con `yield_now`, pasado ese
+        tiempo sigue mientras nadie más espere la GPU (yield_now() falso y ninguna pregunta en la fila): cada turno
+        cuesta cargar y soltar el modelo.
+        Si el servidor atiende varios a la vez (plan["slots"]), van en tandas de ese tamaño: la GPU lee los prompts de
+        la tanda juntos, y el descanso se cuenta por tanda (pedidos a la vez descansando cada uno por su lado dejaban
+        la GPU sin pausa)."""
         out: list[str] = []
         t0 = time.monotonic()
         with self.lock:
             plan = plan or self.choose()
-            srv = self._paced(self._ensure(vid, plan), cancelled)
+            srv = self._ensure(vid, plan)
+            n = max(1, getattr(srv, "slots", 1))
+
+            def one(p):
+                if cancelled():
+                    return ""
+                try:
+                    r = srv.chat(p, max_tokens=max_tokens, temperature=temperature,
+                                 chat_template_kwargs={"enable_thinking": False})
+                    return agent.clean(r.get("text") or "")
+                except Exception:  # noqa: BLE001 — un pedido que falla deja esa frase como estaba
+                    diag.exception("agente.completar")
+                    return ""
+            pool = ThreadPoolExecutor(n, thread_name_prefix="agente-tanda") if n > 1 else None
             try:
-                for p in prompts:
-                    if budget_s and out and time.monotonic() - t0 > budget_s:
+                while len(out) < len(prompts):
+                    if budget_s and out and time.monotonic() - t0 > budget_s and (
+                            yield_now is None or yield_now() or not self._q.empty()):
                         break
                     if cancelled():
-                        out.append("")
-                        continue
-                    try:
-                        r = srv.chat(p, max_tokens=max_tokens, temperature=temperature,
-                                     chat_template_kwargs={"enable_thinking": False})
-                        out.append(agent.clean(r.get("text") or ""))
-                    except Exception:  # noqa: BLE001 — un pedido que falla deja esa frase como estaba
-                        diag.exception("agente.completar")
-                        out.append("")
+                        out += [""] * (len(prompts) - len(out))
+                        break
+                    k = wave_size(prompts[len(out):len(out) + n], max_tokens, plan["ctx"])
+                    wave = prompts[len(out):len(out) + k]
+                    t = time.perf_counter()
+                    got = list(pool.map(one, wave)) if pool else [one(wave[0])]
+                    if len(wave) > 1:  # uno que falló en la tanda se repite solo: sin esto la frase quedaba sin revisar
+                        got = [g or one(p) for g, p in zip(got, wave)]
+                    out += got
+                    self._rest(time.perf_counter() - t, cancelled)
             finally:
+                if pool:
+                    pool.shutdown(wait=True)
                 self.last = time.time()
                 self._set(vid, state="listo", pct=0, detail="")
                 self._power()

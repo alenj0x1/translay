@@ -43,6 +43,7 @@ CONTEXT = 2         # frases anteriores que ve el modelo
 MAX_PER_VIDEO = 400
 BATCH = 60          # frases por tanda del modelo (~1,3 s cada una en una RTX 4060)
 SLICE_S = 60.0      # segundos seguidos con la GPU para sí: luego le toca a la cola (Fitter._ask)
+MEASURE_ROWS = 16   # frases por llamada al estimar y puntuar sus versiones (Fitter._measure)
 
 _EXAMPLES = [
     ("And what I want to talk about today is basically how we went about building this thing.",
@@ -563,8 +564,10 @@ class Fitter:
     def _ask(self, vid, prompts, plan, cancelled, **kw) -> list[str]:
         # el modelo no cabe junto a Whisper, el traductor y la voz: corre con la GPU para sí (los demás duermen y
         # vuelven al terminar) en turnos de SLICE_S como mucho. Entre turno y turno la GPU pasa por orden de llegada
-        # (FairLock) a la cola: el video que estás viendo no espera la pasada final de otro.
+        # (FairLock) a la cola: el video que estás viendo no espera la pasada final de otro. Pasado el turno, sigue
+        # mientras nadie más espere la GPU (Resources.contended): cada turno cargaba y soltaba el modelo.
         out: list[str] = []
+        contended = getattr(self.res, "contended", None)
         misses = 0
         while len(out) < len(prompts) and not cancelled():
             self._wait(cancelled)
@@ -572,7 +575,7 @@ class Fitter:
                 break
             got = self.res.exclusive(self.agent.fit_need_mb(), _vram_free,
                                      partial(self.agent.complete, vid, prompts[len(out):], cancelled=cancelled,
-                                             plan=plan, budget_s=SLICE_S, **kw),
+                                             plan=plan, budget_s=SLICE_S, yield_now=contended, **kw),
                                      release=self.agent.unload, cancelled=cancelled)
             if got is None:  # la gráfica no tiene lugar (otro programa): se reintenta sin frenar a la cola
                 misses += 1
@@ -640,22 +643,17 @@ class Fitter:
             answers += self._ask(vid, prompts[k:k + BATCH], plan, cancelled, max_tokens=320, temperature=0.7)
         vv = self.dubber.voices(tr)
         done = 0
+        rows = [(s, c) for s, c in ((s, parse(ans)) for s, ans in zip(todo, answers)) if c]
+        secs, scores = self._measure(tr, vv, rows, cancelled)
         picks = []
-        for s, ans in zip(todo, answers):
+        for k, (s, cands) in enumerate(rows):
             if cancelled():
                 break
-            cands = parse(ans)
-            if not cands:
+            if not secs.get(k):
                 continue
-            ref, ref_text = vv.ref_for(s.get("speaker"))
-            secs = self._voice(self.dubber.tts.estimate, cands, ref, ref_text, clean_ref="auto")
-            if not secs:
-                continue
-            self._wait(cancelled)
-            allsc = self.gpu.submit(self.res.run, ("mt",), partial(self.translator.score, [s["text"]] * (len(cands) + 1),
-                                                                   [s["translation"]] + cands, src=tr.lang)).result()
-            dsc, scores = (allsc[0], allsc[1:]) if allsc else (None, None)
-            pick = choose(s["translation"], cands, secs, scores, nat[s["id"]], slot[s["id"]], s["text"], draft_score=dsc)
+            allsc = scores.get(k)
+            dsc, sc = (allsc[0], allsc[1:]) if allsc else (None, None)
+            pick = choose(s["translation"], cands, secs[k], sc, nat[s["id"]], slot[s["id"]], s["text"], draft_score=dsc)
             if pick:
                 picks.append((s, *pick))
         # el puntaje del traductor no ve una idea entera que falta («still under patent so we can't tell you much»):
@@ -678,6 +676,49 @@ class Fitter:
                 {"id": s["id"], "translation": text, "fit": s["fit"]}]}})
         tr.save()
         return {"tight": len(todo), "fitted": done}
+
+    def _measure(self, tr, vv, rows: list[tuple[dict, list[str]]], cancelled) -> tuple[dict, dict]:
+        """Cuánto duraría cada versión con su voz y qué tan fiel es, en pocas llamadas: las versiones de cada persona
+        van juntas al motor de voz y los pares (original, versión) en tandas al traductor. De a una frase eran dos
+        llamadas por frase, cada una con su turno en la GPU. Devuelve {fila: [segundos]} y {fila: [puntaje del
+        borrador, puntajes de las versiones]}."""
+        secs: dict[int, list[float]] = {}
+        by_spk: dict = {}
+        for k, (s, cands) in enumerate(rows):
+            by_spk.setdefault(s.get("speaker"), []).append(k)
+        for spk, ks in by_spk.items():
+            ref, ref_text = vv.ref_for(spk)
+            for j in range(0, len(ks), MEASURE_ROWS):
+                if cancelled():
+                    return secs, {}
+                part = ks[j:j + MEASURE_ROWS]
+                flat = [c for k in part for c in rows[k][1]]
+                got = self._voice(self.dubber.tts.estimate, flat, ref, ref_text, clean_ref="auto") or []
+                if len(got) != len(flat):
+                    continue
+                i = 0
+                for k in part:
+                    n = len(rows[k][1])
+                    secs[k] = got[i:i + n]
+                    i += n
+        scores: dict[int, list[float]] = {}
+        ks = [k for k in range(len(rows)) if secs.get(k)]
+        for j in range(0, len(ks), MEASURE_ROWS):
+            if cancelled():
+                break
+            part = ks[j:j + MEASURE_ROWS]
+            src = [rows[k][0]["text"] for k in part for _ in range(len(rows[k][1]) + 1)]
+            tgt = [t for k in part for t in [rows[k][0]["translation"]] + rows[k][1]]
+            self._wait(cancelled)
+            got = self.gpu.submit(self.res.run, ("mt",), partial(self.translator.score, src, tgt, src=tr.lang)).result()
+            if not got or len(got) != len(tgt):
+                continue
+            i = 0
+            for k in part:
+                n = len(rows[k][1]) + 1
+                scores[k] = got[i:i + n]
+                i += n
+        return secs, scores
 
     # ------------------------------------------------------------- 4. voz final
     def _redub(self, vid: str, tr, cancelled) -> int:

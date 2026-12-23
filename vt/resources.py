@@ -49,6 +49,11 @@ class FairLock:
             self._serving += 1
             self._cond.notify_all()
 
+    def waiting(self) -> int:
+        """Cuántos esperan su turno (sin contar a quien lo tiene)."""
+        with self._cond:
+            return max(0, self._next - self._serving - 1)
+
 
 class Resources:
     def __init__(self, asr, translator, tts=None, idle_s: float = 45, deep_s: float = 120, on_change=None):
@@ -67,6 +72,7 @@ class Resources:
         self._compute = FairLock()  # un cálculo en la GPU a la vez, por orden de llegada
         self._shared = threading.Event()  # sin marcar: el resumen tiene la GPU (exclusive) y no se carga nada
         self._shared.set()
+        self._loading_wait = 0  # cuántos esperan para cargar un modelo mientras alguien tiene la GPU para sí
         # red de seguridad de la VRAM: antes de cargar un modelo, si lo libre no alcanza para él y DESKTOP_MB para
         # Windows, se le pide al agente que suelte la suya (vt/app.py conecta gpu_free y make_room). Sin esto, el agente
         # que conversa y la voz juntos podían pasar los 8 GB y congelar la PC.
@@ -166,6 +172,11 @@ class Resources:
                     if was:  # quien los tenía cargados los espera así
                         self._wake(was)
 
+    def contended(self) -> bool:
+        """¿Alguien espera la GPU? (un cálculo en la fila del FairLock o un modelo que no puede cargarse mientras
+        otro la tiene para sí). Quien la tiene para sí la suelta al terminar lo que está haciendo (Fitter._ask)."""
+        return self._compute.waiting() > 0 or self._loading_wait > 0
+
     def info(self) -> dict:
         return {"state": self.state, "busy": self._busy, "idle_s": round(time.monotonic() - self._last, 1),
                 "loaded": dict(self._loaded)}
@@ -197,7 +208,7 @@ class Resources:
 
     def _wake(self, parts):
         if any(not self._loaded[p] for p in parts):
-            self._shared.wait()  # el resumen tiene la GPU: se carga cuando la suelte
+            self._wait_shared()  # el resumen tiene la GPU: se carga cuando la suelte
         # un candado por modelo: cargar la voz (~20 s la primera vez) no frena a Whisper
         for p in parts:
             with self._part_locks[p]:
@@ -205,7 +216,7 @@ class Resources:
                     # el resumen tomó la GPU entre el wait de arriba y este candado: se espera a que la suelte
                     self._part_locks[p].release()
                     try:
-                        self._shared.wait()
+                        self._wait_shared()
                     finally:
                         self._part_locks[p].acquire()
                 if self._loaded[p]:
@@ -226,6 +237,17 @@ class Resources:
                 self._loaded[p] = True
         if all(self._loaded[p] for p in parts):
             self._set("activo")
+
+    def _wait_shared(self):
+        if self._shared.is_set():
+            return
+        with self._lock:
+            self._loading_wait += 1
+        try:
+            self._shared.wait()
+        finally:
+            with self._lock:
+                self._loading_wait -= 1
 
     # ---------------------------------------------------------------- reposo
     def sleep(self, deep: bool = False):

@@ -245,10 +245,12 @@ class Server:
 
     def __init__(self, exe: Path, model: Path, ctx: int = 8192, threads: int = 0, gpu_layers: int = 0,
                  device: str | None = None, kv: str = "q8_0", fa: str = "on", extra: list[str] | None = None, log: Path | None = None,
-                 low_priority: bool = False):
+                 low_priority: bool = False, slots: int = 1):
         self.exe, self.model, self.ctx, self.threads = Path(exe), Path(model), ctx, threads
         self.gpu_layers, self.device, self.kv, self.extra, self.log = gpu_layers, device, kv, extra or [], log
         self.fa = fa
+        # pedidos que atiende a la vez (tandas continuas de llama.cpp); con más de uno comparten el contexto (-kvu)
+        self.slots = max(1, int(slots))
         self.low_priority = low_priority  # en la CPU: cede los núcleos a lo que la persona está usando
         self.port = 0
         self.proc: subprocess.Popen | None = None
@@ -261,8 +263,10 @@ class Server:
     def start(self, timeout: float = 300):
         self.port = _free_port()
         cmd = [str(self.exe), "-m", str(self.model), "--host", "127.0.0.1", "--port", str(self.port),
-               "-c", str(self.ctx), "-ngl", str(self.gpu_layers), "--jinja", "-np", "1",
+               "-c", str(self.ctx), "-ngl", str(self.gpu_layers), "--jinja", "-np", str(self.slots),
                "--cache-type-k", self.kv, "--cache-type-v", self.kv, "-fa", self.fa, "--no-webui"]
+        if self.slots > 1:
+            cmd += ["-kvu"]
         if self.threads:
             cmd += ["-t", str(self.threads), "-tb", str(self.threads)]
         if self.device:
