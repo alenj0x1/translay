@@ -26,7 +26,7 @@ Medidas (por frase; mediana o % por variante)
   mos         naturalidad UTMOS22 (1–5), si su modelo está (tools/lab/dub_quality.py --utmos).
   sil/s       sílabas por segundo de la voz doblada (vt/syllables.py), mediana y p90.
 
-    python tools/lab/timed_dub.py --data C:/Users/Alejandro/Videos/Translay --videos yt_bmSAYlu0NcY --n 60
+    python tools/lab/timed_dub.py --data ~/Videos/Translay --videos yt_bmSAYlu0NcY --n 60
     python tools/lab/timed_dub.py --only-measure
 
 Resultados: data/labs/timed_dub/resumen-<etiqueta>.json y cada frase en <variante>/<video>/ para escucharla.
@@ -223,7 +223,7 @@ def main():
     ap.add_argument("--only-measure", action="store_true")
     ap.add_argument("--label", default="")
     a = ap.parse_args()
-    data = Path(a.data)
+    data = Path(a.data).expanduser()
     vids = a.videos or sorted(p.name for v in a.variant for p in (OUT / v).glob("*") if p.is_dir())
     from vt.asr import WhisperASR
 

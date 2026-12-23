@@ -135,3 +135,15 @@ def test_restored_vault_does_not_clobber_a_new_one():
         assert e["root"].endswith("-restaurada")
         assert "yt_ggggggggggg" in back.library.data["videos"]
         assert "yt_hhhhhhhhhhh" in vs.get(new.id).library.data["videos"]
+
+
+def test_the_damaged_copies_of_a_video_go_with_it(tmp_path):
+    from vt.trash import _rel_files
+
+    for rel in ("transcripts/yt_abcdefgh123.json", "transcripts/yt_abcdefgh123.json.broken-20261223-1",
+                "youtube/abcdefgh123.json", "youtube/abcdefgh123.json.broken-20261223-1", "youtube/abcdefgh123.mp4",
+                "transcripts/yt_abcdefgh1234.json.broken-1", "youtube/abcdefgh1234.json.broken-1"):
+        (tmp_path / rel).parent.mkdir(exist_ok=True)
+        (tmp_path / rel).write_bytes(b"x")
+    got = {p.as_posix() for p in _rel_files(tmp_path, "yt_abcdefgh123")}
+    assert len(got) == 5 and not any("abcdefgh1234" in x for x in got)

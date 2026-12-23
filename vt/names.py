@@ -41,7 +41,8 @@ _STOP = {
     "ok", "okay", "vs", "etc", "eg", "ie", "via", "per", "we're", "it's", "don't", "can't", "let's", "there", "one",
     "two", "three", "first", "second", "next", "last", "some", "many", "most", "every", "each", "any", "other",
 }
-_URL = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\w+")
+# el correo, con topes: «\S+@\S+\.» en una descripción llena de «@» tardaba minutos y paraba toda la app
+_URL = re.compile(r"(?:https?://|www\.)\S+|[^\s@]{1,64}@[^\s@]{1,255}\.\w+")
 _TIME = re.compile(r"^\s*[•\-*]?\s*\(?\d{1,2}(?::\d{2}){1,2}\)?\s*[-–—:]?\s*")
 _TOKEN = re.compile(r"@?[A-Za-z][\w'’.+-]*[\w+]|@?[A-Za-z]")
 _CAMEL = re.compile(r"[a-z][A-Z]|[A-Z]{2}[a-z]")      # GraphBot, DeepMind, LLaMA

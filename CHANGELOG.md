@@ -21,6 +21,12 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 - People: someone who changes microphone or room halfway through a video no longer ends up as two people with two voices. With a simulated change, the right people came out in 24 of 31 cases instead of 17. The name and voice chosen in «Personas» are kept.
 - Data: a power cut or a forced restart no longer leaves the library, the settings or a transcript empty. Each file is written safely, a damaged one is restored from its copy, and the library is rebuilt from its folder if both are lost. A file held by another program is never written over.
 
+### Security
+
+- A video whose description is full of «@» no longer freezes the app while its names are read.
+- A library's old access no longer reaches the disk when its file is restored from the copy, so an interrupted repair can't leave it public.
+- A library file lost together with its copy is now reported to the owner, and deleting a video for good also deletes its damaged copies.
+
 ### Removed
 
 - Translation: the NLLB-200 translator (`--translator nllb-1.3b`), whose weights don't allow commercial use. No language used it by default; a setup that still asks for it starts with the default translator of each language.

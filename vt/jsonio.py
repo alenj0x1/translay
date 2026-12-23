@@ -198,7 +198,7 @@ def _parse(raw, check):
 
 
 def load(path: Path, default=None, check=None, report: bool = True, use_bak: bool = True,
-         aside_broken: bool = True, wait: float | None = None) -> tuple[object, str]:
+         aside_broken: bool = True, wait: float | None = None, fix=None) -> tuple[object, str]:
     """Lee un JSON guardado con write_json. Devuelve (datos, cómo):
       ok          se leyó el archivo
       bak         el archivo estaba dañado: queda aparte y el .bak vuelve a ser el archivo (sigue también de .bak)
@@ -209,6 +209,8 @@ def load(path: Path, default=None, check=None, report: bool = True, use_bak: boo
       broken      los dos dañados (o el único que hay): quedan aparte (aside_broken=False: quedan donde están, para
                   quien los reemplaza recién cuando tiene con qué) y datos = default
     check(datos) → bool: además de ser JSON, que tenga la forma esperada (p. ej. un dict con "videos").
+    fix(datos) → datos: cómo queda lo que sale del respaldo, antes de volver a ser el archivo (vt/vaults.py le cierra
+    el acceso): lo anterior sin corregir nunca llega al disco, ni si la app se corta justo después.
     use_bak=False: lo que da permisos (auth.json, webhooks.json, libraries.json) nunca vuelve a una versión anterior:
     una clave revocada, una contraseña cambiada o un webhook quitado no pueden revivir desde el respaldo."""
     path = Path(path)
@@ -235,12 +237,16 @@ def load(path: Path, default=None, check=None, report: bool = True, use_bak: boo
     if braw is not None:
         data = _parse(braw, check)
         if data is not _BAD:
+            text = braw.decode("utf-8-sig")
+            if fix:
+                data = fix(data)
+                text = dumps(data, 1)
             moved = []
-            if bad:  # el dañado queda aparte y el respaldo vuelve a ser el archivo (sigue también como .bak)
+            if bad or fix:  # el dañado queda aparte y el respaldo vuelve a ser el archivo (sigue también como .bak)
                 with _lock(path):
                     moved = aside[key] = set_aside(bad)
                     try:
-                        write_atomic(path, braw.decode("utf-8-sig"))
+                        write_atomic(path, text)
                     except OSError:
                         pass
             if report:

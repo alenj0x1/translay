@@ -21,6 +21,12 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Personas: quien cambia de micrófono o de sala a mitad del video ya no queda como dos personas con dos voces. Con un cambio simulado, las personas salieron exactas en 24 de 31 casos en vez de 17. Se conservan el nombre y la voz elegidos en «Personas».
 - Datos: un corte de luz o un reinicio forzado ya no deja vacíos la biblioteca, los ajustes o una transcripción. Cada archivo se escribe de forma segura, uno dañado se recupera de su copia y la biblioteca se rearma desde su carpeta si se pierden los dos. Nunca se escribe sobre un archivo que otro programa tiene tomado.
 
+### Seguridad
+
+- Un video con una descripción llena de «@» ya no congela la app mientras se leen sus nombres.
+- El acceso anterior de una biblioteca ya no llega al disco cuando su archivo se recupera de la copia, así que una reparación interrumpida no puede dejarla pública.
+- Un archivo de biblioteca que se pierde junto con su copia ahora se le avisa al dueño, y eliminar un video del todo también borra sus copias dañadas.
+
 ### Quitado
 
 - Traducción: el traductor NLLB-200 (`--translator nllb-1.3b`), cuyos pesos no permiten el uso comercial. Ningún idioma lo usaba por defecto; una instalación que todavía lo pida arranca con el traductor normal de cada idioma.

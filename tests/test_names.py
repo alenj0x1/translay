@@ -26,6 +26,17 @@ def test_names_come_from_the_description_not_from_where_a_sentence_starts():
     assert "rich" not in low
 
 
+def test_a_hostile_description_does_not_freeze_the_app():
+    """Miles de «@» seguidos: la expresión regular de los correos tardaba minutos sin soltar los demás hilos."""
+    import time
+
+    t0 = time.perf_counter()
+    for text in ("@" * 5000, "a@" * 2500, "a@b" * 1700, "x" * 5000, "a.b@" * 1250, "0:" * 2500, "A-" * 2500, "A " * 2500):
+        names.gather({"description": text, "tags": [text], "chapters": [{"t": 0, "title": text}]}, common=COMMON)
+    assert time.perf_counter() - t0 < 3
+    assert "acme" not in " ".join(names.gather({"description": "Write to hello@acme.com today"}, common=COMMON)).lower()
+
+
 def test_chapters_and_tags_only_give_names():
     meta = {"description": "", "tags": ["programming languages", "Rich Hickey", "Clojure", "agile"],
             "chapters": [{"t": 0, "title": "Omnigent and the Agent Infrastructure Layer"},

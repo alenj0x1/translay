@@ -40,9 +40,12 @@ def _rel_files(root: Path, vid: str) -> list[Path]:
                 Path("audio") / vid, Path("voices") / vid):
         if (root / rel).exists():
             out.append(rel)
+    # lo dañado que quedó aparte (vt/jsonio.py) también es del video: borrarlo del todo se lo lleva
+    out += [Path("transcripts") / f.name for f in (root / "transcripts").glob(f"{vid}.json*.broken-*")]
     folder, stem = (Path("youtube"), vid[3:]) if vid.startswith("yt_") else (Path("library"), vid)
     if (root / folder).is_dir():
-        out += [folder / f.name for f in (root / folder).glob(f"{stem}.*") if f.stem == stem]
+        out += [folder / f.name for f in (root / folder).glob(f"{stem}.*")
+                if f.stem == stem or re.fullmatch(r"\.json(\.bak)?\.broken-.*", f.name[len(stem):])]
     return out
 
 

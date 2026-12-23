@@ -695,6 +695,8 @@ class Processor:
                 if not isinstance(ev, Segment):
                     continue
                 es = self.gpu.submit(self.res.run, ("mt",), tx, ev.text).result() if tr.translates else None
+                if (tr.lang, tr.mode, tr.run) != key:  # cambió mientras se traducía: ni la frase ni su tramo valen
+                    return
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, es, mt_name)
                 fixed = []
                 if dubber:

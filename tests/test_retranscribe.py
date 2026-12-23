@@ -8,11 +8,10 @@ import numpy as np
 from vt import fit
 from vt.asr import Word
 from vt.auth import Access
-from vt.library import Library
 from vt.processor import SR, Processor
 from vt.session import Session
 from vt.store import Store
-from vt.streaming import StreamingTranscriber
+from vt.streaming import Segment, StreamingTranscriber
 
 VID = "yt_prueba0001"
 
@@ -81,6 +80,21 @@ def test_a_correction_in_another_language_stays_as_a_comment(tmp_path):
     assert any("Hola, bienvenidos." in c["text"] for c in tr.comments[str(seg["id"])])
 
 
+def test_a_correction_kept_for_another_target_language_is_not_lost(tmp_path):
+    """Corregida con destino portugués, y después se pasó a español: está guardada en `alt`, no en la frase."""
+    tr = _old(tmp_path)
+    tr.use_target("pt")
+    tr.set_translation(3, "Tchau, pessoal.", "manual")
+    tr.segments[2]["manual"] = True
+    tr.use_target("es")
+    tr.restart()
+    seg, _ = tr.add_segment(12.0, 14.0, "Bye.", "Adiós.")
+    assert seg["translation"] == "Adiós."  # no se pone en el idioma equivocado
+    tr.settle()
+    texts = [c["text"] for c in tr.comments[str(seg["id"])]]
+    assert "final" in texts and "Corrección anterior: Tchau, pessoal." in texts
+
+
 class Lib:
     def __init__(self, **v):
         self.data = {"videos": {VID: {"title": "Prueba", **v}}}
@@ -141,6 +155,32 @@ def test_a_job_in_progress_starts_over_instead_of_mixing_both(tmp_path):
     assert p._process(VID, 0.0) is False
     assert tr.segments == [] and tr.covered == []  # nada de la vuelta anterior
     assert p._process(VID, 0.0) is True and tr.segments and tr.covered[0][0] <= 0.05
+
+
+def test_asking_while_a_sentence_is_translated_covers_nothing(tmp_path):
+    tr = _old(tmp_path)
+    s = Session.__new__(Session)
+    sent = []
+
+    class WS:
+        async def send_json(self, m):
+            sent.append(m)
+    s.tr, s._st_run, s.gpu, s.ws, s.dubber = tr, tr.run, None, WS(), None
+    s.res = type("R", (), {"run": staticmethod(lambda need, fn, *a: fn(*a))})()
+    s._gl = lambda t: None
+
+    def translate(text, **kw):
+        tr.restart()
+        return "Hola."
+    s.translator = type("T", (), {"ready": staticmethod(lambda c: True), "name_for": staticmethod(lambda c: "m"),
+                                  "translate": staticmethod(translate)})()
+    s.st = StreamingTranscriber(None, language="en")
+
+    def step():
+        s.st.start_t, s.st.final_t = 0.0, 9.0
+        return [Segment(0.0, 9.0, "Hello.", None)]
+    asyncio.run(s._run(step))
+    assert tr.segments == [] and tr.covered == [] and sent == []
 
 
 def _asked(tmp_path, tr, there=True, owner=True):

@@ -185,6 +185,10 @@ class Transcript:
                 if notes or fixed:
                     carry.append({"start": s["start"], "end": s["end"], "text": s["text"], "comments": notes,
                                   "manual": fixed, "target": self.target})
+                for code, x in (s.get("alt") or {}).items():  # las hechas con otro idioma de destino (use_target)
+                    if x.get("manual") and x.get("translation"):
+                        carry.append({"start": s["start"], "end": s["end"], "text": s["text"], "comments": [],
+                                      "manual": x["translation"], "target": code})
             self.data.update(segments=[], covered=[], comments={}, carry=carry, run=self.run + 1,
                              old_audio=self.data["next_id"])  # las voces hasta esta frase sobran (Processor)
             for k in ("people_pass", "final_pass", "final_pending", "final_fail", "final_room"):

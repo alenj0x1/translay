@@ -63,20 +63,30 @@ class Vault:
         self.meta_path = root / "vault.json"
         self.meta = {"name": "Principal" if main else root.name, "color": COLORS[0], "icon": "library", "prefs": {}}
         self._lock = threading.Lock()
-        # tomado por otro programa: Unreadable (Principal no arranca; otra biblioteca no se abre, sigue en la lista)
-        saved, how = jsonio.load_or_fail(self.meta_path, None, check=lambda d: isinstance(d, dict), report=False)
-        closed = how == "bak" and bool(saved.get("access"))
-        if closed:
+        closed = False
+
+        def close(d: dict) -> dict:
             # el respaldo es la versión anterior: su acceso puede ser uno que ya se cambió (pública, una contraseña
             # vieja). Falla cerrado: privada y sin contraseña hasta que el dueño la vuelva a elegir
-            acc = saved["access"] if isinstance(saved["access"], dict) else {}
-            saved["access"] = {"mode": "privada", "perm": "ver", "pv": int(acc.get("pv") or 0) + 1}
+            nonlocal closed
+            if d.get("access"):
+                closed = True
+                acc = d["access"] if isinstance(d["access"], dict) else {}
+                try:
+                    pv = int(acc.get("pv") or 0)
+                except (TypeError, ValueError):
+                    pv = 0
+                d = {**d, "access": {"mode": "privada", "perm": "ver", "pv": pv + 1}}
+            return d
+        # tomado por otro programa: Unreadable (Principal no arranca; otra biblioteca no se abre, sigue en la lista)
+        saved, how = jsonio.load_or_fail(self.meta_path, None, check=lambda d: isinstance(d, dict), report=False, fix=close)
         if how == "bak":
             jsonio.note(self.meta_path, "bak", jsonio.aside.get(str(self.meta_path)),
                         **({"kind": "vault_access", "detail": "su acceso volvió a privada"} if closed else {}))
+        elif how == "broken":
+            jsonio.note(self.meta_path, "broken", jsonio.aside.get(str(self.meta_path)),
+                        detail="su nombre, su color y su acceso volvieron a los iniciales (privada)")
         self.meta.update(saved or {})
-        if closed:
-            self.save_meta()  # ya en el disco: el próximo arranque no vuelve a leer el acceso del respaldo
         self.library = Library(root / "library.json")
         self.store = Store(root / "transcripts")
         self.youtube = YouTube(root / "youtube", cookies)

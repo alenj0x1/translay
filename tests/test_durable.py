@@ -389,6 +389,24 @@ def test_vault_access_closed_from_backup_stays_closed_after_restart(tmp_path):
     assert [r.get("kind") for r in jsonio.repairs] == ["vault_access"]
 
 
+def test_an_old_access_never_reaches_the_disk_even_if_saving_fails(tmp_path, monkeypatch):
+    """El respaldo decía «pública»: si la app se corta o no puede guardar al cerrarla, el próximo arranque no la abre."""
+    from vt.vaults import Vault
+
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "vault.json.bak").write_text(json.dumps({"name": "X", "access": {"mode": "publica", "perm": "importar", "pv": 1}}))
+    zero(root / "vault.json", 50)
+    with monkeypatch.context() as m:
+        def full(*a, **k):
+            raise PermissionError("tomado")
+        m.setattr(jsonio, "write_json", full)
+        m.setattr(jsonio, "write_atomic", full)
+        assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "privada"
+    assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "privada"
+    assert json.loads((root / "vault.json").read_text(encoding="utf-8"))["access"]["mode"] == "privada"
+
+
 def test_rebuild_is_retried_when_saving_it_fails(tmp_path, monkeypatch):
     from vt import library as library_mod
     from vt.library import Library
@@ -434,3 +452,17 @@ def test_deleting_a_library_takes_its_damaged_copies_and_temp_files(tmp_path):
     (sci.root / "vault.json.1a2b3c4d.tmp").write_text("{}")
     vs.remove("ciencia", delete_files=True)
     assert sorted(p.name for p in sci.root.iterdir() if not p.name.startswith(".translay-eliminada")) == []
+
+
+def test_a_library_file_lost_with_its_copy_is_reported_to_the_owner(tmp_path):
+    from vt.vaults import Vault
+
+    root = tmp_path / "ciencia"
+    root.mkdir()
+    for name in ("vault.json", "vault.json.bak"):
+        (root / name).write_bytes(bytes(40))
+    jsonio.repairs.clear()
+    v = Vault("ciencia", root, tmp_path / "cookies.txt")
+    assert (v.meta.get("access") or {}).get("mode", "privada") == "privada"  # cerrada, y avisada
+    assert [(r["name"], r["how"]) for r in jsonio.repairs] == [("vault.json", "broken")] and jsonio.repairs[0]["aside"]
+    jsonio.repairs.clear()

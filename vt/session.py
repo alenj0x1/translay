@@ -544,6 +544,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 translation = await loop.run_in_executor(
                     self.gpu, self.res.run, ("mt",), partial(self.translator.translate, glossary=self._gl(tr),
                                                              src=tr.lang), ev.text) if ready else None
+                if tr.run != self._st_run:  # se pidió volver a transcribir mientras se traducía
+                    return
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, translation,
                                               self.translator.name_for(tr.lang) if ready else None)
                 if self.dubber and tr.translates and not tr.ephemeral:  # solo transcribir (o en vivo): sin personas ni voz
