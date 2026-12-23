@@ -15,6 +15,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 - Traducción: cada persona mantiene un solo trato. Un «you» general («if you want to use TypeScript…») queda en «tú», y solo lo dicho a varios («you guys», «those of you», el público) va con «ustedes». Antes, la misma persona pasaba de uno a otro en un video: la forma que más usa cada una pasó de cubrir el 69 % de sus frases al 88 %.
 - Doblaje: una frase que el reconocimiento cortó a la mitad ya no dice también lo de la siguiente. La pasada final la completaba con lo que venía después, la idea se oía dos veces y la voz se atrasaba respecto de la imagen, hasta 50 segundos en una entrevista larga.
+- Doblaje: una frase acortada para que quepa en su tiempo pierde menos ideas. La pasada final ahora tiene que decir qué le falta a la versión corta, prueba otra si falta algo y deja la traducción completa cuando ninguna lo dice todo. Las cantidades dichas con palabras («miles de millones») ya no cambian.
 - Personas: quien cambia de micrófono o de sala a mitad del video ya no queda como dos personas con dos voces. Con un cambio simulado, las personas salieron exactas en 24 de 31 casos en vez de 17. Se conservan el nombre y la voz elegidos en «Personas».
 - Datos: un corte de luz o un reinicio forzado ya no deja vacíos la biblioteca, los ajustes o una transcripción. Cada archivo se escribe de forma segura, uno dañado se recupera de su copia y la biblioteca se rearma desde su carpeta si se pierden los dos. Nunca se escribe sobre un archivo que otro programa tiene tomado.
 

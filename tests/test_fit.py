@@ -108,3 +108,50 @@ def test_shortened_version_is_checked_for_every_idea():
     assert "Shorter version: Tiene patente; se llama TFAT." in body and body.rstrip().endswith("YES or NO.")
     assert fit.verified("YES") and fit.verified(" yes.") and fit.verified("Sí")
     assert not fit.verified("NO") and not fit.verified("") and not fit.verified("No, it drops an idea")
+
+
+def test_quantities_said_in_words_are_kept():
+    draft = "Tienen miles de millones en ingresos y millones de usuarios."
+    assert fit.keeps("", draft, "Ingresan miles de millones, con millones de usuarios.")
+    assert not fit.keeps("", draft, "Ingresan mil millones, con millones de usuarios.")
+    assert not fit.keeps("", draft, "Tienen muchos ingresos y usuarios.")
+
+
+def test_a_rejected_version_gives_way_to_the_next_one_and_then_to_the_full():
+    import threading
+
+    full = "La industria tuvo la idea de una sola base de datos y todos siempre lo han soñado."
+    bad, good = "La industria quiso una sola base de datos.", "Todos siempre soñaron con una sola base de datos."
+
+    class Tr:
+        target, _lock = "es", threading.Lock()
+
+        def __init__(self):
+            self.segments = [{"id": 1, "start": 0.0, "end": 4.0, "text": "a single database", "translation": full}]
+
+        def save(self):
+            pass
+
+    class Dub:
+        slot = staticmethod(lambda tr, s: 4.0)
+        voices = staticmethod(lambda tr: None)
+
+    def run(accepts):
+        f = fit.Fitter.__new__(fit.Fitter)
+
+        def ask(vid, prompts, plan, cancelled, max_tokens=0, **kw):
+            if max_tokens == 320:
+                return [f"1. {bad}\n2. {good}"]
+            text = prompts[1][0]["content"]
+            return ["YES", "NONE" if any(a in text for a in accepts) else "everyone always dreamed about it"]
+
+        f._ask, f.notify, f.dubber = ask, lambda m: None, Dub()
+        f._measure = lambda tr, vv, rows, cancelled: ({0: [3.8, 3.9]}, {0: [-0.5, -0.6, -0.7]})
+        tr = Tr()
+        done = f._fit("v", tr, {}, {1: 6.0}, lambda: False)
+        return tr.segments[0], done["fitted"]
+
+    seg, n = run([good])
+    assert n == 1 and seg["translation"] == good and seg["fit"]["draft"] == full
+    seg, n = run([])
+    assert n == 0 and seg["translation"] == full and "fit" not in seg

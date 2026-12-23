@@ -40,6 +40,7 @@ MAX_DROP = 0.9      # y relativa: a lo sumo esto por debajo del borrador (tools/
 FILL = 0.8          # una versión «llena su espacio» si dura al menos esto de él
 CLOSE = 0.5         # «casi tan fiel» = hasta esto por debajo de la más fiel
 CANDIDATES = 4
+VERIFY_ROUNDS = 3   # versiones de una frase que se verifican antes de quedarse con la completa
 CONTEXT = 2         # frases anteriores que ve el modelo
 MAX_PER_VIDEO = 400
 BATCH = 60          # frases por tanda del modelo (~1,3 s cada una en una RTX 4060)
@@ -131,24 +132,51 @@ def verified(answer: str) -> bool:
     return (answer or "").strip().upper().startswith(("YES", "SÍ", "SI"))
 
 
+def missing_prompt(src: str, full: str, short: str) -> list[dict]:
+    """Qué idea falta. A la pregunta de sí o no el modelo casi siempre dice que sí; al pedirle que escriba la que falta
+    encuentra pérdidas que dejaba pasar («todo profesional siempre lo ha soñado»), aunque también señala matices: por
+    eso un rechazo prueba otra versión antes de volver a la completa (tools/lab/verify_short.py)."""
+    text = (f"Original: {src}\nFull translation: {full}\nShorter version: {short}\n\nThe shorter version replaces the "
+            f"full translation in a dub. Fillers, repetitions, hedges and wording don't matter. Is there an idea of the "
+            f"full translation (a statement, reason, condition, example, who does it, a negation, a number, a name) that "
+            f"the shorter version leaves out or changes? Write that idea in a few words, or NONE.")
+    return [{"role": "user", "content": text}]
+
+
+def nothing_missing(answer: str) -> bool:
+    return (answer or "").strip(" *\"«").upper().startswith("NONE")
+
+
+# cantidades escritas con palabras: «miles de millones en ingresos» quedaba «mil millones»
+_QTY = re.compile(r"\b(?:(?:miles|cientos|decenas) de (?:millones|miles)|mil millones|mil milhões|bilhões|bilhão|milhões|"
+                  r"milhão|millones|millón|billones|billón|miles|milhares|mil|cientos|centenares|centenas|decenas|dezenas|"
+                  r"docenas|dúzias)\b", re.I)
+
+
+def quantities(text: str) -> list[str]:
+    return sorted(m.lower() for m in _QTY.findall(text))
+
+
 def keeps(src: str, draft: str, cand: str) -> bool:
     c = cand.lower()
-    return all(re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", c) for k in _keep(src, draft))
+    return quantities(draft) == quantities(cand) and all(re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", c) for k in _keep(src, draft))
 
 
 def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] | None, draft_secs: float,
-           slot: float, src: str = "", draft_score: float | None = None) -> tuple[str, dict] | None:
+           slot: float, src: str = "", draft_score: float | None = None,
+           skip: set[str] | None = None) -> tuple[str, dict] | None:
     """La versión que dice lo mismo en el tiempo de la frase, o None (queda la traducción completa).
 
     Solo cuentan las que conservan nombres, números y términos y son casi tan fieles como el borrador (puntaje del
     traductor). De las que caben, la más fiel entre las que llenan su espacio: se quita lo mínimo (antes ganaba la
     más fiel a secas y el modelo recortaba de más: las acortadas duraban el 73 % de su espacio y dejaban silencios).
     Si ninguna cabe, queda la completa: recortar sin llegar a caber quitaba matices («Thank you so much» → «Gracias»;
-    tools/lab/final_check.py) y la completa cabe igual algo más rápida, con la siguiente frase entrando justo después."""
+    tools/lab/final_check.py) y la completa cabe igual algo más rápida, con la siguiente frase entrando justo después.
+    skip: versiones que la verificación ya rechazó."""
     rows = []
     for i, (c, s) in enumerate(zip(cands, secs)):
         sc = scores[i] if scores else 0.0
-        if not keeps(src, draft, c) or s >= draft_secs:
+        if c in (skip or ()) or not keeps(src, draft, c) or s >= draft_secs:
             continue
         if scores and (sc < MIN_SCORE or (draft_score is not None and sc < draft_score - MAX_DROP)):
             continue
@@ -654,26 +682,40 @@ class Fitter:
         done = 0
         rows = [(s, c) for s, c in ((s, parse(ans)) for s, ans in zip(todo, answers)) if c]
         secs, scores = self._measure(tr, vv, rows, cancelled)
-        picks = []
-        for k, (s, cands) in enumerate(rows):
-            if cancelled():
-                break
-            if not secs.get(k):
-                continue
-            allsc = scores.get(k)
-            dsc, sc = (allsc[0], allsc[1:]) if allsc else (None, None)
-            pick = choose(s["translation"], cands, secs[k], sc, nat[s["id"]], slot[s["id"]], s["text"], draft_score=dsc)
-            if pick:
-                picks.append((s, *pick))
         # el puntaje del traductor no ve una idea entera que falta («still under patent so we can't tell you much»):
-        # el modelo confirma que la versión corta dice todo lo de la completa; si no, queda la completa
-        verdicts = self._ask(vid, [verify_prompt(s["text"], s["translation"], text, lang) for s, text, _ in picks],
-                             plan, cancelled, max_tokens=4, temperature=0.0) if picks else []
-        for (s, text, info), v in zip(picks, verdicts):
+        # el modelo confirma que la versión corta dice todo lo de la completa. Si no, se prueba la siguiente que quepa, y
+        # si ninguna pasa queda la completa
+        picks: dict[int, tuple[str, dict]] = {}
+        out: dict[int, set[str]] = {}
+        left = [k for k in range(len(rows)) if secs.get(k)]
+        for _ in range(VERIFY_ROUNDS):
+            batch = []
+            for k in left:
+                s, cands = rows[k]
+                allsc = scores.get(k)
+                dsc, sc = (allsc[0], allsc[1:]) if allsc else (None, None)
+                pick = choose(s["translation"], cands, secs[k], sc, nat[s["id"]], slot[s["id"]], s["text"],
+                              draft_score=dsc, skip=out.get(k))
+                if pick:
+                    batch.append((k, *pick))
+            if not batch or cancelled():
+                break
+            asks = [(rows[k][0], text) for k, text, _ in batch]
+            # las dos preguntas de cada versión en un solo turno: el modelo se carga una vez por ronda
+            got = self._ask(vid, [q for s, text in asks for q in (
+                verify_prompt(s["text"], s["translation"], text, lang), missing_prompt(s["text"], s["translation"], text))],
+                plan, cancelled, max_tokens=40, temperature=0.0)
+            left = []
+            for (k, text, info), v, m in zip(batch, got[::2], got[1::2]):
+                if verified(v) and nothing_missing(m):
+                    picks[k] = (text, info)
+                else:
+                    out.setdefault(k, set()).add(text)
+                    left.append(k)
+        for k, (text, info) in sorted(picks.items()):
             if cancelled():
                 break
-            if not verified(v):
-                continue
+            s = rows[k][0]
             with tr._lock:
                 if s.get("manual") or s["translation"] != asked[s["id"]]:
                     continue  # la editaste (o cambió) mientras se acortaba: queda la tuya

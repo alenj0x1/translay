@@ -7,6 +7,9 @@ de las dos lenguas y la voz de cada frase. Es una carpeta aparte: no toca la bib
   python run.py --no-browser --port 8812 --data-dir data/labs/voice_library --device cpu --voice omnivoice --translator opus-big
 
 --source muestra=video.mp4@inicio toma la imagen de ese tramo del video original (las muestras pueden traer solo audio).
+--whole Título=datos/id=video.mp4 suma un video ya procesado, con su doblaje, desde otra carpeta de datos (la biblioteca
+de alguien, o una corrida de final_speed.py): así se ven lado a lado el doblaje de antes y el de la pasada final. Con
+@N toma solo las primeras N frases (id@250). Lee de esa carpeta sin tocarla.
 Se puede repetir a medida que terminan más muestras: rehace las que cambiaron y conserva el resto.
 """
 
@@ -72,13 +75,50 @@ def add(out: Path, vid: str, title: str, engine: str, meta: dict, src: Path, med
             "thumb": f"/media/lib/{vid}.jpg", "progress": {"asr": 1.0, "dub": 1.0}}
 
 
+def whole(out: Path, vid: str, title: str, data: Path, src_id: str, limit: int, media: Path):
+    """Un video entero (o sus primeras frases) tal como quedó en otra carpeta de datos."""
+    tr = json.loads((data / "transcripts" / f"{src_id}.json").read_text(encoding="utf-8"))
+    segs = sorted(tr["segments"], key=lambda x: x["start"])
+    dest = out / "library" / f"{vid}.mp4"
+    dest.unlink(missing_ok=True)
+    if limit and limit < len(segs):
+        segs = segs[:limit]
+        ffmpeg("-i", media, "-t", round(segs[-1]["end"] + 2, 2), "-c", "copy", "-movflags", "+faststart", dest)
+    else:
+        try:
+            dest.hardlink_to(media)  # mismo disco: no ocupa lugar
+        except OSError:
+            shutil.copyfile(media, dest)
+    ffmpeg("-ss", 30, "-i", dest, "-frames:v", 1, "-vf", "scale=640:-2", out / "library" / f"{vid}.jpg")
+    audio = out / "audio" / vid
+    shutil.rmtree(audio, ignore_errors=True)
+    audio.mkdir(parents=True)
+    for x in segs:
+        d = x.get("dub")
+        wav = data / "audio" / d["file"] if d else None
+        if not wav or not wav.exists():
+            x.pop("dub", None)
+            continue
+        shutil.copyfile(wav, audio / wav.name)
+        d["file"] = f"{vid}/{wav.name}"
+    now, duration = time.time(), seconds(dest)
+    write_json(out / "transcripts" / f"{vid}.json", {
+        "id": vid, "name": title, "segments": segs, "covered": [[0.0, duration + 1]], "next_id": max(x["id"] for x in segs) + 1,
+        "created": now, "updated": now, "target": tr.get("target", "es"), "lang": tr.get("lang", "en"),
+        "speakers": tr.get("speakers", {}), "people_pass": 1, "final_pass": 1})
+    return {"id": vid, "title": title, "renamed": True, "source": "file", "duration": duration, "added": now,
+            "opened": now, "position": 0, "lang": "en", "mode": "translate", "media": f"/media/lib/{vid}.mp4",
+            "thumb": f"/media/lib/{vid}.jpg", "progress": {"asr": 1.0, "dub": 1.0}}
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--results", nargs="+", required=True, help="carpetas de resultados de dub_quality.py")
+    p.add_argument("--results", nargs="+", default=[], help="carpetas de resultados de dub_quality.py")
     p.add_argument("--samples", default=str(ROOT / "samples"), help="carpeta con las muestras (<muestra>.mp4)")
     p.add_argument("--source", action="append", default=[], help="muestra=video.mp4@inicio (la imagen del original)")
     p.add_argument("--title", action="append", default=[], help="muestra=Título")
+    p.add_argument("--whole", action="append", default=[], help="Título=datos/id[@frases]=video.mp4")
     p.add_argument("--name", default="Comparación de voces", help="nombre de la biblioteca y de la colección")
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -95,6 +135,18 @@ def main():
             found[f.parent.name, f.parent.parent.name] = f
     order = list(titles) + sorted({s for s, _ in found} - set(titles))
     new, items = 0, []
+    for w in a.whole:
+        title, where, media = w.split("=", 2)
+        where, _, limit = where.partition("@")
+        data_dir, src_id = Path(where).parent, Path(where).name
+        vid = "cmp_" + "".join(c if c.isalnum() and c.isascii() else "_" for c in title.lower())
+        items.append(vid)
+        tr = data_dir / "transcripts" / f"{src_id}.json"
+        v = data["videos"].get(vid)
+        if v and v["added"] > tr.stat().st_mtime:
+            continue
+        data["videos"][vid] = whole(out, vid, title, data_dir, src_id, int(limit or 0), Path(media))
+        new += 1
     for sample in order:
         for variant, (label, engine) in ENGINES.items():
             f = found.get((sample, variant))
