@@ -4,6 +4,14 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Fixed
+
+- Player: in a quick exchange between people, every dubbed reply is heard whole. When the voice fell more than 1.5 s behind, a short reply or the first words of a sentence were skipped.
+- Player: the end of a sentence is no longer heard twice. It happened after a sentence said faster to catch up with the picture, in most dubbed videos.
+- Player: changing the speed while the voice is behind continues the sentence from where it was.
+
 ## 1.18.1 · 2026-12-23
 
 ### Fixed

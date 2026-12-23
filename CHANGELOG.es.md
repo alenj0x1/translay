@@ -4,6 +4,14 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Arreglado
+
+- Reproductor: en un intercambio rápido entre personas, cada réplica doblada se oye entera. Cuando la voz se atrasaba más de 1,5 s, se saltaba una réplica corta o las primeras palabras de una frase.
+- Reproductor: el final de una frase ya no se oye dos veces. Pasaba después de una frase dicha más rápido para alcanzar a la imagen, en la mayoría de los videos doblados.
+- Reproductor: al cambiar la velocidad con la voz atrasada, la frase sigue desde donde iba.
+
 ## 1.18.1 · 2026-12-23
 
 ### Arreglado

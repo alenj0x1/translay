@@ -63,5 +63,5 @@ def test_a_sentence_without_voice_is_skipped(tmp_path):
 
 def test_it_goes_at_the_speed_of_the_player():
     js = (ROOT / "web/js/dubaudio.js").read_text(encoding="utf-8")
-    assert float(re.search(r"slip \? ([\d.]+) : 1\)", js)[1]) == CATCH_UP
+    assert float(re.search(r"const CATCH_UP = ([\d.]+);", js)[1]) == CATCH_UP
     assert float(re.search(r"late > ([\d.]+) && late < SLIP_S", js)[1]) == LATE_S

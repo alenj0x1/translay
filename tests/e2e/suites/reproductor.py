@@ -52,6 +52,33 @@ def run(t):
            "en el original, el fondo calla y el original vuelve")
     page.evaluate("setMode(true); togglePlay()")
 
+    # un intercambio rápido: la voz se atrasa más de lo que tarda cada réplica, y aun así cada una se dice entera, en
+    # orden y una sola vez (antes la app se saltaba alguna y repetía el final de otras), también al cambiar la velocidad
+    page.evaluate("""() => {
+      window.said = [];
+      const play = playDub;
+      playDub = (s, offset = 0, rate = 1) => {
+        said.push({ id: s.id, offset, at: vEn.currentTime });
+        // a mitad de la segunda réplica, otra velocidad: la frase sigue, no vuelve a empezar ni se pierde
+        if (said.length === 2) setTimeout(() => setRate(1.25), 500);
+        play(s, offset, rate);
+      };
+      [0.3, 0.8, 1.2, 1.6, 2].forEach((start, i) => Object.assign(state.segments[i], { start, end: start + 0.4 }));
+      vEn.currentTime = 0;
+    }""")
+    page.click("#c-play")
+    t.wait(lambda: page.evaluate("new Set(said.map((x) => x.id)).size") == 5 and page.evaluate("!player.cur"), 20,
+           "las cinco réplicas dichas")
+    page.wait_for_timeout(400)
+    ids = page.evaluate("state.segments.map((s) => s.id)")
+    said = page.evaluate("said")
+    fresh = [x["id"] for x in said if x["offset"] < 0.2]
+    t.check("cada réplica atrasada se dice entera, en orden y una vez", fresh == ids, f"{said}")
+    again = [x for x in said if x["offset"] >= 0.2]
+    t.check("al cambiar la velocidad la frase sigue donde iba",
+            len(again) == 1 and again[0]["id"] == ids[1] and 0.3 < again[0]["offset"] < 0.9, f"{again}")
+    page.evaluate("setRate(1); vEn.pause()")
+
     # editor de frases: doble clic real en la traducción, corregirla y guardar con Enter; queda al recargar
     page.evaluate("playItem('e2emain0002'); vEn.pause()")
     t.wait(lambda: page.evaluate("state.videoId === 'e2emain0002' && state.segments.length === 5"), 15, "otro video abierto")

@@ -312,7 +312,12 @@ vEn.addEventListener("seeking", () => {
 });
 vEn.addEventListener("ratechange", () => {
   vEs.playbackRate = vEn.playbackRate;
-  stopDub();  // la frase en curso se retoma a la nueva velocidad
+  // la frase en curso se retoma a la nueva velocidad desde donde iba, aunque vaya atrasada
+  const c = player.cur;
+  const { ended } = player;
+  stopDub();
+  player.ended = ended;
+  if (c) player.resume = { id: c.id, offset: c.offset + (vEn.currentTime - c.at) * c.rate, rate: c.rate, at: vEn.currentTime };
   rollRate(vEn.playbackRate);
 });
 vEn.addEventListener("timeupdate", () => {
@@ -381,8 +386,9 @@ for (const ev of ["play", "pause", "seeked", "ratechange", "loadedmetadata"]) vE
 bgEl.addEventListener("canplay", bgSync);
 setInterval(bgSync, 500);
 const dubBuf = new Map();    // id de frase → AudioBuffer
-const player = { cur: null, queue: [], volume: 1, muted: false, ended: null };
-const SLIP_S = 1.5;  // hasta cuánto atraso una frase empieza entera tras la anterior
+const player = { cur: null, queue: [], volume: 1, muted: false, ended: null, resume: null };
+const SLIP_S = 5;  // hasta cuánto atraso una frase empieza entera tras la anterior; más allá se vuelve al video
+const CATCH_UP = 1.08;  // y a qué velocidad, hasta alcanzarlo (la misma del video exportado, vt/exporter.py)
 
 let decodeCtx = null;
 // a lo sumo 3 descargas de voz a la vez: el video y sus rangos siempre tienen conexión libre
@@ -423,19 +429,20 @@ function stopDub() {
   }
   player.cur = null;
   player.queue = [];
+  player.ended = player.resume = null;
 }
 
 function playDub(seg, offset = 0, rate = 1) {
   const item = dubBuf.get(seg.id);
   if (!item?.buf || !state.audio) return;
   // otra velocidad (el video, o alcanzarlo): sin cambiar el tono
-  if (vEn.playbackRate !== 1 || rate !== 1) return playDubStretched(seg, item, offset, rate * vEn.playbackRate);
+  if (vEn.playbackRate !== 1 || rate !== 1) return playDubStretched(seg, item, offset, rate);
   const src = state.audio.ctx.createBufferSource();
   src.buffer = item.buf;
   src.playbackRate.value = rate;
   src.connect(state.audio.dub);
   src.start(0, offset);
-  player.cur = { src, id: seg.id };
+  player.cur = { src, id: seg.id, offset, rate, at: vEn.currentTime };
   src.onended = () => {
     if (player.cur?.src === src) {
       player.cur = null;
@@ -449,14 +456,14 @@ function playDub(seg, offset = 0, rate = 1) {
 function playDubStretched(seg, item, offset, rate) {
   const a = new Audio(item.url);
   a.preservesPitch = true;
-  a.playbackRate = rate;
+  a.playbackRate = rate * vEn.playbackRate;
   a.currentTime = offset;
   const node = state.audio.ctx.createMediaElementSource(a);
   node.connect(state.audio.dub);
   // al terminar o cortarse, el elemento y su nodo se sueltan (si no, se acumulan frase a frase)
   const release = () => { a.pause(); node.disconnect(); a.removeAttribute("src"); a.load(); };
   const handle = { stop: release };
-  player.cur = { src: handle, id: seg.id };
+  player.cur = { src: handle, id: seg.id, offset, rate, at: vEn.currentTime };
   a.addEventListener("ended", () => {
     release();
     if (player.cur?.src === handle) {
@@ -482,6 +489,24 @@ function liveNext() {
   playDub(seg, 0, lag > 3 ? 1.12 : 1);
 }
 
+// Qué frase toca en el segundo `t`, desde qué punto de su voz y a qué velocidad. `ended`: la última que terminó y
+// cuándo. Si la anterior se pasó de su tiempo, la siguiente se dice entera y algo más rápida hasta alcanzar al video,
+// como un doblador que se atrasa: en un intercambio rápido, saltar al punto del video se comía réplicas cortas
+// enteras. Lo ya dicho no se repite: a CATCH_UP una frase termina antes de su duración y volvía a sonar su final.
+function nextDub(segs, t, ended, ready) {
+  const chained = !!ended && Math.abs(ended.at - t) < 0.3;
+  for (let i = ended ? segs.findIndex((s) => s.id === ended.id) + 1 : 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (s.start > t) break;
+    if (!s.dub) continue;
+    const late = t - s.start;
+    const whole = chained && late > 0.1 && late < SLIP_S;
+    if ((!whole && late > s.dub.dur - 0.15) || !ready(s)) continue;
+    return { seg: s, offset: whole ? 0 : late, rate: whole ? CATCH_UP : 1 };
+  }
+  return null;
+}
+
 setInterval(() => {
   const t = vEn.currentTime;
   // precarga de las voces de los próximos 15 s
@@ -490,20 +515,17 @@ setInterval(() => {
     const b = dubBuf.get(s.id);
     if (s.dub && s.end > t - 1 && (!b || (b.retryAt && Date.now() >= b.retryAt))) loadDub(s);
   }
-  if (!state.dubMode || !state.audio || vEn.paused || state.sending || player.cur) return;
-  for (const s of state.segments) {
-    if (s.start > t) break;
-    const d = s.dub;
-    if (!d || t > s.start + d.dur - 0.15) continue;
-    if (!dubBuf.get(s.id)?.buf) continue;
-    const late = t - s.start;
-    // la frase anterior se pasó un poco de su tiempo: esta empieza desde el principio (antes se cortaban sus
-    // primeras palabras) y algo más rápida, hasta alcanzar al video, como un doblador que se atrasa
-    const slip = late > 0.1 && late < SLIP_S && player.ended && player.ended.id !== s.id
-      && Math.abs(player.ended.at - t) < 0.3;
-    playDub(s, slip ? 0 : Math.max(0, late), slip ? 1.08 : 1);
-    break;
+  // al terminar el video se dicen las frases que venían atrasadas; en pausa, nada
+  if (!state.dubMode || !state.audio || (vEn.paused && !(vEn.ended && player.ended)) || state.sending || player.cur) return;
+  const ready = (s) => !!dubBuf.get(s.id)?.buf;
+  const back = player.resume;
+  player.resume = null;
+  if (back && Math.abs(back.at - t) < 0.3) {  // cambió la velocidad: la frase sigue donde iba
+    const s = state.segments.find((x) => x.id === back.id);
+    if (s && ready(s) && back.offset < s.dub.dur - 0.15) return playDub(s, back.offset, back.rate);
   }
+  const next = nextDub(state.segments, t, player.ended, ready);
+  if (next) playDub(next.seg, next.offset, next.rate);
 }, 80);
 
 function setMode(dub) {
