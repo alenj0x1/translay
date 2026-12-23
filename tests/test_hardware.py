@@ -156,4 +156,5 @@ def test_gpu_is_asked_again_when_the_driver_is_busy_at_start(monkeypatch):
 
     monkeypatch.setattr(hardware.shutil, "which", lambda name: None)  # sin driver NVIDIA: sin esperas
     monkeypatch.setitem(hardware._cache, "gpu", None)
-    assert hardware.gpu_at_start(sleep=lambda s: 1 / 0) == (hardware.detect(), "")
+    hw, why = hardware.gpu_at_start(sleep=lambda s: 1 / 0)
+    assert hw["gpu"] is None and why == ""  # sin comparar la memoria libre: cambia de un instante a otro
