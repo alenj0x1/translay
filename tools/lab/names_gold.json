@@ -1,0 +1,610 @@
+{
+ "_doc": "Nombres que se dicen en voz alta en los videos de prueba (la biblioteca de Videos/Translay), revisados a mano leyendo cada frase con su contexto y la descripción del video. Cada ocurrencia es una frase (id de la transcripción) y el nombre como se escribe; `heard` es lo que escribió Whisper en la transcripción guardada. `also`: otras formas correctas (normalizadas: minúsculas, solo letras y cifras).",
+ "videos": {
+  "114i2Kz-LZA": [
+   {
+    "seg": 2,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 2,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 4,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 6,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 9,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 68,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 83,
+    "name": "Shervine",
+    "heard": "Sherwin"
+   },
+   {
+    "seg": 542,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 768,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 817,
+    "name": "Shervine",
+    "heard": "Shervin"
+   },
+   {
+    "seg": 769,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 770,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 771,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 777,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 778,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 781,
+    "name": "Afshine",
+    "heard": "Afshin"
+   },
+   {
+    "seg": 366,
+    "name": "Word2vec",
+    "heard": "Wort2Vec"
+   },
+   {
+    "seg": 372,
+    "name": "Word2vec",
+    "heard": "Word2Vec"
+   },
+   {
+    "seg": 489,
+    "name": "Word2vec",
+    "heard": "Word2Vec"
+   },
+   {
+    "seg": 6,
+    "name": "ICME",
+    "heard": "ICME"
+   },
+   {
+    "seg": 6,
+    "name": "Stanford",
+    "heard": "Stanford"
+   },
+   {
+    "seg": 92,
+    "name": "Stanford",
+    "heard": "Stanford"
+   },
+   {
+    "seg": 486,
+    "name": "LSTM",
+    "heard": "LSTM"
+   }
+  ],
+  "MN9dGgmLyso": [
+   {
+    "seg": 6,
+    "name": "poteto",
+    "heard": "Potato"
+   },
+   {
+    "seg": 41,
+    "name": "poteto",
+    "heard": "potato"
+   },
+   {
+    "seg": 120,
+    "name": "poteto",
+    "heard": "potato"
+   },
+   {
+    "seg": 518,
+    "name": "poteto",
+    "heard": "Potato"
+   },
+   {
+    "seg": 38,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 162,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 177,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 389,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 403,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 479,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 468,
+    "name": "pstack",
+    "heard": "P-Stack"
+   },
+   {
+    "seg": 471,
+    "name": "pstack",
+    "heard": "P-Stack"
+   },
+   {
+    "seg": 475,
+    "name": "pstack",
+    "heard": "P-Stack"
+   },
+   {
+    "seg": 490,
+    "name": "pstack",
+    "heard": "pstack"
+   },
+   {
+    "seg": 527,
+    "name": "Lauren",
+    "heard": "Lauren"
+   },
+   {
+    "seg": 493,
+    "name": "Matt",
+    "heard": "Matt"
+   },
+   {
+    "seg": 20,
+    "name": "Cursor",
+    "heard": "Cursor"
+   },
+   {
+    "seg": 20,
+    "name": "SpaceX",
+    "heard": "SpaceX"
+   },
+   {
+    "seg": 62,
+    "name": "GrokBot",
+    "heard": "GrokBot"
+   },
+   {
+    "seg": 518,
+    "name": "Wayfinder",
+    "heard": "Wayfinder"
+   }
+  ],
+  "Zc07HI9Ppxk": [
+   {
+    "seg": 3,
+    "name": "poteto",
+    "heard": "potato"
+   },
+   {
+    "seg": 148,
+    "name": "poteto",
+    "heard": "potato"
+   },
+   {
+    "seg": 207,
+    "name": "poteto",
+    "heard": "potato"
+   },
+   {
+    "seg": 228,
+    "name": "pstack",
+    "heard": "PSAC"
+   },
+   {
+    "seg": 130,
+    "name": "pstack",
+    "heard": "P-Stack"
+   },
+   {
+    "seg": 143,
+    "name": "pstack",
+    "heard": "P-Stack"
+   },
+   {
+    "seg": 134,
+    "name": "GrokBot",
+    "heard": "Rockbot"
+   },
+   {
+    "seg": 413,
+    "name": "GrokBot",
+    "heard": "Grogbot"
+   },
+   {
+    "seg": 23,
+    "name": "GrokBot",
+    "heard": "GrokBot"
+   },
+   {
+    "seg": 331,
+    "name": "GrokBot",
+    "heard": "GrokBot"
+   },
+   {
+    "seg": 1,
+    "name": "Lauren Tan",
+    "heard": "Lauren Tan"
+   },
+   {
+    "seg": 8,
+    "name": "Netflix",
+    "heard": "Netflix"
+   },
+   {
+    "seg": 5,
+    "name": "Meta",
+    "heard": "Meta"
+   },
+   {
+    "seg": 4,
+    "name": "Cursor",
+    "heard": "Cursor"
+   },
+   {
+    "seg": 381,
+    "name": "Dune",
+    "heard": "Dune"
+   }
+  ],
+  "Yp_u1NpbkJg": [
+   {
+    "seg": 14,
+    "name": "Latent Space",
+    "heard": "InSpace"
+   },
+   {
+    "seg": 17,
+    "name": "Latent Space",
+    "heard": "InSpace"
+   },
+   {
+    "seg": 17,
+    "name": "Matei",
+    "heard": "Mattia"
+   },
+   {
+    "seg": 70,
+    "name": "Matei",
+    "heard": "matey"
+   },
+   {
+    "seg": 137,
+    "name": "Matei",
+    "heard": "mate"
+   },
+   {
+    "seg": 17,
+    "name": "Reynold",
+    "heard": "Reynolds"
+   },
+   {
+    "seg": 77,
+    "name": "Reynold",
+    "heard": "reynolds"
+   },
+   {
+    "seg": 41,
+    "name": "Omnigent",
+    "heard": "Omnigens"
+   },
+   {
+    "seg": 81,
+    "name": "Omnigent",
+    "heard": "omnigen"
+   },
+   {
+    "seg": 97,
+    "name": "Omnigent",
+    "heard": "somnigen"
+   },
+   {
+    "seg": 123,
+    "name": "Omnigent",
+    "heard": "Omnigens"
+   },
+   {
+    "seg": 132,
+    "name": "Omnigent",
+    "heard": "omnigen"
+   },
+   {
+    "seg": 147,
+    "name": "Omnigent",
+    "heard": "omnigens"
+   },
+   {
+    "seg": 153,
+    "name": "Omnigent",
+    "heard": "omnigen"
+   },
+   {
+    "seg": 212,
+    "name": "Omnigent",
+    "heard": "omnicent"
+   },
+   {
+    "seg": 47,
+    "name": "Omnigent",
+    "heard": "Omnigent"
+   },
+   {
+    "seg": 318,
+    "name": "Omnigent",
+    "heard": "omnigent"
+   },
+   {
+    "seg": 95,
+    "name": "Lakebase",
+    "heard": "lake-based"
+   },
+   {
+    "seg": 114,
+    "name": "Lakebase",
+    "heard": "lake-based"
+   },
+   {
+    "seg": 190,
+    "name": "Lakebase",
+    "heard": "league-based"
+   },
+   {
+    "seg": 192,
+    "name": "Lakebase",
+    "heard": "lake-based"
+   },
+   {
+    "seg": 54,
+    "name": "Claude Code",
+    "heard": "cloud code"
+   },
+   {
+    "seg": 109,
+    "name": "Claude Code",
+    "heard": "cloud code"
+   },
+   {
+    "seg": 41,
+    "name": "LTAP",
+    "heard": "LTAP"
+   },
+   {
+    "seg": 189,
+    "name": "LTAP",
+    "heard": "LTAP"
+   },
+   {
+    "seg": 42,
+    "name": "Genie",
+    "heard": "Genie"
+   },
+   {
+    "seg": 57,
+    "name": "Genie",
+    "heard": "Genie"
+   },
+   {
+    "seg": 17,
+    "name": "Databricks",
+    "heard": "Databricks"
+   },
+   {
+    "seg": 43,
+    "name": "Databricks",
+    "heard": "Databricks"
+   },
+   {
+    "seg": 295,
+    "name": "Mosaic",
+    "heard": "mosaic"
+   },
+   {
+    "seg": 273,
+    "name": "Snowflake",
+    "heard": "snowflake"
+   },
+   {
+    "seg": 113,
+    "name": "Postgres",
+    "heard": "Postgres"
+   }
+  ],
+  "SxdOUGdseq4": [
+   {
+    "seg": 13,
+    "name": "Dijkstra",
+    "heard": "Dykstra"
+   },
+   {
+    "seg": 503,
+    "name": "Clojure",
+    "heard": "Clojure"
+   },
+   {
+    "seg": 503,
+    "name": "Haskell",
+    "heard": "Haskell's"
+   },
+   {
+    "seg": 298,
+    "name": "Lisp",
+    "heard": "Lisp"
+   }
+  ],
+  "bmSAYlu0NcY": [
+   {
+    "seg": 2,
+    "name": "Ousterhout",
+    "heard": "Osterhout"
+   },
+   {
+    "seg": 765,
+    "name": "Tcl",
+    "heard": "Tickle TK",
+    "also": [
+     "tcltk"
+    ]
+   },
+   {
+    "seg": 12,
+    "name": "RAMCloud",
+    "heard": "Ram Cloud"
+   },
+   {
+    "seg": 304,
+    "name": "RAMCloud",
+    "heard": "RAM cloud"
+   },
+   {
+    "seg": 11,
+    "name": "Tcl",
+    "heard": "TclTK",
+    "also": [
+     "tcltk"
+    ]
+   },
+   {
+    "seg": 11,
+    "name": "Sprite",
+    "heard": "Sprite"
+   },
+   {
+    "seg": 11,
+    "name": "Raft",
+    "heard": "Raft"
+   },
+   {
+    "seg": 7,
+    "name": "Berkeley",
+    "heard": "Berkeley"
+   },
+   {
+    "seg": 6,
+    "name": "Stanford",
+    "heard": "Stanford"
+   }
+  ],
+  "zjkBMFhNj_g": [
+   {
+    "seg": 520,
+    "name": "Bard",
+    "heard": "BART"
+   },
+   {
+    "seg": 632,
+    "name": "Bard",
+    "heard": "BART"
+   },
+   {
+    "seg": 638,
+    "name": "Bard",
+    "heard": "BART"
+   },
+   {
+    "seg": 520,
+    "name": "Claude",
+    "heard": "Cloud"
+   },
+   {
+    "seg": 56,
+    "name": "Llama",
+    "heard": "Lama"
+   },
+   {
+    "seg": 63,
+    "name": "Llama",
+    "heard": "Lama"
+   },
+   {
+    "seg": 300,
+    "name": "Llama",
+    "heard": "Lama"
+   },
+   {
+    "seg": 521,
+    "name": "Llama",
+    "heard": "Lama"
+   },
+   {
+    "seg": 76,
+    "name": "Bard",
+    "heard": "Bard"
+   },
+   {
+    "seg": 76,
+    "name": "Claude",
+    "heard": "Claude"
+   },
+   {
+    "seg": 17,
+    "name": "ChatGPT",
+    "heard": "ChatGPT"
+   },
+   {
+    "seg": 445,
+    "name": "AlphaGo",
+    "heard": "AlphaGo"
+   },
+   {
+    "seg": 268,
+    "name": "RLHF",
+    "heard": "RLHF"
+   },
+   {
+    "seg": 627,
+    "name": "Bard",
+    "heard": "Bard"
+   }
+  ]
+ }
+}

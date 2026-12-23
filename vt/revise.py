@@ -37,7 +37,9 @@ LANG_RULES = {"es": "Use neutral Latin American Spanish, never words only used i
 
 
 def prompt(title: str, before: list[str], src: str, draft: str, src_lang: str, lang: str,
-           after: list[str] | None = None) -> list[dict]:
+           after: list[str] | None = None, names: list[str] | None = None) -> list[dict]:
+    """names: los nombres del video (vt/names.py): un nombre mal oído que suena como uno de ellos se escribe como en
+    la lista («Omnigens» → Omnigent, «Potato» → poteto). Sin nombres, el prompt es el de siempre."""
     name, sname = _LANGS.get(lang, lang), _LANGS.get(src_lang, src_lang)
     ctx = "\n".join(f"- {b}" for b in before)
     nxt = "".join(f"\nNext sentence (context only, do not translate it): {a}" for a in after or [])
@@ -45,9 +47,11 @@ def prompt(title: str, before: list[str], src: str, draft: str, src_lang: str, l
     rules = RULES.format(you=you, yall=yall)
     if LANG_RULES.get(lang):
         rules += " " + LANG_RULES[lang]
-    text = (f"Video: {title}\nSentences before ({sname}):\n{ctx}\n\nSentence: {src}{nxt}\nDraft {name} translation: "
-            f"{draft}\n\nThe {sname} comes from automatic speech recognition: a word that makes no sense may be a "
-            f"misheard word that sounds alike; translate what the speaker clearly meant. First check the draft against "
+    listed = f"Names in this video: {', '.join(names)}\n" if names else ""
+    alike = (" (a name that sounds like one in the list above is that name: write it as listed)" if names else "")
+    text = (f"Video: {title}\n{listed}Sentences before ({sname}):\n{ctx}\n\nSentence: {src}{nxt}\nDraft {name} "
+            f"translation: {draft}\n\nThe {sname} comes from automatic speech recognition: a word that makes no sense "
+            f"may be a misheard word that sounds alike{alike}; translate what the speaker clearly meant. First check the draft against "
             f"the sentence: wrong meaning for this context, a translated name, a missing or added idea, who does what, "
             f"a dropped negation, unnatural or literal wording. Then write the corrected {name} translation as a "
             f"native speaker would say it, changing only what is wrong. {rules} Reply with the translation only.")

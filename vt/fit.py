@@ -11,9 +11,10 @@ como contexto, y se elige una:
                    basta: Javorský et al., IWSLT 2025, arXiv 2506.04855; lo que funciona son ejemplos cortos y
                    varias muestras elegidas por largo y calidad).
   3. elección      el motor de voz estima cuánto duraría cada una con esa voz (sin generar audio); el traductor
-                   puntúa qué tan fiel es al original (Translator.score). Gana la más fiel de las que caben; si
-                   ninguna cabe, la más corta que mejore de verdad. Se descartan las que pierden un nombre, un número
-                   o un término que el borrador conserva tal cual del original (código, marcas).
+                   puntúa qué tan fiel es al original (Translator.score). Gana la más fiel de las que caben y
+                   llenan su espacio, y el modelo confirma que dice todo lo de la completa; si ninguna cabe o falta
+                   una idea, queda la completa. Se descartan las que pierden un nombre, un número o un término que el
+                   borrador conserva tal cual del original (código, marcas).
   4. voz           la frase se vuelve a doblar con la versión elegida (las demás siguen como estaban).
 
 La traducción original queda en `fit.draft` («Ver traducción completa» la vuelve a poner) y una frase corregida a
@@ -232,6 +233,7 @@ class Fitter:
         # vid → ¿ya está doblado entero y fuera de la cola? (vt/app.py). Un video que la cola procesa la pide al terminar
         self.ready = lambda vid, busy=None, dub=None: True
         self.queue_ids = lambda: set()  # (vt/app.py) los ids en la cola, una vez para toda la biblioteca
+        self.describe = None  # (vt/app.py) id de YouTube → completa su descripción si falta (vt/youtube.py)
         self._vid = ""
         threading.Thread(target=self._loop, daemon=True, name="ajuste").start()
 
@@ -482,13 +484,20 @@ class Fitter:
         title = getattr(self, "_title", "") or tr.data.get("name", "")
         if getattr(self, "_channel", ""):
             title += f" ({self._channel})"
+        # los nombres del video (descripción, etiquetas, glosario, texto en pantalla): «Omnigens» → Omnigent (vt/names.py)
+        from . import names as video_names
+
+        vaults = getattr(self, "vaults", None)
+        if vid.startswith("yt_") and getattr(self, "describe", None):
+            self.describe(vid[3:])  # los descargados antes de guardar la descripción
+        listed = video_names.video_names(vaults.of(vid) if vaults else None, vid, " ".join(s["text"] for s in order))
         prompts, asked = [], []
         for i, s in todo:
             draft = (s.get("fit") or {}).get("draft") or s["translation"]  # lo ya acortado se revisa completo
             asked.append((draft, s["translation"]))
             before = [x["text"] for x in order[max(0, i - revise.CONTEXT):i]]
             after = [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
-            prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after))
+            prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after, names=listed))
         print(f"[final] {vid}: revisando {len(todo)} traducciones", flush=True)
         done = 0
         for k in range(0, len(prompts), BATCH):

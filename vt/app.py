@@ -489,6 +489,7 @@ def _main():
     fitter.queue_busy = lambda vid: processor.current not in (None, vid)  # la cola va primero
     fitter.ready = partial(final_ready, processor)
     fitter.queue_ids = partial(queue_ids, processor)
+    fitter.describe = lambda yid: getattr(vaults.of(f"yt_{yid}"), "youtube", youtube).describe(yid)
     if hw.get("gpu"):  # sin lugar en la gráfica para Whisper o la voz: el agente suelta la suya (vt/resources.py)
         res.gpu_free, res.make_room = _vram_free, processor.agent.yield_gpu
     resume = threading.Timer(30, fitter.resume)  # las pasadas finales que quedaron a medias

@@ -77,6 +77,27 @@ class YouTube:
         with self._locks[vid]:
             return self._fetch(vid, progress, session, audio_only)
 
+    def describe(self, vid: str, session: str = "ninguna") -> bool:
+        """La descripción, las etiquetas y los capítulos de un video descargado antes de que se guardaran: de ahí salen
+        los nombres para la revisión de la pasada final (vt/names.py). Sin conexión o con YouTube bloqueado, la
+        revisión sigue sin ellos."""
+        import json
+
+        meta = self.root / f"{vid}.json"
+        with self._locks[vid]:
+            try:
+                data = json.loads(meta.read_bytes().decode("utf-8-sig"))
+                if "description" in data:
+                    return False
+                data.update(self._extras(vid, download=False, session=session))
+                jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
+                return True
+            except FileNotFoundError:  # de otra biblioteca, o un archivo del equipo
+                return False
+            except Exception as e:  # noqa: BLE001 — los nombres ayudan; nunca frenan la pasada
+                print(f"[youtube] {vid}: sin descripción ({e})", flush=True)
+                return False
+
     def _fetch(self, vid: str, progress, session: str, audio_only: bool = False) -> dict:
         """audio_only: solo la pista de audio original (.m4a): mucho más rápido; el video
         completo se baja después si hace falta (al exportarlo)."""
@@ -244,7 +265,7 @@ class YouTube:
 
     def _extras(self, vid: str, download: bool, hook=None, pp_hook=None, session: str = "ninguna",
                 audio_only: bool = False) -> dict:
-        """Título, canal, categorías, duración y miniatura (JPG) del video."""
+        """Título, canal, categorías, duración, miniatura (JPG), descripción, etiquetas y capítulos del video."""
         import yt_dlp
 
         opts = {
@@ -278,7 +299,16 @@ class YouTube:
                     break
         return {"title": info.get("title") or vid, "channel": info.get("channel") or "",
                 "categories": info.get("categories") or [], "duration": info.get("duration") or 0,
-                "thumb": f"/media/yt/{vid}.jpg" if thumb.exists() else ""}
+                "thumb": f"/media/yt/{vid}.jpg" if thumb.exists() else "", **names_info(info)}
+
+
+def names_info(info: dict) -> dict:
+    """Lo que vt/names.py lee para saber qué nombres se dicen en el video: la descripción, las etiquetas y los
+    capítulos (recortados: la descripción puede ser muy larga)."""
+    return {"description": (info.get("description") or "")[:5000],
+            "tags": [str(t)[:60] for t in (info.get("tags") or [])[:40]],
+            "chapters": [{"t": round(float(c.get("start_time") or 0), 2), "title": str(c.get("title") or "")[:120]}
+                         for c in (info.get("chapters") or [])[:80]]}
 
 
 def friendly_error(e: Exception, session: str = "ninguna") -> str:

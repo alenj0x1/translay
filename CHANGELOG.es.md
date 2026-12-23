@@ -8,6 +8,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 ### Agregado
 
+- Traducción: la pasada final conoce los nombres del video. Los toma de su descripción, sus etiquetas y sus capítulos, del glosario y del texto en pantalla, y corrige los que el reconocimiento oyó mal («Omnigens» → Omnigent). De 117 nombres dichos en siete videos, los mal escritos bajaron de 59 a 41.
 - Biblioteca: **Mejorar doblaje**. Los videos doblados antes de que existiera la pasada final también la reciben, sin procesarlos de nuevo: al abrir uno, o muchos a la vez desde la selección y el menú de un video o de una colección. Recupera la traducción completa de las frases que una versión anterior había acortado de más y las revisa todas.
 
 ### Arreglado
