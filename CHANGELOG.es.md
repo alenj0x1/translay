@@ -22,7 +22,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 ### Documentación
 
-- El README avisa que el doblaje es para uso no comercial: los pesos del motor de voz (OmniVoice) y del traductor NLLB-200 son CC-BY-NC.
+- El README avisa que el doblaje es para uso no comercial: los pesos del motor de voz (OmniVoice) son CC-BY-NC, igual que los de NLLB-200, un traductor que solo se usa si lo eliges.
 
 ## 1.17.0 · 2026-12-13
 

@@ -22,7 +22,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 ### Documentation
 
-- The README says that dubbing is for non-commercial use: the weights of the voice engine (OmniVoice) and of the NLLB-200 translator are CC-BY-NC.
+- The README says that dubbing is for non-commercial use: the weights of the voice engine (OmniVoice) are CC-BY-NC, and so are those of NLLB-200, a translator that is only used if you choose it.
 
 ## 1.17.0 · 2026-12-13
 
