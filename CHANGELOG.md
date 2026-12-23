@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Fixed
+
+- Export: the voice of an exported video or audio catches up after a quick exchange between people, like the player does. It used to stay behind the picture until the next long pause: in an interview, up to 4.9 s and half of the sentences more than a second late; now 2.0 s and 4 of 116. No sentence is skipped.
+
 ## 1.18.0 · 2026-12-23
 
 ### Added

@@ -30,7 +30,8 @@ Un video que solo se transcribe no tiene traducción ni voz: sus tipos traducido
 omiten (si no queda nada, el video va a «omitidos.txt»).
 
 La mezcla en español es la misma que se escucha en la vista: cada frase doblada
-en su momento y el original bajo la voz (nivel de Ajustes). Donde no hay
+en su momento (o justo después de la anterior y algo más rápida, si esa se pasó de su
+tiempo: voice_clips) y el original bajo la voz (nivel de Ajustes). Donde no hay
 voz, el original queda a volumen normal. Se arma por bloques (un video largo no
 pasa entero por memoria) con ffmpeg en la CPU: no usa la GPU.
 
@@ -56,7 +57,7 @@ from pathlib import Path
 import numpy as np
 
 from . import events, i18n, jsonio, langs
-from .audiofx import read_wav, resample
+from .audiofx import read_wav, resample, time_stretch
 from . import diag
 
 SR = 48000
@@ -64,6 +65,8 @@ SR = 48000
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))
 BLOCK = SR * 10
 DUCK_LEVELS = {"silencio": 0.0, "bajo": 0.14, "medio": 0.3}
+CATCH_UP = 1.08  # velocidad de la voz mientras va atrasada, y desde cuánto atraso (s): lo mismo que el reproductor
+LATE_S = 0.1
 # texto: subtítulos (SRT) y transcripción bilingüe con comentarios (TXT); no necesitan el doblaje
 TEXT_KINDS = ("srt_es", "srt_orig", "txt", "txt_es", "txt_orig", "summary")
 TRANSLATED = ("es_video", "es_audio", "srt_es", "txt_es")  # necesitan traducción (y voz)
@@ -210,6 +213,30 @@ def plain_text(title: str, segments: list[dict], key: str, gap: float = 2.0) -> 
     if cur:
         paras.append(" ".join(cur))
     return "\n\n".join([title, *paras]) + "\n"
+
+
+def voice_clips(segments: list[dict], dub_dir: Path) -> list[tuple[int, np.ndarray]]:
+    """La voz de cada frase y en qué muestra empieza: en su momento, o entera después de la anterior si esa se pasó de
+    su tiempo. Mientras hay atraso cada frase va CATCH_UP más rápida, sin cambiar el tono, como en el reproductor
+    (web/js/dubaudio.js): sin eso, el atraso de un intercambio rápido duraba hasta la próxima pausa larga."""
+    clips, prev_end = [], 0
+    for s in sorted(segments, key=lambda x: x["start"]):
+        d = s.get("dub")
+        f = dub_dir / d["file"] if d else None
+        if not f or not f.exists():
+            continue
+        x, sr = read_wav(f)
+        if x.ndim > 1:
+            x = x.mean(axis=1)
+        if sr != SR:
+            x = resample(x.astype(np.float32), sr, SR)
+        start = int(s["start"] * SR)
+        a = max(start, prev_end)  # sin pisar la frase anterior
+        if a - start > LATE_S * SR:
+            x = time_stretch(x, SR, CATCH_UP)
+        clips.append((a, x.astype(np.float32)))
+        prev_end = a + len(x)
+    return clips
 
 
 class Exporter:
@@ -777,20 +804,7 @@ class Exporter:
                      for s in tr.segments)
         if self.prefs.values.get("bg_separate", True) and bg.exists() and dubbed:  # sin voz en alguna frase: el original
             src, duck = bg, 1.0
-        clips, prev_end = [], 0
-        for s in sorted(tr.segments, key=lambda x: x["start"]):
-            d = s.get("dub")
-            f = dub_dir / d["file"] if d else None
-            if not f or not f.exists():
-                continue
-            x, sr = read_wav(f)
-            if x.ndim > 1:
-                x = x.mean(axis=1)
-            if sr != SR:
-                x = resample(x.astype(np.float32), sr, SR)
-            a = max(int(s["start"] * SR), prev_end)  # sin pisar la frase anterior
-            clips.append((a, x.astype(np.float32)))
-            prev_end = a + len(x)
+        clips = voice_clips(tr.segments, dub_dir)
         dur = float(json.loads(subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(src)],
             capture_output=True, text=True, check=True).stdout)["format"]["duration"])

@@ -4,6 +4,12 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Arreglado
+
+- Exportar: la voz de un video o audio exportado se pone al día después de un intercambio rápido entre personas, como en el reproductor. Antes seguía atrasada hasta la próxima pausa larga: en una entrevista, hasta 4,9 s y la mitad de las frases con más de un segundo de atraso; ahora, 2,0 s y 4 de 116. No se salta ninguna frase.
+
 ## 1.18.0 · 2026-12-23
 
 ### Agregado
