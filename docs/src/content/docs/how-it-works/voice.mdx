@@ -184,4 +184,13 @@ Measured with `tools/eval_tts.py` on an RTX 4060: 3 dialogues, 9 people, 18 sent
 
 For reference, two recordings of the same person give between 0.6 and 0.7 similarity, and different people 0.2 or less. With noise in the video, OmniVoice gives 0.76 with music at 10 dB, 0.66 with café noise at 10 dB and 0.59 with pink noise at 5 dB.
 
+Qwen3-TTS 0.6B Base (Apache-2.0) was compared with `tools/lab/dub_quality.py` on the same three dialogues, dubbed whole by the server's pipeline (2026-12-22). These numbers can't be read against the table above: the similarity is measured on every sentence of the dub, short ones included.
+
+| Engine | Voice similarity | Character error (mean) | Voice GPU time per second of video |
+|---|---|---|---|
+| **OmniVoice** | **0.56 to 0.61** | 1.6 to 6.2% | **0.30 to 0.36 s** |
+| Qwen3-TTS 0.6B | 0.48 to 0.56 | 0.8 to 10.9% | 1.57 to 2.03 s |
+
+Qwen3-TTS doesn't keep up with a video that is playing, resembles the person less and has no voice of its own for the first sentence of someone it hasn't heard yet. Listening to both dubs side by side also favored OmniVoice, so it stays as the engine.
+
 Each engine lives in its own environment (`.venvs/omnivoice`, `.venvs/chatterbox`, `.venvs/voxcpm`) and is chosen at startup with `--voice`. With `--voice none`, nothing is dubbed. Memory usage and load times are in [GPU and idle](../gpu-and-idle/).

@@ -89,6 +89,11 @@ def prepare(vid: str, data: Path, limit: int | None, cache: Path) -> tuple[dict,
         cache.mkdir(parents=True, exist_ok=True)
         shutil.copy2(SRC / "youtube" / f"{yid}.m4a", media)
     shutil.copy2(media, data / "youtube" / media.name)
+    meta = cache / f"{yid}.json"  # con la descripción, que se pide una sola vez (los nombres salen de ahí)
+    if not meta.exists() and (SRC / "youtube" / meta.name).exists():
+        shutil.copy2(SRC / "youtube" / meta.name, meta)
+    if meta.exists():
+        shutil.copy2(meta, data / "youtube" / meta.name)
     info = {}
     if (SRC / "youtube" / f"{yid}.json").exists():
         info = json.loads((SRC / "youtube" / f"{yid}.json").read_text(encoding="utf-8"))
@@ -262,6 +267,7 @@ def run(a):
     gpu, tts_exec = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
     fitter = fit.Fitter(vaults, prefs, lambda m: None, agent, translator, dubber, res, gpu, tts_exec,
                         media=lambda vid: data / "youtube" / f"{vid[3:]}.m4a")
+    fitter.describe = lambda yid: vaults.of(a.video).youtube.describe(yid)  # como en la app (vt/app.py)
     tr = vaults.of(a.video).store.open(a.video)
     # la duración natural de cada borrador devuelto (la que habría dejado el doblaje), antes de medir
     cache = scratch / "cache" / f"{a.video}.nat.json"

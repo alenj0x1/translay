@@ -220,6 +220,13 @@ python tools/lab/dub_quality.py --variant base ref-frase --samples podcast panel
 
 Clonar cada frase con su propio audio original como referencia (`ref-frase`, frases de 2,5 s o más) en vez de una referencia por persona, sobre los seis diálogos (2026-11-25): en una primera vuelta la correlación de la entonación con el original pasó de 0,20 a 0,31 en promedio, pero una segunda dio de 0,18 a 0,20, con la naturalidad de 3,74 a 3,70 y el parecido de la voz de 0,563 a 0,550. La ganancia no se sostiene y la voz se parece un poco menos a la persona, así que Translay sigue con una referencia por persona; el modo queda en el lab.
 
+Para juzgar las variantes de oído, `tools/lab/voice_library.py` convierte esos resultados en una biblioteca aparte, con cada muestra una vez por motor en una colección, que se abre en Translay como cualquier otra. `--source muestra=video.mp4@inicio` toma la imagen de ese tramo del video original, y al correrlo otra vez agrega las muestras que terminaron desde entonces.
+
+```powershell
+python tools/lab/voice_library.py --results data/labs/dub_quality --out data/labs/voice_library
+python run.py --no-browser --port 8812 --data-dir data/labs/voice_library --device cpu --voice omnivoice --translator opus-big
+```
+
 ### Laboratorio de doblaje a tiempo
 
 `tools/lab/timed_dub.py` vuelve a doblar frases reales de la biblioteca (de `--data`) con el `Dubber.synthesize` del servidor bajo varias políticas, en `data/labs/timed_dub/<variante>/<video>/`: `fixed` (la duración que se pedía antes: la de la original + 5 %, o 20 caracteres por segundo), `natural` (el ritmo propio de la voz, hasta 1,15× más rápido si no cabe) y `fit` (`natural` con las versiones más cortas que eligió `timed_fit.py`). Por frase mide el ritmo frente al natural (`apuradas` sobre 1,15×, `estiradas` bajo 0,85×), el desborde sobre el espacio, el sonido después de la última palabra (`cola`: tiempos por palabra de Whisper, más de 0,35 s sobre −45 dBFS tras la última palabra, o palabras que no estaban en el texto), los errores de pronunciación y la naturalidad (UTMOS). `tools/lab/timed_fit.py` toma las frases que no caben, hace que cada modelo local escriba 4 versiones más cortas con el prompt de la app, estima su duración con el motor de voz, puntúa su fidelidad con el traductor y elige con `vt/fit.py` › `choose`; `report-<modelo>.md` muestra cada versión para leerla.

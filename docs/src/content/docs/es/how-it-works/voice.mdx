@@ -184,4 +184,13 @@ Medido con `tools/eval_tts.py` en una RTX 4060: 3 diálogos, 9 personas, 18 fras
 
 Como referencia, dos grabaciones de la misma persona dan entre 0,6 y 0,7 de parecido, y personas distintas 0,2 o menos. Con ruido en el video, OmniVoice da 0,76 con música a 10 dB, 0,66 con cafetería a 10 dB y 0,59 con ruido rosa a 5 dB.
 
+Qwen3-TTS 0.6B Base (Apache-2.0) se comparó con `tools/lab/dub_quality.py` sobre los mismos tres diálogos, doblados enteros por el pipeline del servidor (2026-12-22). Estos números no se comparan con los de la tabla de arriba: el parecido se mide en cada frase del doblaje, también en las cortas.
+
+| Motor | Parecido de voz | Error de caracteres (promedio) | GPU de la voz por segundo de video |
+|---|---|---|---|
+| **OmniVoice** | **0,56 a 0,61** | 1,6 a 6,2 % | **0,30 a 0,36 s** |
+| Qwen3-TTS 0.6B | 0,48 a 0,56 | 0,8 a 10,9 % | 1,57 a 2,03 s |
+
+Qwen3-TTS no alcanza a un video que se está viendo, se parece menos a la persona y no tiene una voz propia para la primera frase de alguien a quien todavía no escuchó. Al oír los dos doblajes lado a lado también ganó OmniVoice, así que sigue siendo el motor.
+
 Cada motor vive en su propio entorno (`.venvs/omnivoice`, `.venvs/chatterbox`, `.venvs/voxcpm`) y se elige al arrancar con `--voice`. Con `--voice none` no se dobla. El uso de memoria y los tiempos de carga están en [GPU y reposo](../gpu-and-idle/).

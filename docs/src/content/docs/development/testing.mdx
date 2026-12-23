@@ -220,6 +220,13 @@ python tools/lab/dub_quality.py --variant base ref-frase --samples podcast panel
 
 Cloning each sentence with its own original audio as the reference (`ref-frase`, sentences of 2.5 s or more) instead of one reference per person, on the six dialogues (2026-11-25): in a first round the intonation correlation with the original went from 0.20 to 0.31 on average, but a second round gave 0.18 to 0.20, with naturalness 3.74 to 3.70 and voice similarity 0.563 to 0.550. The gain doesn't hold and the voice resembles the person a little less, so Translay keeps one reference per person; the mode stays in the lab.
 
+To judge the variants by ear, `tools/lab/voice_library.py` turns those results into a library of their own, with each sample once per engine in one collection, that opens in Translay like any other. `--source sample=video.mp4@start` takes the picture of that stretch from the original video, and running it again adds the samples finished since.
+
+```powershell
+python tools/lab/voice_library.py --results data/labs/dub_quality --out data/labs/voice_library
+python run.py --no-browser --port 8812 --data-dir data/labs/voice_library --device cpu --voice omnivoice --translator opus-big
+```
+
 ### Timed dubbing lab
 
 `tools/lab/timed_dub.py` re-dubs real sentences of the library (from `--data`) with the server's `Dubber.synthesize` under several policies, in `data/labs/timed_dub/<variant>/<video>/`: `fixed` (the duration asked before: the original's + 5%, or 20 characters per second), `natural` (the voice's own pace, up to 1.15× faster when it doesn't fit) and `fit` (`natural` with the shorter wordings chosen by `timed_fit.py`). Per sentence it measures the pace against the natural one (`apuradas` over 1.15×, `estiradas` under 0.85×), overflow over the space, sound after the last word (`cola`: Whisper word times, more than 0.35 s above −45 dBFS after the last word, or words that weren't in the text), mispronunciations and naturalness (UTMOS). `tools/lab/timed_fit.py` takes the sentences that don't fit, has each local model write 4 shorter versions with the app's prompt, estimates their duration with the voice engine, scores their faithfulness with the translator and picks with `vt/fit.py` › `choose`; `report-<model>.md` shows every version for reading.

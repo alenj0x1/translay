@@ -41,6 +41,7 @@ material. Las pistas quedan para escucharlas (<muestra>.es.wav).
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -61,7 +62,7 @@ OUT = ROOT / "data" / "labs" / "dub_quality"
 MODELS = ROOT / "data" / "labs" / "models"
 UTMOS_FILE = MODELS / "utmos22_strong_step7459_v1.pt"
 UTMOS_URL = "https://huggingface.co/k2-fsa/TTS_eval_models/resolve/main/mos/utmos22_strong_step7459_v1.pt"
-OMNI_PY = ROOT / ".venvs" / "omnivoice" / "Scripts" / "python.exe"
+OMNI_PY = Path(os.environ.get("TRANSLAY_VENVS") or ROOT / ".venvs") / "omnivoice" / "Scripts" / "python.exe"
 SR = 16000
 MIX_SR = 48000
 SAMPLES = ["podcast", "panel", "friends"]
