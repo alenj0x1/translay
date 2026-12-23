@@ -81,7 +81,7 @@ def whole(out: Path, vid: str, title: str, data: Path, src_id: str, limit: int, 
     segs = sorted(tr["segments"], key=lambda x: x["start"])
     dest = out / "library" / f"{vid}.mp4"
     dest.unlink(missing_ok=True)
-    if limit and limit < len(segs):
+    if limit and limit <= len(segs):
         segs = segs[:limit]
         ffmpeg("-i", media, "-t", round(segs[-1]["end"] + 2, 2), "-c", "copy", "-movflags", "+faststart", dest)
     else:
