@@ -140,6 +140,28 @@ HALLUCINATIONS = {
 CREDITS = {"ko": re.compile(r"^(한글\s*)?자막\s*(제공|by|제작)")}
 
 
+def _speaker_label(words: list[Word]) -> int:
+    """Cuántas palabras del comienzo son una etiqueta de quién habla, como en los subtítulos («MATTHEW RENOVSKY- Yeah»).
+
+    Nadie la dijo: Whisper imita los subtítulos con los que aprendió, a veces con un nombre inventado, y como lo último
+    reconocido va en su prompt la repite en cada frase (9 de 20 en un tramo de entrevista): la traducción la conservaba
+    y la voz la leía. Una sola palabra cuenta si lleva guion y es larga: «JSON- No» o «NOTE: …» pueden ser dichas."""
+    n = 0
+    while n < len(words) and words[n].text.strip() in (">>", ">>>", "-"):
+        n += 1
+    for i, w in enumerate(words[n:n + 4]):
+        raw = w.text.strip()
+        name = raw.rstrip("-–—:")
+        # japonés y coreano no tienen mayúsculas
+        if not name.isupper() or not all(c.isalpha() or c in ".'’" for c in name):
+            return n
+        if raw != name:
+            single = i == 0 and (raw.endswith(":") or len(name) < 5)
+            after = words[n + i + 1].text.strip()[:1] if n + i + 1 < len(words) else "A"
+            return n if single or not after.isupper() else n + i + 1
+    return n
+
+
 def _looped(key: str) -> bool:
     """¿Termina en un mismo trozo de 2 a 4 palabras repetido tres veces? («자막 제공 및 자막 제공 및 자막 제공 및»):
     el bucle típico de Whisper sobre música o ruido."""
@@ -510,6 +532,12 @@ class StreamingTranscriber:
         return len(words) >= 3
 
     def _emit(self, words: list[Word]) -> list[Segment]:
+        n = _speaker_label(words)
+        if n:
+            if n == len(words):
+                return []
+            words[n].start = words[0].start  # Whisper le dio a la etiqueta parte del tiempo de lo que sí se dijo
+            words = words[n:]
         for a, b in zip(words, words[1:]):
             if (a.text.endswith(",") and _norm(b) in LOWER_AFTER_COMMA.get(self.language, ())
                     and b.text.strip()[:1].isupper()):

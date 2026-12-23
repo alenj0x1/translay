@@ -466,3 +466,24 @@ def test_prompt_guard_replaces_unpunctuated_context_and_adds_the_title():
     off = StreamingTranscriber(None, cfg=Config(prompt_guard=False, prompt_hint=False), language="en", hint="T")
     off.context = "lowercase words with no punctuation at all going on and on and on for a while"
     assert off._prompt() == off.context
+
+
+def test_invented_speaker_labels_are_not_part_of_what_was_said():
+    from vt.asr import Word
+
+    def said(text, lang="en"):
+        st = StreamingTranscriber(None, language=lang)
+        segs = st._emit([Word(i * 0.3, i * 0.3 + 0.3, " " + w) for i, w in enumerate(text.split())])
+        return (segs[0].text, segs[0].start, st.context) if segs else None
+
+    # lo que se dijo empieza donde empezaba la etiqueta, y el prompt siguiente ya no la trae
+    assert said("MATTHEW RENOVSKY- Thanks for having us.") == ("Thanks for having us.", 0.0, "Thanks for having us.")
+    assert said("RENOVSKY- Yeah, thanks so much.")[0] == "Yeah, thanks so much."
+    assert said("JOHN SMITH: Welcome back.")[0] == "Welcome back."
+    assert said(">> So, what is next?")[0] == "So, what is next?"
+    assert said("MATTHEW RENOVSKY-") is None
+    # siglas y avisos que sí se dicen
+    for text in ("NASA and IBM- Both agreed.", "NOTE: this is slow.", "JSON- No, YAML.", "We- We do these tutorials.",
+                 "GPT-4 is out.", "OK, UTF- 8 it is.", "API design matters: always."):
+        assert said(text)[0] == text
+    assert said("日本- はい。", "ja")[0].startswith("日本-")
