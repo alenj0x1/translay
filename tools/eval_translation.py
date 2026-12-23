@@ -4,7 +4,7 @@ Imprime la traducción de cada modelo lado a lado y su latencia por frase
 (una frase a la vez, como en vivo). La calidad se juzga leyendo; la tabla
 final resume velocidad y memoria.
 
-    python tools/eval_translation.py --models opus-base opus-big nllb-1.3b madlad-3b
+    python tools/eval_translation.py --models opus-base opus-big madlad-3b
 """
 
 import argparse
@@ -71,7 +71,7 @@ SENTENCES = [
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser()
-    p.add_argument("--models", nargs="+", default=["opus-base", "opus-big", "nllb-1.3b", "madlad-3b"])
+    p.add_argument("--models", nargs="+", default=["opus-base", "opus-big", "madlad-3b"])
     p.add_argument("--compute-type", default=None)
     p.add_argument("--beam", type=int, default=4)
     p.add_argument("--only", type=int, default=0, help="solo las últimas N frases")

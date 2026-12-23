@@ -6,7 +6,6 @@ y corren sobre CTranslate2 (misma GPU que Whisper). Cada traductor sirve un par
 
 * Marian / Opus-MT (Helsinki-NLP): pequeños y muy rápidos. De un par (`en-es`) o
   multilingües con etiqueta de destino al inicio (`>>spa<<`).
-* NLLB-200 (Meta): multilingüe, tokens de idioma (`por_Latn` → `spa_Latn`).
 * MADLAD-400 (Google, T5): multilingüe, prefijo de destino (`<2es>`).
 """
 
@@ -32,7 +31,6 @@ MODELS = {
     "opus-itc": ("marian", "opus:itc-itc", "float16", {(a, b) for a in _ITC for b in _ITC if a != b}),
     "opus-big-en-pt": ("marian", "ooeoeo/opus-mt-tc-big-en-pt-ct2-float16", "float16", {("en", "pt")}),
     "opus-roa-en": ("marian", "opus:roa-eng", "float16", {(a, "en") for a in _ITC}),
-    "nllb-1.3b": ("nllb", "OpenNMT/nllb-200-distilled-1.3B-ct2-int8", "int8_float16", ANY),
     "madlad-3b": ("madlad", "Nextcloud-AI/madlad400-3b-mt-ct2-int8", "int8_float16", ANY),
 }
 
@@ -58,7 +56,7 @@ ROUTES = {
     ("ko", "pt"): {"big": "madlad-3b", "base": "madlad-3b"},
     ("ko", "en"): {"big": "madlad-3b", "base": "madlad-3b"},
 }
-FALLBACK = "madlad-3b"  # Apache-2.0 (NLLB-200 es CC-BY-NC); empata o gana a NLLB en los pares medidos
+FALLBACK = "madlad-3b"  # Apache-2.0
 
 
 _FILES = ["*.json", "*.bin", "*.spm", "*.model", "*.txt"]  # lo que usa CTranslate2 de cada repo
@@ -154,15 +152,12 @@ class CT2Translator:
         elif family == "madlad":
             import sentencepiece as spm
             self._src = self._tgt = spm.SentencePieceProcessor(model_file=str(path / "spiece.model"))
-        elif family == "nllb":
-            from tokenizers import Tokenizer
-            self._tok = Tokenizer.from_file(str(path / "tokenizer.json"))
         else:
             raise ValueError(f"familia desconocida: {family}")
 
     def set_pair(self, src: str, tgt: str):
-        """Mismo modelo, otro par (opus-itc traduce pt→es y es→pt): reglas de texto, token de
-        NLLB y etiqueta de destino de los Marian multilingües."""
+        """Mismo modelo, otro par (opus-itc traduce pt→es y es→pt): reglas de texto y
+        etiqueta de destino de los Marian multilingües."""
         self.src, self.tgt = langs.get(src), langs.get(tgt)
         if self.family == "marian":
             tag = f">>{self.tgt.iso3}<<"
@@ -181,15 +176,9 @@ class CT2Translator:
     def _encode(self, text: str) -> list[str]:
         if self.family == "marian":
             return self._tag + self._src.encode(text, out_type=str) + ["</s>"]
-        if self.family == "madlad":
-            return self._src.encode(f"<2{self.tgt.code}> " + text, out_type=str) + ["</s>"]
-        return [self.src.nllb] + self._tok.encode(text, add_special_tokens=False).tokens + ["</s>"]
+        return self._src.encode(f"<2{self.tgt.code}> " + text, out_type=str) + ["</s>"]  # madlad
 
     def _decode(self, tokens: list[str]) -> str:
-        if self.family == "nllb":
-            tokens = [t for t in tokens if t != self.tgt.nllb]
-            ids = [self._tok.token_to_id(t) for t in tokens]
-            return self._tok.decode([i for i in ids if i is not None])
         return self._tgt.decode(tokens)
 
     # ------------------------------------------------------------- traducción
@@ -197,10 +186,9 @@ class CT2Translator:
         if not texts:
             return []
         src = [self._encode(t) for t in texts]
-        prefix = [[self.tgt.nllb]] * len(texts) if self.family == "nllb" else None
         with self._lock:
             res = self.model.translate_batch(
-                src, target_prefix=prefix, beam_size=self.beam_size,
+                src, beam_size=self.beam_size,
                 max_decoding_length=256, repetition_penalty=1.1, no_repeat_ngram_size=4,
             )
         return [self._decode(r.hypotheses[0]) for r in res]
@@ -208,8 +196,8 @@ class CT2Translator:
     def score(self, sources: list[str], targets: list[str]) -> list[float] | None:
         """Qué tan probable le parece al modelo cada traducción para su original (log-probabilidad media por token):
         cuanto más alta, más fiel. Lo usa vt/fit.py para elegir, entre versiones más cortas, la que conserva el
-        sentido. None para NLLB (no se usa como traductor principal)."""
-        if self.family == "nllb" or not sources:
+        sentido."""
+        if not sources:
             return None
         src = [self._encode(s) for s in sources]
         tgt = [self._tgt.encode(t, out_type=str) for t in targets]
@@ -312,7 +300,7 @@ class Translators:
             name = self.name_for(src)
             t = self._by_lang.get(name)
             if t is None:
-                # los modelos que sirven a varios idiomas se comparten (opus-itc, nllb)
+                # los modelos que sirven a varios idiomas se comparten (opus-itc, madlad)
                 t = load_translator(name, self.device, self.compute_type, src=src, tgt=self.tgt)
                 self._by_lang[name] = t
                 self._ready.add(name)

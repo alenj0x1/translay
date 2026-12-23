@@ -105,6 +105,10 @@ def _main():
     err = apply_self(lim["ram_mb"], lim["threads"])
     if err:
         print(f"[rendimiento] {err}", flush=True)
+    if a.translator and a.translator != "none" and a.translator not in MT_MODELS and "/" not in a.translator \
+            and not Path(a.translator).exists():  # un nombre que ya no existe no puede dejar la app sin arrancar
+        print(f"[traductor] «{a.translator}» no existe: se usa el de cada idioma según el perfil", flush=True)
+        a.translator = None
     cli = {k: v for k, v in vars(a).items() if k in ("model", "device", "compute_type", "beam", "translator", "voice")
            and v is not None}
     # el dispositivo real decide el perfil: con --device cpu (o sin CUDA usable) es como no tener GPU

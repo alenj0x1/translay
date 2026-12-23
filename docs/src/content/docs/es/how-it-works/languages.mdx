@@ -22,7 +22,6 @@ Translay reconoce videos en inglés, portugués, italiano, japonés, coreano y e
 | `code` | ISO 639-1: el de Whisper, la API y los datos guardados. | `pt` |
 | `name` | Nombre en español (los nombres para cada idioma de la interfaz están en `NAMES`). | `portugués` |
 | `iso3` | ISO 639-2: etiquetas de las pistas en FFmpeg y etiqueta de destino de Opus-MT multilingüe (`>>spa<<`). | `por` |
-| `nllb` | Token de NLLB-200, con la escritura. | `por_Latn` |
 | `tts` | Nombre que esperan los motores de voz. | `Portuguese` |
 
 `SOURCES` son los idiomas que se reconocen y se pueden elegir a mano (`en`, `pt`, `it`, `ja`, `ko`, `es`); `TARGETS`, aquellos a los que se traduce y dobla y en los que se puede ver la interfaz (`es`, `en`, `pt`). El italiano, el japonés y el coreano solo son de origen: se traducen y doblan, pero no son destino ni idioma de la interfaz. `target()` es el elegido ahora. Un video se traduce cuando su idioma no es el de destino, está en el registro y la persona no eligió solo transcribirlo.
@@ -66,12 +65,12 @@ Al elegir otro idioma, lo que ya estaba hecho vuelve y lo que falta se traduce y
 
 | Par | Traductor (`big` y `base`) | chrF | Por frase | Frente a |
 |---|---|---|---|---|
-| Inglés → español | Opus-MT tc-big en-es (`opus-big`; `opus-base` en `base`) | 56,7 | | NLLB 55,1, MADLAD 56,7 |
-| Portugués → español | Opus-MT itc-itc (`opus-itc`) | 54,3 | 137 ms | MADLAD 54,5 a 1458 ms, NLLB 53,2 |
-| Español → portugués | Opus-MT itc-itc | 56,1 | 151 ms | MADLAD 57,2 a 1352 ms, NLLB 54,2 |
-| Inglés → portugués | Opus-MT tc-big en-pt (`opus-big-en-pt`) | 71,6 | 117 ms | MADLAD 70,5, NLLB 68,2 |
-| Español → inglés | Opus-MT tc-bible roa-eng (`opus-roa-en`) | 59,9 | 218 ms | MADLAD 60,8, NLLB 59,8 (61,2 con las reglas de texto) |
-| Portugués → inglés | Opus-MT tc-bible roa-eng | 72,4 | 127 ms | MADLAD 72,2, NLLB 72,2 |
+| Inglés → español | Opus-MT tc-big en-es (`opus-big`; `opus-base` en `base`) | 56,7 | | MADLAD 56,7 |
+| Portugués → español | Opus-MT itc-itc (`opus-itc`) | 54,3 | 137 ms | MADLAD 54,5 a 1458 ms |
+| Español → portugués | Opus-MT itc-itc | 56,1 | 151 ms | MADLAD 57,2 a 1352 ms |
+| Inglés → portugués | Opus-MT tc-big en-pt (`opus-big-en-pt`) | 71,6 | 117 ms | MADLAD 70,5 |
+| Español → inglés | Opus-MT tc-bible roa-eng (`opus-roa-en`) | 59,9 | 218 ms | MADLAD 60,8 |
+| Portugués → inglés | Opus-MT tc-bible roa-eng | 72,4 | 127 ms | MADLAD 72,2 |
 | Italiano → español | Opus-MT itc-itc | 52,4 | 208 ms | MADLAD 53,4 a 2039 ms |
 | Italiano → portugués | Opus-MT itc-itc | 57,5 | 195 ms | |
 | Italiano → inglés | Opus-MT tc-bible roa-eng | 61,6 | 164 ms | |
@@ -82,7 +81,7 @@ Al elegir otro idioma, lo que ya estaba hecho vuelve y lo que falta se traduce y
 | Coreano → portugués | MADLAD-400 3B | 52,4 | 1192 ms | |
 | Coreano → inglés | MADLAD-400 3B | 57,9 | 990 ms | Opus-MT tc-big ko-en 55,7 a 96 ms |
 
-Cualquier otro par, o un modelo que no lo soporte, va a `FALLBACK`: MADLAD-400 3B. Reemplazó a NLLB-200, cuya licencia es CC-BY-NC, con Apache-2.0, y empata o gana a NLLB en los pares medidos.
+Cualquier otro par, o un modelo que no lo soporte, va a `FALLBACK`: MADLAD-400 3B. Su licencia es Apache-2.0.
 
 - **Uno en la GPU.** Al pasar a otro idioma, el traductor anterior va a la RAM (vuelve en ~1 s), así la memoria medida en cada [perfil](../../guide/performance/) no crece con los idiomas.
 - **Descarga fuera del hilo de la GPU.** Un traductor que falta en disco se descarga sin frenar el reconocimiento ni la voz de otro video. En vivo, las frases quedan sin traducir y se completan cuando está listo.
@@ -112,10 +111,9 @@ Portugués → español, test, 347 frases, en detalle:
 | Traductor | chrF | Por frase | Frases/s (lotes) | VRAM |
 |---|---|---|---|---|
 | **Opus-MT itc-itc** | 54,3 | 137 ms | 69 | ~0,7 GB |
-| NLLB-200 1.3B | 53,2 (54,3 con las reglas de texto) | 953 ms | 11,7 | ~2 GB |
 | MADLAD-400 3B | 54,5 | 1458 ms | 6,3 | ~3,5 GB |
 
-itc-itc traduce tan bien como MADLAD y diez veces más rápido. Como referencia, inglés → español: opus-big 56,7, opus-base 55,2, NLLB 55,1, MADLAD 56,7.
+itc-itc traduce tan bien como MADLAD y diez veces más rápido. Como referencia, inglés → español: opus-big 56,7, opus-base 55,2, MADLAD 56,7.
 
 Palabras mal reconocidas por Whisper con `tools/lab/langs_asr.py` (FLEURS dev, 120 audios por idioma):
 

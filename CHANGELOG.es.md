@@ -16,13 +16,17 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Personas: quien cambia de micrófono o de sala a mitad del video ya no queda como dos personas con dos voces. Con un cambio simulado, las personas salieron exactas en 24 de 31 casos en vez de 17. Se conservan el nombre y la voz elegidos en «Personas».
 - Datos: un corte de luz o un reinicio forzado ya no deja vacíos la biblioteca, los ajustes o una transcripción. Cada archivo se escribe de forma segura, uno dañado se recupera de su copia y la biblioteca se rearma desde su carpeta si se pierden los dos. Nunca se escribe sobre un archivo que otro programa tiene tomado.
 
+### Quitado
+
+- Traducción: el traductor NLLB-200 (`--translator nllb-1.3b`), cuyos pesos no permiten el uso comercial. Ningún idioma lo usaba por defecto; una instalación que todavía lo pida arranca con el traductor normal de cada idioma.
+
 ### Rendimiento
 
 - Doblaje: la revisión de un video terminado tarda un tercio menos (de 1,5 a 1,0 s por frase, con la misma memoria de video), y el modelo ya no se carga de nuevo cada minuto si nadie más necesita la tarjeta gráfica.
 
 ### Documentación
 
-- El README avisa que el doblaje es para uso no comercial: los pesos del motor de voz (OmniVoice) son CC-BY-NC, igual que los de NLLB-200, un traductor que solo se usa si lo eliges.
+- El README avisa que el doblaje es para uso no comercial: los pesos del motor de voz (OmniVoice) son CC-BY-NC.
 
 ## 1.17.0 · 2026-12-13
 

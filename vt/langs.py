@@ -1,6 +1,6 @@
 """Registro de idiomas: todo lo que cambia de un idioma a otro, como datos.
 
-Cada idioma dice cómo lo llaman los motores (Whisper, NLLB, Opus-MT, FFmpeg) y cómo
+Cada idioma dice cómo lo llaman los motores (Whisper, Opus-MT, FFmpeg) y cómo
 se nombra en la interfaz. Agregar un idioma es agregar una entrada aquí (y sus
 reglas de texto en `vt/textproc.py`, si las tiene); el resto del código no nombra
 idiomas.
@@ -21,17 +21,16 @@ class Lang:
     code: str   # ISO 639-1: el de Whisper, la API y los datos guardados
     name: str   # en español («inglés»); para otros idiomas de interfaz, ver NAMES
     iso3: str   # ISO 639-2/B: metadatos de FFmpeg y etiqueta de Opus-MT multilingüe (>>spa<<)
-    nllb: str   # token de NLLB-200 (escritura incluida)
     tts: str    # nombre que esperan los motores de voz
 
 
 LANGS: dict[str, Lang] = {
-    "en": Lang("en", "inglés", "eng", "eng_Latn", "English"),
-    "es": Lang("es", "español", "spa", "spa_Latn", "Spanish"),
-    "pt": Lang("pt", "portugués", "por", "por_Latn", "Portuguese"),
-    "it": Lang("it", "italiano", "ita", "ita_Latn", "Italian"),
-    "ja": Lang("ja", "japonés", "jpn", "jpn_Jpan", "Japanese"),
-    "ko": Lang("ko", "coreano", "kor", "kor_Hang", "Korean"),
+    "en": Lang("en", "inglés", "eng", "English"),
+    "es": Lang("es", "español", "spa", "Spanish"),
+    "pt": Lang("pt", "portugués", "por", "Portuguese"),
+    "it": Lang("it", "italiano", "ita", "Italian"),
+    "ja": Lang("ja", "japonés", "jpn", "Japanese"),
+    "ko": Lang("ko", "coreano", "kor", "Korean"),
 }
 SOURCES = ("en", "pt", "it", "ja", "ko", "es")
 # su traductor no se baja con el perfil (vt/modelset.py) sino con el primer video en ese idioma:

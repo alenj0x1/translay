@@ -110,7 +110,6 @@ Para el inglés, medido con `tools/eval_translation.py` (39 frases típicas de v
 | Modelo (`--translator`) | Precisión | Mediana por frase | Notas |
 |---|---|---|---|
 | **`opus-big`** | `float16` | 52 ms | Elegido. Español latino natural. Cuantizado a `int8` empeora. |
-| `nllb-1.3b` | `int8_float16` | 347 ms | Natural en giros, con errores propios («darme un like», trato de usted). |
 | `madlad-3b` | `int8_float16` | 557 ms | Calidad similar, 10 veces más lento. |
 
 También existe `opus-base` (Marian más pequeño) y se acepta el repositorio de Hugging Face de cualquier Marian convertido a CTranslate2. `--translator` fuerza un modelo para todos los idiomas que traduce; con `--translator none` no se traduce.

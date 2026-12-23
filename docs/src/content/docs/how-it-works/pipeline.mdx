@@ -110,7 +110,6 @@ For English, measured with `tools/eval_translation.py` (39 typical video sentenc
 | Model (`--translator`) | Precision | Median per sentence | Notes |
 |---|---|---|---|
 | **`opus-big`** | `float16` | 52 ms | Chosen. Natural Latin American Spanish. Quantized to `int8` it gets worse. |
-| `nllb-1.3b` | `int8_float16` | 347 ms | Natural in turns of phrase, with its own errors ("darme un like", formal "usted" address). |
 | `madlad-3b` | `int8_float16` | 557 ms | Similar quality, 10 times slower. |
 
 `opus-base` (a smaller Marian) also exists, and the Hugging Face repository of any Marian converted to CTranslate2 is accepted. `--translator` forces one model for every language it supports; with `--translator none`, nothing is translated.

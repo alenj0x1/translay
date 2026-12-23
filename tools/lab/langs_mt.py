@@ -13,8 +13,8 @@ Measures, per translator and pair:
 
 It also writes typical video sentences (SENTENCES) translated side by side, to read.
 
-    python tools/lab/langs_mt.py --pair pt-es --models opus-itc nllb-1.3b madlad-3b
-    python tools/lab/langs_mt.py --pair en-es --models opus-big nllb-1.3b
+    python tools/lab/langs_mt.py --pair pt-es --models opus-itc madlad-3b
+    python tools/lab/langs_mt.py --pair en-es --models opus-big
 """
 
 import argparse

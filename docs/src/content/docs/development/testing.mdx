@@ -141,12 +141,12 @@ Per file and threshold it prints the word error rate (WER), the percentage of se
 Compares translators on 39 typical video sentences (tutorials, vlogs, idioms and phrasal verbs, Whisper-style output), one at a time like live:
 
 ```sh
-python tools/eval_translation.py --models opus-base opus-big nllb-1.3b madlad-3b
+python tools/eval_translation.py --models opus-base opus-big madlad-3b
 ```
 
 | Option | Default | |
 |---|---|---|
-| `--models` | `opus-base opus-big nllb-1.3b madlad-3b` | Models from `vt/translate.py`. |
+| `--models` | `opus-base opus-big madlad-3b` | Models from `vt/translate.py`. |
 | `--compute-type` | each model's own | CTranslate2 precision (for example `int8` to compare quantizations). |
 | `--beam` | `4` | Search width. |
 | `--only` | `0` | Only the last N sentences. |
@@ -284,7 +284,7 @@ They measure each language with [FLEURS](https://huggingface.co/datasets/google/
 | `mt_real.py` | Real videos whose channel publishes its own Spanish subtitles (in `data/labs/twice/`, outside git): Translay's recognition, the translator and the model's revision, chrF against the official subtitles in 30 s windows, VRAM at each stage and ms per sentence. `--grade` serves a page on 127.0.0.1 to grade, blind and sentence by sentence, the ones the model changed. |
 
 ```sh
-python tools/lab/langs_mt.py --pair pt-es --models opus-itc nllb-1.3b madlad-3b
+python tools/lab/langs_mt.py --pair pt-es --models opus-itc madlad-3b
 python tools/lab/langs_asr.py --langs en pt it ja ko es --models large-v3-turbo:float16 small:int8_float16 -n 120
 python tools/lab/langs_asr.py --models large-v3-turbo:int8_float16 --noise babble:5 pink:5
 python tools/lab/langs_silence.py --langs ja ko --models large-v3-turbo:float16 small:int8_float16

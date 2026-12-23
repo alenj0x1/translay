@@ -35,7 +35,7 @@ BYTES = {
     "Systran/faster-whisper-medium.en": 1_530_000_000, "Systran/faster-whisper-small.en": 486_000_000,
     "Systran/faster-whisper-small": 486_000_000, "Systran/faster-whisper-base.en": 145_000_000,
     "michaelfeil/ct2fast-opus-mt-en-es": 160_000_000, "ooeoeo/opus-mt-tc-big-en-es-ct2-float16": 470_000_000,
-    "opus:itc-itc": 430_000_000, "OpenNMT/nllb-200-distilled-1.3B-ct2-int8": 1_400_000_000,
+    "opus:itc-itc": 430_000_000,
     "Nextcloud-AI/madlad400-3b-mt-ct2-int8": 2_980_000_000, "k2-fsa/OmniVoice": 3_270_000_000,
     "openbmb/VoxCPM2": 4_960_000_000, "ResembleAI/chatterbox": 3_210_000_000,
     "onnx-community/wespeaker-voxceleb-resnet34-LM": 27_000_000,

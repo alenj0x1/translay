@@ -94,10 +94,10 @@ The interface uses no framework or build step: `web/index.html` loads the CSS an
 | `sysaudio.py` | Backup sound while a window or the screen is recorded: every output device with WASAPI *loopback* (ctypes), one Opus file each, so the recording keeps its sound when the browser's comes in silent. |
 | `processor.py` | Server queue: processes saved videos and downloads YouTube ones. State in `data/queue.json`. |
 | `vad.py` | Energy-based voice detector with an adaptive noise floor. |
-| `langs.py` | Language registry: codes and names of each language for Whisper, NLLB, Opus-MT, FFmpeg and the interface. |
+| `langs.py` | Language registry: codes and names of each language for Whisper, Opus-MT, FFmpeg and the interface. |
 | `asr.py` | Whisper (faster-whisper on CTranslate2): audio → words with timestamps, and language detection. |
 | `streaming.py` | Streaming transcription with local agreement: detects the language, confirms words and closes sentences, with rules per language. |
-| `translate.py` | Translators on CTranslate2 (Opus-MT, NLLB, MADLAD) with the same interface, and one per source language (`Translators`). |
+| `translate.py` | Translators on CTranslate2 (Opus-MT, MADLAD) with the same interface, and one per source language (`Translators`). |
 | `opusmt.py` | Prepares official OPUS-MT releases that aren't published for CTranslate2 (download, check, conversion). |
 | `textproc.py` | Text before and after translating: sentences and idioms per source language, form and Latin American conventions. |
 | `glossary.py` | Each library's glossary: terms that aren't translated or have a fixed translation. |

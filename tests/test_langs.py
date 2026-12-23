@@ -22,7 +22,7 @@ def test_registry():
     assert langs.target() in langs.TARGETS and set(langs.SOURCES) <= set(langs.LANGS)
     for code in langs.SOURCES:
         lg = langs.LANGS[code]
-        assert lg.code == code and len(lg.iso3) == 3 and "_" in lg.nllb and lg.name
+        assert lg.code == code and len(lg.iso3) == 3 and lg.name
     assert langs.get("xx").code == langs.DEFAULT_SOURCE and langs.name("pt") == "portugués"
 
 
