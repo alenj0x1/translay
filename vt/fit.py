@@ -397,7 +397,8 @@ class Fitter:
             self._outcome(vid, "final_room")  # queda con final_pending: se retoma más tarde (ya se avisó en la consola)
         except Exception:  # noqa: BLE001 — un video que falla no frena a los demás; queda en app.log
             diag.exception("ajuste.video")
-            self._outcome(vid, "final_fail")
+            if vid not in self._drop:  # la que se detuvo porque el video se rehace no cuenta como fallo del nuevo
+                self._outcome(vid, "final_fail")
         finally:
             self._pending.discard(vid)
             if vid in self._drop:
@@ -465,7 +466,7 @@ class Fitter:
             out["t"][stage] = round(now - lap[0], 1)
             lap[0] = now
         if not tr.data.get("people_pass") and self.media:
-            out["people"] = self._people(vid, tr)
+            out["people"] = self._people(vid, tr, cancelled)
             if cancelled():  # agrupó las frases de antes: las nuevas necesitan su propia pasada
                 tr.data.pop("people_pass", None)
                 tr.save()
@@ -494,7 +495,7 @@ class Fitter:
         return out
 
     # ------------------------------------------------------------ 1. personas
-    def _people(self, vid: str, tr) -> dict:
+    def _people(self, vid: str, tr, cancelled=lambda: False) -> dict:
         from .finish import regroup
         from .processor import decode_audio
 
@@ -508,6 +509,8 @@ class Fitter:
         with self.dubber._lock:
             vv = self.dubber.voices(tr)
             res = regroup(tr, vv, self.dubber.embedder, audio)
+        if cancelled():  # el video se rehace: estas personas son de frases que ya no existen
+            return {}
         tr.save()
         by_id = {s["id"]: s for s in tr.segments}
         for sid in res["changed"]:

@@ -31,6 +31,7 @@ FINAL = 1  # versión de la pasada de personas (tr.data["people_pass"]): subirla
 def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
     """Reagrupa las personas del video y fija la voz de cada una. Devuelve {changed: ids que cambiaron de persona,
     people: cuántas, refs: {persona: archivo}, moved: {número que se unió a otro: el que queda}}. No dobla nada."""
+    run = getattr(tr, "run", 0)
     segs = sorted(tr.segments, key=lambda s: s["start"])
     emb, keep = [], []
     for s in segs:
@@ -39,7 +40,7 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
         emb.append(e)
         if e is not None:
             keep.append(len(emb) - 1)
-    if not keep:
+    if not keep or getattr(tr, "run", 0) != run:  # «Volver a transcribir» mientras se oía el audio: estas frases ya no están
         return {"changed": [], "people": 0, "refs": {}, "moved": {}}
     E = np.array([emb[i] for i in keep], np.float32)
     dur = np.array([segs[i]["end"] - segs[i]["start"] for i in keep])

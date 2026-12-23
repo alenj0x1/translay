@@ -264,7 +264,7 @@ def test_the_final_pass_in_progress_stops_and_another_one_follows(tmp_path):
     queued = []
     f._q = type("Q", (), {"put": staticmethod(queued.append)})()
 
-    def people(vid, t):  # el pedido llega mientras agrupa las personas de la versión anterior
+    def people(vid, t, cancelled):  # el pedido llega mientras agrupa las personas de la versión anterior
         f.drop(vid)
         tr.restart()
         t.data["people_pass"] = 1
@@ -277,3 +277,40 @@ def test_the_final_pass_in_progress_stops_and_another_one_follows(tmp_path):
     f._pending.clear()
     f.drop(VID)  # sin pasada en curso no queda nada marcado
     assert not f._drop
+
+
+def test_asking_while_the_people_are_grouped_leaves_that_step_for_the_new_sentences(tmp_path, monkeypatch):
+    """El pedido llega mientras se oyen las frases de antes: agruparlas buscaba después frases que ya no existen
+    (KeyError) y dejaba marcado que las personas de las nuevas ya estaban."""
+    from vt import diag, processor
+    from vt.dub import VideoVoices
+
+    tr = _old(tmp_path)
+    tr.data.pop("people_pass")
+    tr.data["speakers"] = None
+    f = fit.Fitter.__new__(fit.Fitter)
+    vault = type("V", (), {"store": type("S", (), {"open": staticmethod(lambda vid: tr)}),
+                           "library": Lib(media="/media/lib/a.mp4")})()
+    f.vaults = type("Vs", (), {"of": staticmethod(lambda vid: vault)})()
+    f._pending, f._drop, f._lock = {VID}, set(), threading.Lock()
+    f.enabled, f.notify, f.ready = lambda: True, lambda m: None, lambda vid, busy=None, dub=None: True
+    f._q = type("Q", (), {"put": staticmethod(lambda vid: None)})()
+    (tmp_path / "a.mp4").write_bytes(b"x")
+    f.media = lambda vid: tmp_path / "a.mp4"
+    monkeypatch.setattr(processor, "decode_audio", lambda path: np.ones(int(15 * SR), np.float32))
+    heard = []
+
+    class Emb:
+        def embed(self, a):
+            if not heard:
+                f.drop(VID)
+                tr.restart()
+            heard.append(len(a))
+            return np.eye(8, dtype=np.float32)[0]
+    f.dubber = type("D", (), {"_lock": threading.Lock(), "embedder": Emb(),
+                              "voices": staticmethod(lambda t: VideoVoices(tmp_path / "voices", VID, None))})()
+    errors = []
+    monkeypatch.setattr(diag, "exception", lambda where: errors.append(where))
+    f._one(VID)
+    assert heard and errors == []
+    assert not {"people_pass", "final_pass", "final_fail"} & tr.data.keys()
