@@ -6,14 +6,23 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 ## Unreleased
 
+### Added
+
+- Library: **Mejorar doblaje** (Improve dubbing). The videos dubbed before the final pass existed get it too, without processing them again: on opening one, or for many at once from the selection and the menu of a video or a collection. It brings back the full translation of the sentences an earlier version had cut too short and reviews them all.
+
 ### Fixed
 
 - Translation: each person keeps one way of addressing people. A general "you" («if you want to use TypeScript…») stays as «tú», and only what is said to several people («you guys», «those of you», the audience) uses «ustedes». Before, the same person switched between both within a video: the form each one uses most went from covering 69% of their sentences to 88%.
 - People: someone who changes microphone or room halfway through a video no longer ends up as two people with two voices. With a simulated change, the right people came out in 24 of 31 cases instead of 17. The name and voice chosen in «Personas» are kept.
+- Data: a power cut or a forced restart no longer leaves the library, the settings or a transcript empty. Each file is written safely, a damaged one is restored from its copy, and the library is rebuilt from its folder if both are lost. A file held by another program is never written over.
 
 ### Performance
 
 - Dubbing: the review of a finished video takes a third less time (1.5 to 1.0 s per sentence, same video memory), and the model is no longer loaded again every minute when nobody else needs the graphics card.
+
+### Documentation
+
+- The README says that dubbing is for non-commercial use: the weights of the voice engine (OmniVoice) and of the NLLB-200 translator are CC-BY-NC.
 
 ## 1.17.0 · 2026-12-13
 

@@ -276,6 +276,8 @@ npm --prefix desktop ci && npm --prefix desktop run build   # installer (Node.js
 
 ## Credits
 
+> **Dubbing is for non-commercial use.** Translay's code is MIT, but the weights of the voice engine ([OmniVoice](https://huggingface.co/k2-fsa/OmniVoice)) are CC-BY-NC, and so are those of the NLLB-200 translator: they can't be used to dub videos for a monetized channel, for clients or inside a paid service. The app downloads them from Hugging Face; they are not part of this repository.
+
 Translay uses third-party models and tools as its engines, each under its own license: [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and Whisper, [Opus-MT](https://github.com/Helsinki-NLP/Opus-MT) (the Portuguese and Italian model, [OPUS-MT itc-itc](https://github.com/Helsinki-NLP/Tatoeba-Challenge) by Helsinki-NLP, is CC-BY-4.0), NLLB-200, [OmniVoice](https://github.com/k2-fsa/OmniVoice), [WeSpeaker](https://github.com/wenet-e2e/wespeaker), [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet) and [yt-dlp](https://github.com/yt-dlp/yt-dlp). The installer includes [uv](https://github.com/astral-sh/uv) (MIT or Apache-2.0), Python from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) (PSF), [FFmpeg](https://ffmpeg.org/) (build by [Gyan Doshi](https://www.gyan.dev/ffmpeg/builds/), GPL-3.0) and [Node.js](https://nodejs.org/) (MIT), with their licenses in the installation's `tools` folder. The app uses [Tauri](https://tauri.app/) and the [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) font (SIL OFL 1.1).
 
 ## License
