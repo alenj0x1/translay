@@ -243,7 +243,7 @@ python tools/lab/timed_dub.py --data C:/Users/yo/Videos/Translay --videos yt_Sxd
 
 `tools/lab/revise_cut.py` revisa de nuevo las frases que el reconocimiento cortó a la mitad, con y sin la siguiente a la vista, y cuenta cuántas repiten lo que dice.
 
-`tools/lab/names.py` revisa cómo quedan escritos los nombres que se dicen en un video, contra una lista revisada a mano (`names_gold.json`): `list` muestra los nombres encontrados en cada video, `asr` y `silence` los prueban en el prompt de Whisper, y `revise` corre la revisión de la pasada final con y sin ellos. `tools/lab/address.py` hace lo mismo con «tú» y «ustedes» sobre frases etiquetadas, y `tools/lab/final_speed.py` mide la pasada final entera, paso por paso, en una copia de un video de la biblioteca.
+`tools/lab/names.py` revisa cómo quedan escritos los nombres que se dicen en un video, contra una lista revisada a mano (`names_gold.json`): `list` muestra los nombres encontrados en cada video, `asr` y `silence` los prueban en el prompt de Whisper, y `revise` corre la revisión de la pasada final con y sin ellos. `tools/lab/address.py` hace lo mismo con «tú» y «ustedes» sobre frases etiquetadas, y `tools/lab/final_speed.py` mide la pasada final entera, paso por paso, en una copia de un video de la biblioteca. `tools/lab/revise_speed.py` cronometra solo la revisión de traducciones, sin descansos, con distintas opciones de llama-server y con el reloj de la tarjeta sostenido o no (`--clock`).
 
 ### Labs de hardware
 

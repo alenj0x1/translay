@@ -23,9 +23,10 @@ import queue
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
-from . import agent, hardware, i18n, jsonio, llm
+from . import agent, gpuclock, hardware, i18n, jsonio, llm
 from . import diag
 
 IDLE_S = 300
@@ -392,11 +393,17 @@ class AgentService:
         cuesta cargar y soltar el modelo.
         Si el servidor atiende varios a la vez (plan["slots"]), van en tandas de ese tamaño: la GPU lee los prompts de
         la tanda juntos, y el descanso se cuenta por tanda (pedidos a la vez descansando cada uno por su lado dejaban
-        la GPU sin pausa)."""
+        la GPU sin pausa).
+        En una tarjeta dedicada, el reloj no baja mientras dura (gpuclock): el driver no toma las tandas por carga, y
+        el descanso dura lo que el trabajo, así que ir lento se pagaba dos veces."""
+        plan = plan or self.choose()
+        with gpuclock.hold() if plan.get("plan") in FIT_PLANS else nullcontext():
+            return self._complete(vid, prompts, max_tokens, temperature, cancelled, plan, budget_s, yield_now)
+
+    def _complete(self, vid, prompts, max_tokens, temperature, cancelled, plan, budget_s, yield_now) -> list[str]:
         out: list[str] = []
         t0 = time.monotonic()
         with self.lock:
-            plan = plan or self.choose()
             srv = self._ensure(vid, plan)
             n = max(1, getattr(srv, "slots", 1))
 

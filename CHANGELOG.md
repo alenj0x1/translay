@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Performance
+
+- Final pass: reviewing the translations takes about a third less time on NVIDIA cards (from 155 to 102 s over 115 sentences on an RTX 4060). The driver left the card at little more than half its speed while the model worked; now its clock stays up during that work, and the desktop stays smoother too.
+
 ## 1.18.2 · 2026-12-23
 
 ### Fixed

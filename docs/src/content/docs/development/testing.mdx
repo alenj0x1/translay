@@ -243,7 +243,7 @@ python tools/lab/timed_dub.py --data C:/Users/me/Videos/Translay --videos yt_Sxd
 
 `tools/lab/verify_short.py` asks the model in several ways whether a shortened sentence lost an idea and, with the labels of a person, counts the losses each way catches.
 
-`tools/lab/names.py` checks how the names said in a video end up written, against a list reviewed by hand (`names_gold.json`): `list` shows the names found for each video, `asr` and `silence` try them in Whisper's prompt, and `revise` runs the final pass's revision with and without them. `tools/lab/address.py` does the same for «tú» and «ustedes» over labeled sentences, and `tools/lab/final_speed.py` times the whole final pass, step by step, on a copy of a library video.
+`tools/lab/names.py` checks how the names said in a video end up written, against a list reviewed by hand (`names_gold.json`): `list` shows the names found for each video, `asr` and `silence` try them in Whisper's prompt, and `revise` runs the final pass's revision with and without them. `tools/lab/address.py` does the same for «tú» and «ustedes» over labeled sentences, and `tools/lab/final_speed.py` times the whole final pass, step by step, on a copy of a library video. `tools/lab/revise_speed.py` times only the review of the translations, without rests, with different llama-server options and with the card's clock held or not (`--clock`).
 
 ### Hardware labs
 
