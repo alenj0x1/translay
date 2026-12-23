@@ -8,6 +8,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 
 ### Arreglado
 
+- Traducción: cada persona mantiene un solo trato. Un «you» general («if you want to use TypeScript…») queda en «tú», y solo lo dicho a varios («you guys», «those of you», el público) va con «ustedes». Antes, la misma persona pasaba de uno a otro en un video: la forma que más usa cada una pasó de cubrir el 69 % de sus frases al 88 %.
 - Personas: quien cambia de micrófono o de sala a mitad del video ya no queda como dos personas con dos voces. Con un cambio simulado, las personas salieron exactas en 24 de 31 casos en vez de 17. Se conservan el nombre y la voz elegidos en «Personas».
 
 ## 1.17.0 · 2026-12-13

@@ -8,6 +8,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 ### Fixed
 
+- Translation: each person keeps one way of addressing people. A general "you" («if you want to use TypeScript…») stays as «tú», and only what is said to several people («you guys», «those of you», the audience) uses «ustedes». Before, the same person switched between both within a video: the form each one uses most went from covering 69% of their sentences to 88%.
 - People: someone who changes microphone or room halfway through a video no longer ends up as two people with two voices. With a simulated change, the right people came out in 24 of 31 cases instead of 17. The name and voice chosen in «Personas» are kept.
 
 ## 1.17.0 · 2026-12-13

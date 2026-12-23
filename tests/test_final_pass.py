@@ -359,8 +359,8 @@ def test_a_sentence_said_to_the_audience_is_moved_to_plural():
     assert f._address("v", tr, {}, lambda: False) == 1
     assert tr.segments[0]["translation"].startswith("Pero si están viendo")
     assert tr.segments[1]["translation"] == "Me alegro de conocerte, Michael."
-    assert asked == [2, 1]  # la tercera no le habla a nadie: ni se pregunta
-    assert f._address("v", tr, {}, lambda: False) == 0 and asked == [2, 1]  # ya preguntadas
+    assert asked == [1, 1]  # solo se pregunta por la que puede ser al público
+    assert f._address("v", tr, {}, lambda: False) == 0 and asked == [1, 1]  # ya preguntada
 
 
 def test_a_slow_speaker_gets_a_slower_dub_up_to_what_they_speak():
@@ -389,9 +389,55 @@ def test_moving_to_plural_never_changes_who_does_what():
     assert revise.plural_only("Si no puedes asistir, espero que te des una idea y aprendas algo.",
                               "Si no pueden asistir, espero que se den una idea y aprendan algo.")
     assert not revise.plural_only("Ser muy eficiente con el contexto.", "Ser muy eficientes con el contexto.")
-    assert not revise.needs_address("You know, I was creating skills and finding it hard.")
-    assert not revise.needs_address("Thank you so much for joining us.")
-    assert revise.needs_address("If you are watching this, this is a live show.")
+    assert revise.plural_only("Imagínate esto.", "Imagínense esto.")
+    assert not revise.plural_only("Estamos listos.", "Están listos.")
+
+
+def test_only_what_is_clearly_said_to_several_people_can_move_to_plural():
+    """El «you» general de quien explica algo queda en «tú» aunque el modelo diga GROUP: pasarlo a plural dejaba a la
+    misma persona entre «tú» y «ustedes»."""
+    from vt.revise import several
+
+    for t in ["When you guys bought Mosaic, it was a surprise.", "For those of you who are new, welcome.",
+              "I have one favour to ask all of you."]:
+        assert several(t) == "yes", t
+    for t in ["If you are watching this, this is a live show.", "Let us take you to a game.",
+              "I will show you all the tools.", "I can give you two examples."]:
+        assert several(t) == "ask", t
+    for t in ["If you want to use TypeScript, you should use Mastra.", "Very glad to meet you, Michael.",
+              "You know, I was creating skills and finding it hard.", "Some of your tests fail.",
+              "Everyone starts with a thing and scales up.", "We are building crazy things."]:
+        assert several(t) == "", t
+
+
+def test_a_sentence_said_to_several_people_moves_to_plural_without_asking_who():
+    import threading
+
+    from vt import fit
+
+    class Tr:
+        lang, target, data, _lock = "en", "es", {"name": "A talk"}, threading.Lock()
+        segments = [{"id": 1, "start": 0.0, "text": "What do those of you with experience think?",
+                     "translation": "¿Qué piensas si tienes experiencia?", "rev": {"draft": "x"}},
+                    {"id": 2, "start": 3.0, "text": "If you want more functionality, make another class.",
+                     "translation": "Si quieres más funciones, crea otra clase.", "rev": {"draft": "x"}}]
+
+        def save(self):
+            pass
+
+    kinds = []
+
+    def ask(vid, prompts, plan, cancelled, **kw):
+        kinds.append(kw["max_tokens"])
+        return ["¿Qué piensan si tienen experiencia?" for _ in prompts]
+
+    f = fit.Fitter.__new__(fit.Fitter)
+    f._ask, f.notify = ask, lambda m: None
+    tr = Tr()
+    assert f._address("v", tr, {}, lambda: False) == 1
+    assert tr.segments[0]["translation"] == "¿Qué piensan si tienen experiencia?"
+    assert tr.segments[1]["translation"] == "Si quieres más funciones, crea otra clase."
+    assert kinds == [200]  # nada que preguntar: el inglés ya lo dice
 
 
 def test_a_voice_without_an_estimate_speaks_at_its_own_pace():

@@ -66,10 +66,14 @@ def main():
         for c in cases:
             c["who"] = ""
             c["step"] = c["new"]
-            if revise.needs_address(c["src"]):
-                res = srv.chat(revise.address_prompt(c["title"], c["before"], c["src"], c["after"]), max_tokens=4,
-                               temperature=0.0, chat_template_kwargs={"enable_thinking": False})
-                c["who"] = res["text"].strip().split()[0].upper() if res["text"].strip() else ""
+            hint = revise.several(c["src"])
+            if hint:
+                if hint == "ask":
+                    res = srv.chat(revise.address_prompt(c["title"], c["before"], c["src"], c["after"]), max_tokens=4,
+                                   temperature=0.0, chat_template_kwargs={"enable_thinking": False})
+                    c["who"] = res["text"].strip().split()[0].upper() if res["text"].strip() else ""
+                else:
+                    c["who"] = "GROUP"
                 if revise.is_group(c["who"]):
                     res = srv.chat(revise.plural_prompt(c["src"], c["new"], "es"), max_tokens=200, temperature=0.0,
                                    chat_template_kwargs={"enable_thinking": False})

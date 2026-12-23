@@ -62,12 +62,22 @@ _YOU_EN = re.compile(r"\b(you|your|yours|yourself|yourselves)\b", re.I)
 
 # muletillas y fórmulas que no le hablan a nadie en particular: «you know» en una charla de dos quedaba «ya saben»
 _FILLER = re.compile(r"\b(you know|you see|mind you|if you will|thank you|see you)\b", re.I)
+# A quién le habla lo dice el inglés, no solo el modelo: también responde GROUP al «you» general de quien explica algo
+# («if you want to use TypeScript, you should…»), y pasarlo a plural dejaba a la misma persona entre «tú» y «ustedes»
+# (en 10 personas de 7 videos, la forma que más usa cada una cubría el 69 % de sus frases; ahora el 88 %).
+_SEVERAL = re.compile(r"\b(you guys|y'all|you folks|(?:all|each|many|some|those|both|most|any|none) of you|yourselves)\b",
+                      re.I)
+_MAYBE = re.compile(r"\b(you all|you two|guys|folks|everyone|everybody|ladies and gentlemen|watching|tuning in|tune in|"
+                    r"subscribe|listeners|viewers|audience|join us|joining us|let us (?:take|show|know)|"
+                    r"(?:we'll|we will) show you|showed you)\b", re.I)
 
 
-def needs_address(src: str) -> bool:
-    """Frases en que vale la pena preguntar: el original le habla a alguien («you», sin contar las muletillas). La
-    respuesta es una palabra."""
-    return bool(_YOU_EN.search(_FILLER.sub(" ", src)))
+def several(src: str) -> str:
+    """¿La frase le habla a varios? "yes": lo dice sin dudas («you guys», «those of you»); "ask": puede ser al público
+    («if you're watching this»), se le pregunta al modelo; "": a una persona o a cualquiera, queda en «tú»."""
+    if _SEVERAL.search(src):
+        return "yes"
+    return "ask" if _MAYBE.search(src) and _YOU_EN.search(_FILLER.sub(" ", src)) else ""
 
 
 def address_prompt(title: str, before: list[str], src: str, after: list[str] | None = None) -> list[dict]:
@@ -95,6 +105,14 @@ def _words(t: str) -> list[str]:
     return [_norm(w) for w in re.findall(r"\w+", t)]
 
 
+def _agree(o: str, n: str) -> bool:
+    """Un par que solo concuerda con el paso a plural: el pronombre pegado al verbo («basándote» → «basándose»,
+    «imagínate» → «imagínense») o el adjetivo («abrumado» → «abrumados»)."""
+    if len(o) > 4 and o.endswith("te") and n in (o[:-2] + "se", o[:-3] + "anse", o[:-3] + "ense"):
+        return True
+    return len(o) >= 4 and n == o + "s" and not o.endswith("s")
+
+
 def plural_only(old: str, new: str) -> bool:
     """La reescritura a plural cambió solo lo que le habla al oyente. En una charla, «I was creating skills… I was
     finding it difficult» pasó de «estaba creando… me resultaba» a «estaban creando… les resultaba»: cambió quién
@@ -105,7 +123,8 @@ def plural_only(old: str, new: str) -> bool:
     a, b = _words(old), _words(new)
 
     def second(w: str) -> bool:
-        return w in _SECOND or (len(w) >= 3 and w.endswith("s"))  # «des», «vas», «das»
+        # «des», «vas», «das»; «estamos» no: es «nosotros»
+        return w in _SECOND or (len(w) >= 3 and w.endswith("s") and not w.endswith("mos"))
 
     def plural(w: str, like: str | None) -> bool:
         if w in _PLURAL_WORDS:
@@ -113,16 +132,22 @@ def plural_only(old: str, new: str) -> bool:
         return (w.endswith(("n", "nse", "nme", "nlo", "nla", "nles", "nnos")) and
                 (like is None or w[:2] == like[:2]))  # «des» → «den»: la raíz puede cambiar en la tercera letra
 
+    spoke = False  # «eficiente» → «eficientes» sola no es hablarle a nadie: tiene que cambiar algo de «tú»
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
         olds, news = a[i1:i2], b[j1:j2]
+        if len(olds) == len(news):  # palabra por palabra: las que solo concuerdan no cuentan en contra
+            spoke = spoke or any(o.endswith("te") and _agree(o, n) and n != o + "s" for o, n in zip(olds, news))
+            left = [(o, n) for o, n in zip(olds, news) if not _agree(o, n)]
+            olds, news = [o for o, _ in left], [n for _, n in left]
+        spoke = spoke or bool(olds or news)
         if any(not second(w) for w in olds):
             return False
         for k, w in enumerate(news):
             if not plural(w, olds[k] if k < len(olds) else (olds[-1] if olds else None)):
                 return False
-    return True
+    return spoke
 
 
 def is_group(answer: str) -> bool:

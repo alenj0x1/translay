@@ -513,22 +513,26 @@ class Fitter:
         return done
 
     def _address(self, vid: str, tr, plan: dict, cancelled) -> int:
-        """El trato: en cada frase revisada que le habla a alguien («you»), pregunta si es a una persona o a varias (el
-        público del video); si es a varias, la pasa a plural sin cambiar nada más (vt/revise.py, tools/lab/address.py).
-        Queda anotado en rev["addr"] para no preguntar de nuevo."""
+        """El trato: una frase revisada que le habla a varios pasa a plural sin cambiar nada más. Lo dice el inglés
+        («you guys», «those of you») o, si puede ser al público («if you're watching this»), se le pregunta al modelo
+        (revise.several, tools/lab/address.py). El «you» general queda en «tú»: un solo trato por persona. Queda anotado
+        en rev["addr"] para no pedirlo de nuevo."""
         from . import revise
 
         title = getattr(self, "_title", "") or tr.data.get("name", "")
         order = sorted(tr.segments, key=lambda s: s["start"])
         todo = [(i, s) for i, s in enumerate(order) if s.get("rev") and not s.get("manual") and "addr" not in s["rev"]
-                and revise.needs_address(s["text"])]
+                and revise.several(s["text"])]
         if not todo or cancelled() or tr.lang != "en" or tr.target not in revise.PLURAL:
             return 0
+        doubt = [(i, s) for i, s in todo if revise.several(s["text"]) == "ask"]
         prompts = [revise.address_prompt(title, [x["text"] for x in order[max(0, i - revise.CONTEXT):i]], s["text"],
-                                         [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]) for i, s in todo]
-        who = self._ask(vid, prompts, plan, cancelled, max_tokens=4, temperature=0.0)
+                                         [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]) for i, s in doubt]
+        said = self._ask(vid, prompts, plan, cancelled, max_tokens=4, temperature=0.0) if prompts else []
         if cancelled():
             return 0
+        told = {s["id"]: w for (_, s), w in zip(doubt, said)}
+        who = [told.get(s["id"], "") if revise.several(s["text"]) == "ask" else "GROUP" for _, s in todo]
         asked = {s["id"]: s["translation"] for _, s in todo}
         group = [s for (_, s), w in zip(todo, who) if revise.is_group(w)]
         fixed = self._ask(vid, [revise.plural_prompt(s["text"], s["translation"], tr.target) for s in group], plan,
