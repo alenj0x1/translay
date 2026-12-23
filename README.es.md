@@ -44,6 +44,7 @@ Traduce y dobla videos entre inglés, español y portugués, y desde el italiano
 - **Doblaje con la voz de cada persona**: OmniVoice clona su voz a partir de sus mejores frases (hasta 8 s, limpiadas con DeepFilterNet si tienen ruido). Cada frase calza en su espacio (duración pedida al motor y WSOLA de respaldo, sin cambiar el tono) y suena al mismo volumen que el original.
 - **Sincronizada**: desfase mediano de 0,08 s entre la voz y la imagen.
 - **Fondo sin la voz original**: al terminar de doblar un video, su música y sus efectos se separan de la voz (CDX23 en la GPU) y la voz doblada suena sobre ellos: ya no se oye el idioma original debajo (de unos −17 dB a entre −34 y −59 dB en los diálogos de prueba).
+- **Pasada final**: al terminar un video, el modelo del agente relee todas las traducciones con lo que se dijo antes y después, corrige los nombres mal oídos y el trato de cada persona, y acorta solo las frases que no caben, sin perder ideas. Lo que cambia se vuelve a doblar (necesita el agente en la tarjeta gráfica).
 - **Lo hecho no se rehace**: cada video se reconoce por una huella de su contenido. Si cambia la traducción, la persona o el motor de voz, solo esas frases se vuelven a doblar.
 
 ### Reproductor
@@ -77,6 +78,7 @@ Traduce y dobla videos entre inglés, español y portugués, y desde el italiano
 - **Búsqueda** de videos por título o canal, de colecciones y canales por nombre, y de todo lo que se dice (original, traducción y comentarios, sin importar tildes), en grupos separados.
 - **Glosario** por biblioteca: términos que no se traducen o que siempre se traducen igual; al cambiarlo, se re-traduce lo ya hecho y se rehace la voz.
 - **Selección múltiple** para abrir, procesar, exportar, mover o eliminar; menú contextual en todo.
+- **Videos ya procesados**: «Mejorar doblaje» les da la pasada final sin procesarlos de nuevo, y «Volver a transcribir» rehace uno desde su audio conservando tus comentarios, correcciones, nombres y voces.
 - **Papelera de 30 días**: eliminar videos, vaciar o eliminar una biblioteca se puede deshacer al momento o restaurar después, con sus traducciones, voces, descargas y colecciones. Vaciar y eliminar una biblioteca piden escribir su nombre.
 - Banners y distintivos con un **campo de puntos** de su color por colección y biblioteca; modo claro y oscuro (por biblioteca); interfaz adaptada al celular.
 

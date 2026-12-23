@@ -44,6 +44,7 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 - **Dubbing in each person's voice**: OmniVoice clones their voice from their best sentences (up to 8 s, cleaned with DeepFilterNet if noisy). Each sentence fits its slot (duration requested from the engine with WSOLA as a fallback, without changing pitch) and plays at the same volume as the original.
 - **In sync**: median offset of 0.08 s between voice and picture.
 - **Background without the original voice**: when a video finishes dubbing, its music and effects are separated from the voice (CDX23 on the GPU), and the dubbed voice plays over them: the original language is no longer heard underneath (from about −17 dB to between −34 and −59 dB in the test dialogues).
+- **Final pass**: when a video finishes, the agent's model reads every translation again with what was said before and after, fixes misheard names and how each person addresses others, and shortens only the sentences that don't fit, without losing ideas. What changes is dubbed again (it needs the agent on the graphics card).
 - **Finished work is never redone**: each video is identified by a fingerprint of its content. If the translation, the person or the voice engine changes, only those sentences are dubbed again.
 
 ### Player
@@ -77,6 +78,7 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 - **Search** videos by title or channel, collections and channels by name, and everything that is said (original, translation and comments, ignoring accents), in separate groups.
 - **Glossary** per library: terms that are not translated or are always translated the same way; when you change it, what is already done is re-translated and the voice is redone.
 - **Multi-select** to open, process, export, move or delete; context menu everywhere.
+- **Videos already processed**: **«Mejorar doblaje»** (Improve dubbing) gives them the final pass without processing them again, and **«Volver a transcribir»** (Transcribe again) redoes one from its audio, keeping your comments, corrections, names and voices.
 - **30-day trash**: deleting videos, or emptying or deleting a library, can be undone right away or restored later, with their translations, voices, downloads and collections. Emptying and deleting a library require typing its name.
 - Banners and badges with a **dot field** in its own color per collection and library; light and dark mode (per library); phone-friendly interface.
 

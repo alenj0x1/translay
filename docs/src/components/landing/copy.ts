@@ -175,7 +175,7 @@ const es = {
     steps: [
       ["ear", "Escucha", "Reconoce lo que se dice y detecta el idioma en los primeros segundos."],
       ["fingerprint", "Sabe quién habla", "Una huella de voz por persona las separa, aunque haya ruido."],
-      ["language", "Traduce", "Un traductor por par de idiomas, con una capa propia para el español latinoamericano."],
+      ["language", "Traduce", "Un traductor por par de idiomas, con una capa propia para el español latinoamericano. Al terminar, relee todo con contexto y corrige los nombres."],
       ["wave-sine", "Clona su voz", "Toma sus mejores frases, las limpia de ruido y dice la traducción con su voz."],
       ["clock", "La pone en su lugar", "Cada frase dura lo que su espacio, sin cambiar el tono."],
     ],
@@ -407,7 +407,7 @@ const en: typeof es = {
     steps: [
       ["ear", "Listens", "Recognizes what is said and detects the language in the first seconds."],
       ["fingerprint", "Knows who speaks", "A voiceprint per person tells them apart, even with noise."],
-      ["language", "Translates", "A translator per language pair, with its own layer for Latin American Spanish."],
+      ["language", "Translates", "A translator per language pair, with its own layer for Latin American Spanish. At the end it reads everything again in context and fixes the names."],
       ["wave-sine", "Clones their voice", "Takes their best sentences, cleans the noise and says the translation in their voice."],
       ["clock", "Puts it in place", "Each sentence lasts as long as its slot, without changing pitch."],
     ],
