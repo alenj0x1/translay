@@ -119,6 +119,7 @@ Las colecciones automáticas (recientes, todos, canales, categorías) no se guar
 | `mode` | `translate` o `transcribe` (solo transcribir). Si falta, un video en español solo se transcribe y cualquier otro se traduce. |
 | `segments` | Frases en orden: `id`, `start`, `end`, `text` (en el idioma del video), `translation`, `tr_model`, `speaker`, `orig_db` (sonoridad del original) y `dub` (voz: `file`, `dur`, `rate`, `gpu`, `engine`, `voice`, `text`). |
 | `covered` | Rangos `[inicio, fin]` ya procesados, silencios incluidos; se unen si están a menos de 0,25 s. |
+| `run`, `carry`, `old_audio` | «Volver a transcribir»: cuántas veces se pidió (lo que seguía en curso de la anterior se descarta), los comentarios y correcciones a mano que esperan sus frases nuevas, y hasta qué frase sobran las voces anteriores. Los dos últimos desaparecen al terminar. |
 | `speakers` | Estado de la diarización: centroides de cada persona, alias de las que se unieron y el siguiente id. |
 | `speaker_names` | Nombre de cada persona («Personas»). |
 | `voice_map` | Voz que usa cada persona si elegiste otra: el número de otra persona o `p:<id>` de una persona guardada. |

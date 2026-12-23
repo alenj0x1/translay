@@ -35,7 +35,12 @@ def run(t):
     page.evaluate("state.ws.send(JSON.stringify({ type: 'prefs_set', key: 'theme_mode', value: 'oscuro' }))")
     page.evaluate("state.ws.send(JSON.stringify({ type: 'lib_register', id: 'e2epub00001', title: 'x' }))")
     page.evaluate("state.ws.send(JSON.stringify({ type: 'final_pass', videos: ['e2epub00001'] }))")
+    # (el registro anota hasta 3 por sesión: este se mira en la respuesta)
+    page.evaluate("""state.ws.addEventListener('message', (e) => { if (typeof e.data === 'string' && e.data.includes('"denied"'))
+        (window.e2eDenied ||= []).push(JSON.parse(e.data).what); });
+        state.ws.send(JSON.stringify({ type: 'retranscribe', video: 'e2epub00001' }))""")
     page.wait_for_timeout(800)
+    t.check("«Volver a transcribir» negado a un invitado", "retranscribe" in page.evaluate("window.e2eDenied || []"))
     t.check("el servidor no cambió el tema del dueño", page.evaluate("prefs.theme_mode") != "oscuro")
     t.check("«Mejorar doblaje» negado a un invitado", any("permiso.final_pass" in x for x in t.server.errors_since(0)))
     t.check("un invitado no ve videos por mejorar", not page.evaluate("Object.values(lib.videos).some((v) => v.final)"))

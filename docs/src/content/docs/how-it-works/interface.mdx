@@ -158,6 +158,7 @@ Live audio goes over the same WebSocket as a binary message: little-endian `floa
 | `watch {video, t}`, `unwatch` | The saved video being watched: the queue processes it first. |
 | `youtube`, `playlist`, `yt_batch` | Import one or several links; `playlist` and `yt_batch` take `lang` (`auto` detects it) and `mode`. |
 | `video_lang {video, lang?, mode?}` | Changes the language spoken (redoes what was recognized) and/or the mode: `translate` or `transcribe` (deletes nothing). |
+| `retranscribe {video}` | Erases what was recognized and processes the video again from its audio (owner only). It answers `retranscribing {video, ok}`: `ok` is false if the audio is no longer on this computer, and nothing is erased. |
 | `library`, `lib_*`, `coll_*` | Library and collections. |
 | `vault_*` | Libraries: open, create, edit, move videos. |
 | `queue_*` | Queue: add, remove, pause, resume, clear, download the full video. |

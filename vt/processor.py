@@ -646,11 +646,11 @@ class Processor:
         st = StreamingTranscriber(self.asr, language=tr.lang, hint=hint)
         # solo transcribir (lo eligió la persona o ya está en español): sin traducción, personas ni voz
         dubber = self.dubber if tr.translates else None
-        key = (tr.lang, tr.mode)
+        key = (tr.lang, tr.mode, tr.run)
 
         def stop(span_start: float, pos: float) -> bool:
-            # cambió el idioma (lo hecho se borró) o el modo: se empieza de nuevo
-            return (tr.lang, tr.mode) != key or self._interrupt(vid, span_start, pos)
+            # cambió el idioma o se pidió volver a transcribir (lo hecho se borró), o cambió el modo: se empieza de nuevo
+            return (tr.lang, tr.mode, tr.run) != key or self._interrupt(vid, span_start, pos)
         dubs = []
         inflight: set[int] = set()  # frases con voz en camino
         voice_end = [start]  # fin de la última frase con voz de este trabajo
@@ -689,7 +689,7 @@ class Processor:
             return True
 
         def handle(events):
-            if (tr.lang, tr.mode) != key:  # cambió el idioma o el modo: lo de este trabajo ya no vale
+            if (tr.lang, tr.mode, tr.run) != key:  # como en stop: lo de este trabajo ya no vale
                 return
             for ev in events:
                 if not isinstance(ev, Segment):
@@ -766,7 +766,27 @@ class Processor:
             if not f.cancelled():
                 f.result()
         covered = sum(b - a for a, b in tr.covered)
-        return covered >= dur - 2
+        done = covered >= dur - 2
+        if done and tr.run == key[2]:
+            self._settle(vid, tr)
+        return done
+
+    def _settle(self, vid: str, tr):
+        """Terminó de volver a transcribirse: los comentarios a sus frases nuevas, y las voces de las frases que ya no
+        existen se borran (una entrevista de una hora deja ~200 MB)."""
+        if tr.settle():
+            self.notify({"type": "comments", "video": vid, "comments": tr.comments})
+        last = tr.data.pop("old_audio", None)
+        if last is None:
+            return
+        tr.save()
+        for f in (tr.path.parent.parent / "audio" / vid).glob("*.wav"):
+            n = f.name.split(".")[0]
+            if n.isdigit() and int(n) <= last:
+                try:
+                    f.unlink()
+                except OSError:  # sonando en una pestaña: queda para la próxima limpieza
+                    pass
 
     def _language(self, audio: np.ndarray) -> tuple[str, float]:
         """Idioma del archivo completo: voz de varios puntos (no solo del inicio, que puede ser

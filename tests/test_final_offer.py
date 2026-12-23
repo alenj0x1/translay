@@ -40,6 +40,7 @@ def _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: True, enabled=
 
     f = fit.Fitter.__new__(fit.Fitter)
     f.vaults, f._pending, f.enabled, f.ready = Vaults(), set(), lambda: enabled, ready
+    f._drop = set()
     f.queue_ids = lambda: set()
     f.queued = []
     f._q = type("Q", (), {"put": lambda self, v: f.queued.append(v)})()

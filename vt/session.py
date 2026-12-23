@@ -34,6 +34,8 @@ Cliente → servidor
   lib_delete {videos:[ids]} · lib_clear              videos o toda la biblioteca a la papelera (30 días)
   trash_list · trash_restore {id, vault} · trash_purge {id | all, vault}   papelera
   lib_rename {video, title}                          nombre propio de un video
+  retranscribe {video}                              «Volver a transcribir»: lo reconocido se borra y el video se procesa
+                                                    de nuevo desde su audio, sin perder comentarios ni correcciones
   final_pass {videos:[ids]}                          «Mejorar doblaje»: la pasada final (vt/fit.py) de los videos de la
                                                      biblioteca abierta que la necesitan; responde final_queued y
                                                      avisa final_state
@@ -79,7 +81,8 @@ OWNER_ONLY = {"prefs_set", "cookies_browsers", "cookies_import", "yt_connect", "
               "queue_unblock", "queue_remove", "queue_hold", "lib_delete", "lib_clear", "lib_remove", "glossary_set", "people_set",
               "people_save", "people_forget", "power_info", "coll_create", "coll_toggle", "coll_rename", "coll_delete", "lib_rename",
               "comment_add", "comment_edit", "comment_delete", "rec_mute", "rec_backup",
-              "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take", "final_pass"}
+              "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take", "final_pass",
+              "retranscribe"}
 OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_")
 IMPORT_ONLY = {"youtube", "playlist", "video_lang", "yt_batch", "lib_register", "queue_add", "queue_video", "watch",
                "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop", "agent_clear", "agent_power",
@@ -127,6 +130,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         self.info = info
         self.st = StreamingTranscriber(asr)
         self.tr: Transcript | None = None
+        self._st_run = 0  # la vuelta (Transcript.run) a la que pertenece el tramo que se reconoce en vivo
         self.q: asyncio.Queue = asyncio.Queue()
         self._live_src = ""
         self._live_es = ""
@@ -356,6 +360,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         asyncio.create_task(self._perf(m))
                     elif m.get("type") == "final_pass" and self.library:
                         asyncio.create_task(self._final_pass(m))
+                    elif m.get("type") == "retranscribe" and self.processor:
+                        await self._retranscribe(str(m.get("video", "")))
                     elif self.library and m.get("type") in ("lib_delete", "lib_clear"):
                         asyncio.create_task(self._delete(m))
                     elif self.library and m.get("type", "").startswith(("lib", "coll")):
@@ -445,6 +451,9 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     _, t, pcm = op
                     if self.st.is_gap(t):
                         await self._finish(abort=True)
+                    if self._st_run != self.tr.run:  # se pidió volver a transcribir: el tramo anterior ya no vale
+                        self.st.reset(0.0)
+                        self._st_run = self.tr.run
                     self.st.feed(t, pcm)
                 elif kind == "seek":
                     await self._finish(abort=True)
@@ -463,6 +472,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     await self._finish()
                     self.tr = self.store.open(str(op[1].get("id", "")), op[1].get("name", ""))
                     self.st.language = self.tr.lang  # "" = se detecta con la primera voz
+                    self._st_run = self.tr.run
                     vault = self._vault_of(self.tr.data["id"])
                     await self.ws.send_json({"type": "transcript", **self.tr.public(),
                                              "summary_state": self._summaries.state(self.tr.data["id"])
@@ -520,7 +530,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         events = await loop.run_in_executor(self.gpu, self.res.run, ("asr",), fn)
         ms = (time.perf_counter() - t) * 1000
         tr = self.tr
-        if tr is None:
+        if tr is None or tr.run != self._st_run:  # lo de antes de volver a transcribir no cubre nada del video nuevo
             return
         dirty = False
         for ev in events:

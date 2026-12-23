@@ -198,6 +198,10 @@ function onMessage(m) {
         : t("{n} videos completos en la cola de descargas, sin volver a traducir.", { n: m.count }))
         : t("Ya tienen el video completo"), m.count ? "ok" : "warn");
       break;
+    case "retranscribing":  // «Volver a transcribir» (web/js/contextmenu.js)
+      toast(m.ok ? t("El video se transcribe de nuevo en la cola.")
+        : t("Su audio ya no está en el equipo. Descarga el video y vuelve a intentarlo."), m.ok ? "ok" : "warn");
+      break;
     case "final_queued":  // «Mejorar doblaje» (web/js/library.js)
       finalQueued(m);
       break;

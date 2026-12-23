@@ -158,6 +158,7 @@ El audio en vivo va por el mismo WebSocket como mensaje binario: `float64` littl
 | `watch {video, t}`, `unwatch` | El video guardado que se está viendo: la cola lo procesa primero. |
 | `youtube`, `playlist`, `yt_batch` | Importar uno o varios enlaces; `playlist` y `yt_batch` aceptan `lang` (`auto` lo detecta) y `mode`. |
 | `video_lang {video, lang?, mode?}` | Cambia el idioma en que se habla (rehace lo reconocido) y/o el modo: `translate` o `transcribe` (no borra nada). |
+| `retranscribe {video}` | Borra lo reconocido y procesa el video de nuevo desde su audio (solo el dueño). Responde `retranscribing {video, ok}`: `ok` es falso si el audio ya no está en el equipo, y no se borra nada. |
 | `library`, `lib_*`, `coll_*` | Biblioteca y colecciones. |
 | `vault_*` | Bibliotecas: abrir, crear, editar, mover videos. |
 | `queue_*` | Cola: agregar, quitar, pausar, reanudar, limpiar, bajar el video completo. |

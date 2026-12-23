@@ -77,6 +77,7 @@ def _session(access=None):
     s = Session.__new__(Session)
     ref = []
     s.st = StreamingTranscriber(FakeASR(ref), language="")
+    s._st_run = 0
     ref.append(s.st)
     s.ws, s.q, s.tr = FakeWS(), asyncio.Queue(), None
     s.gpu = ThreadPoolExecutor(1)

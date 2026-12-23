@@ -119,6 +119,7 @@ Automatic collections (recent, all, channels, categories) aren't stored: they ar
 | `mode` | `translate` or `transcribe` (only transcribe). If missing, a video in Spanish is only transcribed and any other is translated. |
 | `segments` | Sentences in order: `id`, `start`, `end`, `text` (in the video's language), `translation`, `tr_model`, `speaker`, `orig_db` (loudness of the original) and `dub` (voice: `file`, `dur`, `rate`, `gpu`, `engine`, `voice`, `text`). |
 | `covered` | `[start, end]` ranges already processed, silences included; they merge if they are less than 0.25 s apart. |
+| `run`, `carry`, `old_audio` | «Volver a transcribir»: how many times it was asked for (work still in progress from the previous one is discarded), the comments and hand corrections waiting for their new sentences, and up to which sentence the previous voices are left over. The last two disappear when it finishes. |
 | `speakers` | Diarization state: each person's centroids, aliases of those that merged and the next id. |
 | `speaker_names` | Each person's name ("Personas", People). |
 | `voice_map` | The voice each person uses if you chose another one: another person's number or `p:<id>` of a saved person. |

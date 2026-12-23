@@ -18,6 +18,14 @@ async function setVideoLang(v, lang) {
   if (v.id === state.videoId) applyLang(lang, translatesV(v));
   send({ type: "video_lang", video: v.id, lang });
 }
+// lo ya procesado se rehace desde el audio (p. ej. un video de cuando la transcripción perdía la puntuación)
+async function retranscribe(v) {
+  if (await confirmDlg(t("¿Volver a transcribir este video?"), translatesV(v)
+    ? t("Se transcribe, traduce y dobla de nuevo desde su audio. Tus comentarios, nombres y voces se conservan; una corrección tuya cuya frase cambie queda como comentario.")
+    : t("Se transcribe de nuevo desde su audio. Tus comentarios se conservan."), t("Volver a transcribir"))) {
+    send({ type: "retranscribe", video: v.id });
+  }
+}
 // traducir y doblar, o solo transcribir: no borra nada (lo reconocido sirve en los dos)
 function setVideoMode(v, mode) {
   v.mode = mode;
@@ -79,6 +87,8 @@ function videoMenu(v, coll) {
     canImport() && v.audio_only && isRemote(v) && !job?.fetch_video && { label: t("Descargar el video completo"), icon: "film", onClick: () => fetchVideo(v.id) },
     // la pasada final de un video doblado antes (vt/fit.py): en segundo plano, sin procesarlo de nuevo
     isOwner() && v.final === "need" && { label: t("Mejorar doblaje"), icon: "mic", onClick: () => improveDub([v.id]) },
+    isOwner() && v.media && v.progress?.asr > 0 && (!job || ["listo", "error"].includes(job.state))
+      && { label: t("Volver a transcribir"), icon: "reload", onClick: () => retranscribe(v) },
     isOwner() && v.final === "queued" && { label: t("Mejorando el doblaje"), icon: "mic", disabled: true },
     isOwner() && job && !["listo", "error"].includes(job.state) && { label: t("Quitar de la cola"), icon: "x", onClick: () => send({ type: "queue_remove", video: v.id }) },
     "sep",

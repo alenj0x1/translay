@@ -9,6 +9,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 ### Added
 
 - Translation: the final pass knows the names of the video. It takes them from its description, tags and chapters, the glossary and the text on screen, and corrects the ones the recognition misheard («Omnigens» → Omnigent). Of 117 names said in seven videos, the misspelled ones went from 59 to 41.
+- Library: **Volver a transcribir** (Transcribe again), in a video's menu. It redoes a video from its audio, useful for the ones processed when the transcription lost its punctuation and cut the sentences halfway. Comments, names and voices are kept, and a translation corrected by hand comes back if its sentence says the same; otherwise it stays as a comment.
 - Library: **Mejorar doblaje** (Improve dubbing). The videos dubbed before the final pass existed get it too, without processing them again: on opening one, or for many at once from the selection and the menu of a video or a collection. It brings back the full translation of the sentences an earlier version had cut too short and reviews them all.
 
 ### Fixed

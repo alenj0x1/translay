@@ -155,6 +155,36 @@ class ImportMixin:
     async def _video_lang(self, vid: str, lang: str, mode: str = ""):
         if not self._set_lang(vid, lang, mode):
             return
+        self._reload(vid)
+
+    async def _retranscribe(self, vid: str):
+        """«Volver a transcribir» un video ya procesado (p. ej. con una versión que perdía la puntuación). Primero se
+        comprueba que su audio siga en el equipo: sin él se perdería lo hecho sin poder rehacerlo."""
+        vault = self.vaults.of(vid) if _SAFE_VID.fullmatch(vid) else None
+        if not vault or vid not in vault.library.data["videos"]:
+            return
+        tr = vault.store.open(vid)
+        if not tr.covered:
+            return
+        try:
+            there = self.processor._media(vid).exists()
+        except FileNotFoundError:
+            there = False
+        if not there:
+            await self.ws.send_json({"type": "retranscribing", "video": vid, "ok": False})
+            return
+        fit = getattr(self.processor, "fitter", None)
+        if fit:
+            fit.drop(vid)
+        tr.restart()
+        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+        self.processor.add(vid)
+        self._reload(vid)
+        await self.ws.send_json({"type": "retranscribing", "video": vid, "ok": True})
+
+    def _reload(self, vid: str):
+        """Lo reconocido cambió de golpe (otro idioma, volver a transcribir): cada pestaña que lo tiene abierto vuelve
+        a cargar su transcripción, y esta deja lo que procesaba en vivo."""
         vault = self._vault_of(vid)
         tr = vault.store.open(vid)
         if self.tr is not None and self.tr.data["id"] == vid:  # esta pestaña lo procesaba en vivo
@@ -164,7 +194,6 @@ class ImportMixin:
                 if self._backfill:
                     self._backfill.cancel()
                 self._backfill = asyncio.create_task(self._translate_stale(tr))
-        # cada pestaña que lo tenga abierto vuelve a cargar su transcripción (vacía si cambió el idioma)
         self.notify({"type": "bg", "video": vid, "msg": {"type": "transcript", **tr.public(),
                                                          "voice_refs": self._voice_refs(vid),
                                                          "prefix": vault.prefix, "vault": vault.id}})

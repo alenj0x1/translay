@@ -12,12 +12,15 @@ navegador). Se guarda un JSON por video con:
 * `mode`: "translate" (traducir y doblar) o "transcribe" (solo transcribir, en su
   idioma y sin voz). Lo elige la persona; si falta, un video en el idioma de destino
   solo se transcribe. Cambiar de modo no borra nada: las traducciones quedan guardadas.
+* `run`, `carry`, `old_audio`: «Volver a transcribir» (`restart`): cuántas veces se pidió, lo escrito por la
+  persona que espera sus frases nuevas y hasta qué frase sobran las voces anteriores.
 * `target`: idioma de la traducción y el doblaje de cada frase (`translation`,
   `tr_model`, `dub`). Las de otros idiomas se guardan en `seg["alt"][idioma]` y vuelven
   al elegir ese idioma en Ajustes (`use_target`): lo que falte se traduce y dobla, lo
   que ya estaba no se rehace. Sin `target` (antes de los idiomas) es español.
 """
 
+import difflib
 import json
 import re
 import threading
@@ -25,11 +28,12 @@ import time
 import uuid
 from pathlib import Path
 
-from . import jsonio, langs
+from . import i18n, jsonio, langs
 
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 _LANG_CODE = re.compile(r"^[a-z]{2,3}$")  # código de Whisper (un idioma detectado puede no estar en el registro)
 MODES = ("translate", "transcribe")
+SAME_SENTENCE = 0.85  # parecido de las palabras de dos frases desde el que una corrección a mano sirve para la otra
 _PER_TARGET = ("translation", "tr_model", "dub", "manual", "takes", "fit", "rev")  # campos de cada frase que dependen del idioma de destino
 
 
@@ -41,6 +45,10 @@ def merge_ranges(ranges: list[list[float]], tol: float = 0.25) -> list[list[floa
         else:
             out.append([a, b])
     return [[round(a, 3), round(b, 3)] for a, b in out]
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", text.lower())
 
 
 class Transcript:
@@ -165,6 +173,60 @@ class Transcript:
                 self.data.pop("mode", None)  # el modo lo había decidido el idioma equivocado
             return True
 
+    def restart(self):
+        """«Volver a transcribir»: el video se procesa de nuevo desde su audio. Lo que escribió la persona se conserva:
+        nombres y voces de «Personas» siguen por número, y los comentarios y las traducciones corregidas a mano quedan
+        en `carry` hasta que existan las frases nuevas (_corrected, settle)."""
+        with self._lock:
+            carry = list(self.data.get("carry") or [])  # se pidió otra vez antes de terminar: lo aún sin ubicar sigue
+            for s in self.segments:
+                notes = self.comments.get(str(s["id"])) or []
+                fixed = s.get("translation") if s.get("manual") else None
+                if notes or fixed:
+                    carry.append({"start": s["start"], "end": s["end"], "text": s["text"], "comments": notes,
+                                  "manual": fixed, "target": self.target})
+            self.data.update(segments=[], covered=[], comments={}, carry=carry, run=self.run + 1,
+                             old_audio=self.data["next_id"])  # las voces hasta esta frase sobran (Processor)
+            for k in ("people_pass", "final_pass", "final_pending", "final_fail", "final_room"):
+                self.data.pop(k, None)
+
+    @property
+    def run(self) -> int:
+        """Cuántas veces se volvió a transcribir: lo que seguía en curso de la vez anterior se descarta."""
+        return int(self.data.get("run") or 0)
+
+    def _corrected(self, seg: dict):
+        """Una traducción corregida a mano vuelve a la frase nueva si dice casi lo mismo que la que se corrigió (si ahora
+        dice más, la corrección perdería una parte): antes de su voz, para que se doble con ella."""
+        for c in self.data.get("carry") or []:
+            if (c.get("manual") and c.get("target") == self.target and seg.get("translation")
+                    and min(c["end"], seg["end"]) > max(c["start"], seg["start"])
+                    and difflib.SequenceMatcher(None, _words(c["text"]), _words(seg["text"])).ratio() >= SAME_SENTENCE):
+                seg.update(translation=c["manual"], tr_model="manual", manual=True)
+                c["manual"] = None
+                return
+
+    def settle(self) -> bool:
+        """El video terminó de rehacerse: cada comentario pasa a la frase nueva de ese momento, y la corrección cuya
+        frase cambió queda ahí como comentario. True si ubicó algo."""
+        with self._lock:
+            carry = self.data.get("carry")
+            if not carry or not self.segments:
+                return False
+            for c in carry:
+                notes = list(c.get("comments") or [])
+                if c.get("manual"):
+                    now = time.time()
+                    notes.append({"id": uuid.uuid4().hex[:8], "created": now, "updated": None,
+                                  "text": i18n.t("Corrección anterior: {es}", es=c["manual"])})
+                if not notes:
+                    continue
+                mid = (c["start"] + c["end"]) / 2
+                near = min(self.segments, key=lambda s: max(s["start"] - mid, mid - s["end"], 0))
+                self.comments.setdefault(str(near["id"]), []).extend(notes)
+            self.data.pop("carry")
+        return True
+
     def set_mode(self, mode: str) -> bool:
         """Traducir o solo transcribir. No borra nada: lo reconocido sirve en los dos modos."""
         if mode not in MODES or mode == self.data.get("mode"):
@@ -199,6 +261,7 @@ class Transcript:
         self.data["next_id"] += 1
         seg = {"id": self.data["next_id"], "start": start, "end": end,
                "text": text, "translation": translation, "tr_model": tr_model}
+        self._corrected(seg)
         keep.append(seg)
         keep.sort(key=lambda s: s["start"])
         self.data["segments"] = keep

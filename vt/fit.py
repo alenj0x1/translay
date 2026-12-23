@@ -255,6 +255,7 @@ class Fitter:
         self.gpu, self.tts_exec = gpu, tts_exec  # los mismos hilos que la cola: un solo uso de la GPU y de la voz a la vez
         self._q: _queue.Queue = _queue.Queue()
         self._pending: set[str] = set()
+        self._drop: set[str] = set()  # las que hay que dejar: su video se vuelve a transcribir (drop)
         # vid → ¿la cola está procesando otro video? (vt/app.py: processor.current). La pasada final es trabajo de
         # fondo: mientras la cola trabaja, espera antes de cada uso de la GPU (_wait)
         self.queue_busy = lambda vid: False
@@ -299,6 +300,12 @@ class Fitter:
 
     def enabled(self) -> bool:
         return bool(self.prefs.values.get("dub_fit", True)) and self.dubber is not None
+
+    def drop(self, vid: str):
+        """El video se vuelve a transcribir: su pasada en curso o en espera ya no vale y se detiene en la frase que
+        esté haciendo. Al terminar el video se pide otra."""
+        if vid in self._pending:
+            self._drop.add(vid)
 
     def request(self, vid: str, mark: bool = True, fresh: bool = True) -> bool:
         """fresh: el video se procesó de nuevo (Processor.on_done): sus fallos anteriores ya no cuentan (held_back).
@@ -384,7 +391,7 @@ class Fitter:
     def _one(self, vid: str):
         """Una pasada de la cola de pasadas: cómo terminó queda anotado (_outcome) y la biblioteca se entera."""
         try:
-            self.run(vid)
+            self.run(vid, cancelled=lambda: vid in self._drop)
             self._outcome(vid, None)
         except NoRoom:
             self._outcome(vid, "final_room")  # queda con final_pending: se retoma más tarde (ya se avisó en la consola)
@@ -393,6 +400,13 @@ class Fitter:
             self._outcome(vid, "final_fail")
         finally:
             self._pending.discard(vid)
+            if vid in self._drop:
+                self._drop.discard(vid)
+                try:  # se rehízo más rápido de lo que esta tardó en detenerse: su aviso se perdió
+                    if self.wanted(vid):
+                        self.request(vid)
+                except Exception:  # noqa: BLE001
+                    diag.exception("ajuste.pedir")
             try:  # la biblioteca deja de mostrarla en curso (o la ofrece de nuevo si quedó a medias)
                 self.notify({"type": "final_state", "videos": {vid: self.state(vid)}})
             except Exception:  # noqa: BLE001
@@ -431,6 +445,8 @@ class Fitter:
         if not v:
             return {}
         tr = v.store.open(vid)
+        if cancelled():
+            return {}
         if not tr.translates:  # solo transcribir: no hay nada que ajustar
             if tr.data.pop("final_pending", None):
                 tr.save()
@@ -450,6 +466,10 @@ class Fitter:
             lap[0] = now
         if not tr.data.get("people_pass") and self.media:
             out["people"] = self._people(vid, tr)
+            if cancelled():  # agrupó las frases de antes: las nuevas necesitan su propia pasada
+                tr.data.pop("people_pass", None)
+                tr.save()
+                return out
         mark("people")
         plan = self.agent.final_plan() if self.agent.can_fit() else None
         if plan is None:
