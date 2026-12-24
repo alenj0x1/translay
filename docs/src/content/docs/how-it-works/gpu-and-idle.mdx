@@ -26,7 +26,7 @@ Whisper and the translator run in the server on CTranslate2; the voice runs in i
 Every computation goes through `Resources.run(partes, fn)` (`vt/resources.py`): it first makes sure those models are loaded and then waits for its turn on a shared lock, `FairLock`, which serves requests in arrival order.
 
 ```python
-with self.use(*parts):      # wakes the models and marks the GPU as busy
+with self.clock(), self.use(*parts):  # keeps the clock up, wakes the models and marks the GPU as busy
     with self._compute:     # FairLock: one computation at a time, in arrival order
         return fn(*args)
 ```
@@ -39,6 +39,19 @@ There are two measured reasons:
 In addition, the server has a single thread for recognition and translation (`gpu`) and one for the voice (`tts`), so at most two computations compete for the turn.
 
 The [summary](../summary/) takes a longer turn: `Resources.exclusive` holds the lock for the whole summary of a video. If the free VRAM isn't enough for its model, it first sets the loaded models aside (as in idle mode), and when it's done it releases its own and loads them back, so whoever was using them finds them as they were. On 8 GB the 4B summary model doesn't fit beside the voice; without this it overflowed to shared memory and a chunk went from 30 s to several minutes.
+
+## The card's clock
+
+Short batches in turns don't look like load to the NVIDIA driver: it reported the card as idle and left an RTX 4060 at about 1,500 MHz of its 2,700 while the queue worked. On a dedicated card, every turn (recognizing, translating and the voice) asks to keep the clock up (`Resources.clock`, `vt/gpuclock.py`; how it asks is explained in [the final pass](../agent/)). The request is released 2 s after the last turn.
+
+Measured with the app's own queue on 45 s of two videos, in rounds that go back and forth (`tools/lab/queue_speed.py`):
+
+| Video | The driver decides | Clock up for the voice only | Clock up for every turn |
+|---|---|---|---|
+| Interview (4 rounds) | 27.3 s | 20.6 s | **18.2 s** |
+| Live session (2 rounds) | 29.6 s | 16.9 s | **15.4 s** |
+
+The translations are the same. With an animation on screen, 2.7–7.4% of its frames were late before and 0.7–0.8% now, with someone using the computer meanwhile. The card runs hotter while it works: at most 72 °C instead of 62 °C.
 
 ## Unified memory (DGX Spark)
 

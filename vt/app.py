@@ -355,6 +355,10 @@ def _main():
     # con memoria unificada «pasar a la RAM» no libera nada: se duerme directo al cerrar la voz (2 min)
     res = Resources(asr, translator, tts, on_change=lambda st: notify({"type": "power", "state": st}),
                     idle_s=120 if unified else 45)
+    if a.device == "cuda" and not unified:
+        from . import gpuclock
+
+        res.clock = gpuclock.hold  # reconocer, traducir y dar voz, en la cola y al ver un video
     # arranca en reposo: la preparación cargó los modelos para verificarlos; vuelven a la RAM
     asr.unload()
     translator.unload()

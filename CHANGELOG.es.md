@@ -4,6 +4,12 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Rendimiento
+
+- La cola termina un video entre un tercio y la mitad más rápido con una tarjeta NVIDIA dedicada: 45 s de una entrevista pasaron de 27,3 a 18,2 s y de una sesión en vivo, de 29,6 a 15,4 s (RTX 4060). El driver tomaba el trabajo por reposo y dejaba la tarjeta a media velocidad; ahora la mantiene mientras reconoce, traduce y genera la voz, también en un video que ves mientras se procesa. La tarjeta se calienta más mientras trabaja.
+
 ## 1.18.6 · 2026-12-23
 
 ### Seguridad

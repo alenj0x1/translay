@@ -3,12 +3,12 @@
 import ctypes
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
 
-from vt import agentsvc, fit, gpuclock
+from vt import agentsvc, gpuclock
+from vt.resources import Resources
 
 
 @pytest.fixture
@@ -139,14 +139,18 @@ def test_only_on_a_dedicated_card(boosts, monkeypatch, plan, held):
     assert len(boosts) == held and got[0].open == bool(held)
 
 
-@pytest.mark.parametrize("device,held", [("cuda", 1), ("cpu", 0)])
-def test_the_voice_of_the_final_pass(boosts, device, held):
-    f = fit.Fitter.__new__(fit.Fitter)
-    f._vid, f.queue_busy = "v", lambda vid: False
-    f.dubber = SimpleNamespace(tts=SimpleNamespace(device=device))
-    f.tts_exec, f.res = ThreadPoolExecutor(1), SimpleNamespace(run=lambda parts, fn: fn())
-    assert f._voice(lambda: wait_for(lambda: boosts) if held else time.sleep(0.05)) == (boosts if held else None)
-    assert len(boosts) == held
+@pytest.mark.parametrize("part", ["asr", "mt", "tts"])
+def test_every_turn_of_the_queue(boosts, part):
+    """Reconocer, traducir y dar voz piden el reloj; sin NVIDIA dedicada (Resources.clock sin tocar), nadie lo pide."""
+    model = SimpleNamespace(load=lambda: None, unload=lambda: None, onload=lambda: None, offload=lambda **k: None)
+    res = Resources(model, model, model)
+    res.run((part,), time.sleep, 0.05)
+    assert not boosts
+    res.clock = gpuclock.hold
+    assert res.run((part,), lambda: wait_for(lambda: boosts)) and len(boosts) == 1
+    with pytest.raises(ZeroDivisionError):
+        res.run((part,), lambda: 1 / 0)
+    assert wait_for(lambda: not any(b.open for b in boosts)) and gpuclock._holders == 0
 
 
 def test_without_a_thread_the_work_goes_on(boosts, monkeypatch):

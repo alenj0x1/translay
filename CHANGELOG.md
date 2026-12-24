@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Performance
+
+- The queue finishes a video in a third to half less time on a dedicated NVIDIA card: 45 s of an interview went from 27.3 to 18.2 s and of a live session, from 29.6 to 15.4 s (RTX 4060). The driver took the work for idle time and left the card at half speed; now it keeps its speed while it recognizes, translates and makes the voice, also for a video you watch while it is processed. The card gets warmer while it works.
+
 ## 1.18.6 · 2026-12-23
 
 ### Security

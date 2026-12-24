@@ -1,4 +1,4 @@
-"""La tarjeta NVIDIA a su velocidad mientras trabaja la pasada final (el modelo del agente y la voz).
+"""La tarjeta NVIDIA a su velocidad mientras trabaja: reconocer, traducir y la voz (Resources.clock) y el modelo del agente.
 
 El driver elige el reloj según la carga que ve, y las tandas cortas de llama-server por Vulkan no le parecen carga:
 una RTX 4060 leía y escribía a ~1.600 MHz pudiendo ir a ~2.700, y nvidia-smi daba «en reposo» como motivo

@@ -26,7 +26,7 @@ Whisper y el traductor corren en el servidor sobre CTranslate2; la voz, en su pr
 Cada cálculo pasa por `Resources.run(partes, fn)` (`vt/resources.py`): primero se asegura de que esos modelos estén cargados y después espera su turno en un candado común, `FairLock`, que atiende por orden de llegada.
 
 ```python
-with self.use(*parts):      # despierta los modelos y marca la GPU como ocupada
+with self.clock(), self.use(*parts):  # sostiene el reloj, despierta los modelos y marca la GPU como ocupada
     with self._compute:     # FairLock: un cálculo a la vez, por orden de llegada
         return fn(*args)
 ```
@@ -39,6 +39,19 @@ Hay dos razones medidas:
 Además, en el servidor hay un solo hilo para reconocimiento y traducción (`gpu`) y uno para la voz (`tts`), así que como mucho dos cálculos compiten por el turno.
 
 El [resumen](../summary/) toma un turno más largo: `Resources.exclusive` tiene el candado durante todo el resumen de un video. Si la VRAM libre no alcanza para su modelo, primero aparta los modelos cargados (como el modo reposo) y, al terminar, suelta el suyo y los vuelve a cargar, así quien los usaba los encuentra como estaban. En 8 GB el modelo de resumen 4B no cabe junto a la voz; sin esto desbordaba a la memoria compartida y un tramo pasaba de 30 s a varios minutos.
+
+## El reloj de la tarjeta
+
+Las tandas cortas por turnos no le parecen carga al driver de NVIDIA: informaba la tarjeta en reposo y dejaba una RTX 4060 a unos 1.500 MHz de sus 2.700 mientras la cola trabajaba. En una tarjeta dedicada, cada turno (reconocer, traducir y la voz) pide que el reloj no baje (`Resources.clock`, `vt/gpuclock.py`; cómo lo pide está en [la pasada final](../agent/)). El pedido se suelta 2 s después del último turno.
+
+Medido con la cola de la app en 45 s de dos videos, en rondas que van y vuelven (`tools/lab/queue_speed.py`):
+
+| Video | Decide el driver | Reloj arriba solo en la voz | Reloj arriba en cada turno |
+|---|---|---|---|
+| Entrevista (4 rondas) | 27,3 s | 20,6 s | **18,2 s** |
+| Sesión en vivo (2 rondas) | 29,6 s | 16,9 s | **15,4 s** |
+
+Las traducciones son las mismas. Con una animación en pantalla, antes llegaban tarde entre 2,7 y 7,4 % de sus cuadros y ahora entre 0,7 y 0,8 %, con alguien usando el equipo mientras tanto. La tarjeta se calienta más mientras trabaja: hasta 72 °C en vez de 62 °C.
 
 ## Memoria unificada (DGX Spark)
 

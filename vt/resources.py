@@ -18,7 +18,7 @@ usa `idle_s = deep_s` y se duerme directo al cerrar la voz.
 import threading
 import time
 from collections import deque
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 
 # lo que la GPU deja libre para Windows (dibujar las ventanas, el navegador) cuando un modelo la toma para sí
@@ -78,6 +78,8 @@ class Resources:
         # que conversa y la voz juntos podían pasar los 8 GB y congelar la PC.
         self.gpu_free = None
         self.make_room = lambda force=False: False
+        # el reloj de la tarjeta mientras se calcula: vt/app.py lo sostiene en una NVIDIA dedicada (vt/gpuclock.py)
+        self.clock = nullcontext
         # últimos cálculos (parte, segundos, momento): Rendimiento muestra si algo va lento (vt/perf.py)
         self.recent: deque = deque(maxlen=200)
         threading.Thread(target=self._watch, daemon=True).start()
@@ -103,8 +105,8 @@ class Resources:
         Los cálculos van por turnos: en 8 GB, el pico de memoria del reconocimiento
         sumado al de la voz desbordaba la GPU a memoria compartida (cada paso pasaba
         de 0.3 s a decenas de segundos). La GPU ya trabaja al ~97 %: turnar no le
-        resta velocidad."""
-        with self.use(*parts):
+        resta velocidad. El reloj se sostiene (self.clock): con tandas cortas y turnos, el driver no las toma por carga."""
+        with self.clock(), self.use(*parts):
             with self._compute:
                 t = time.perf_counter()
                 try:
