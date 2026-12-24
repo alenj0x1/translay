@@ -195,7 +195,7 @@
 .hitbody p { margin: 0; font: 500 var(--fs-md)/1.45 var(--font); }
 .hitbody p.es, .hitbody p.note { color: var(--fg-muted); font-size: var(--fs-sm); }
 .hitbody p.note svg { width: 12px; height: 12px; vertical-align: -1px; }
-.hl { font-weight: 800; color: var(--fg); background: color-mix(in srgb, var(--warn) 28%, transparent); border-radius: 3px; }
+.match { font-weight: 700; color: var(--fg); text-decoration: underline 2px var(--accent); text-underline-offset: 3px; }
 
 /* video thumbnail in lists (Next, Queue, search) */
 .qthumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-xs); background: var(--surface-2); }

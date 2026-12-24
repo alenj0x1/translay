@@ -50,7 +50,7 @@ La interfaz es HTML, CSS y JavaScript sin framework ni compilación. El servidor
 
 </FileTree>
 
-Los scripts se cargan en ese orden al final de `index.html` y comparten variables globales (`state`, `lib`, `prefs`, `send`…). Cada archivo dice en su encabezado qué usa de los otros.
+Los scripts se cargan en ese orden al final de `index.html` y comparten variables globales (`state`, `lib`, `prefs`, `send`…). Cada archivo dice en su encabezado qué usa de los otros. Un nombre global es de un solo archivo: declarado en dos, el último reemplazaría al otro sin avisar, y `tests/test_webscripts.py` lo comprueba.
 
 ## Estilos por capas
 

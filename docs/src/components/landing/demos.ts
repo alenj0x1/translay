@@ -353,12 +353,12 @@ const A = D.agent;
 let look: Record<string, string> = { ...STAR_DEFAULT };
 let starColor = "";
 const STAR_COLORS = ["", "#f3c25a", "#e4572e", "#29bf12", "#00a5cf", "#e84f9b", "#8d6e63"];
-declare function mixHex(hex: string, other: string, w: number): string;
+declare function starMix(hex: string, other: string, w: number): string;
 // the «theme» color, as in the app: the accent one, pastel in light mode (tokens.css › --accent)
 const colorNow = () => {
   if (starColor) return starColor;
   const base = root.style.getPropertyValue("--accent-base").trim() || "#7d5ba6";
-  return root.dataset.theme === "light" ? mixHex(base, "#ffffff", .4) : base;
+  return root.dataset.theme === "light" ? starMix(base, "#ffffff", .4) : base;
 };
 let mood = "";
 declare function starSwap(stage: Element, svg: SVGSVGElement): void;

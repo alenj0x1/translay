@@ -37,7 +37,7 @@ function svgEl(tag, attrs = {}) {
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
   return n;
 }
-function mixHex(hex, other, w) {  // mixes two #rrggbb colors (w: how much of the second)
+function starMix(hex, other, w) {  // mixes two #rrggbb colors (w: how much of the second)
   const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const a = p(hex), b = p(other);
   return "#" + a.map((x, i) => Math.round(x + (b[i] - x) * w).toString(16).padStart(2, "0")).join("");
@@ -138,14 +138,14 @@ function themeStarColor() {
 
 function starSvg(look = agentLook(), color = null, cls = "") {
   const c = /^#[0-9a-f]{6}$/i.test(color || "") ? color : (/^#[0-9a-f]{6}$/i.test(prefs.agent_color || "") ? prefs.agent_color : themeStarColor());
-  const ink = mixHex(c, "#000000", .78);
+  const ink = starMix(c, "#000000", .78);
   const svg = svgEl("svg", { viewBox: "0 0 80 80", class: ("agent-star " + cls).trim(), "aria-hidden": "true" });
   const body = svgEl("g", { class: "st-body" });
   // with its white border (the same at every size and place)
   body.append(svgEl("path", { d: starBody(look.shape), fill: c, stroke: "#fff", "stroke-width": 2.6, "stroke-linejoin": "round" }));
   starEyes(body, look.eyes, ink);
   starMouth(body, look.mouth, ink);
-  const blush = mixHex(c, "#f0607a", .55);
+  const blush = starMix(c, "#f0607a", .55);
   if (look.cheeks === "rosy") {
     body.append(svgEl("circle", { cx: 28, cy: 41, r: 2.6, fill: blush, opacity: .6 }), svgEl("circle", { cx: 52, cy: 41, r: 2.6, fill: blush, opacity: .6 }));
   } else if (look.cheeks === "freckles") {
@@ -163,9 +163,9 @@ function starSvg(look = agentLook(), color = null, cls = "") {
   starAccessory(body, look.acc, c);
   svg.append(body);
   const heart = (x, y, s) => `M${x} ${y + s * .9}l-${s}-${s * .95}a${s * .55} ${s * .55} 0 0 1 ${s}-${s * .6} ${s * .55} ${s * .55} 0 0 1 ${s} ${s * .6}z`;
-  for (const [x, y, s] of [[64, 16, 4], [15, 22, 3.2]]) svg.append(svgEl("path", { class: "st-heart", d: heart(x, y, s), fill: mixHex(c, "#f0607a", .7) }));
+  for (const [x, y, s] of [[64, 16, 4], [15, 22, 3.2]]) svg.append(svgEl("path", { class: "st-heart", d: heart(x, y, s), fill: starMix(c, "#f0607a", .7) }));
   for (const [x, y, s] of [[58, 22, 7], [64, 14, 9], [71, 5, 11]]) {
-    const z = svgEl("text", { class: "st-z", x, y, "font-size": s, "font-weight": 800, fill: mixHex(c, "#ffffff", .35) });
+    const z = svgEl("text", { class: "st-z", x, y, "font-size": s, "font-weight": 800, fill: starMix(c, "#ffffff", .35) });
     z.textContent = "z";
     svg.append(z);
   }

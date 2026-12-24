@@ -50,7 +50,7 @@ The interface is HTML, CSS and JavaScript with no framework or build step. The s
 
 </FileTree>
 
-The scripts are loaded in that order at the end of `index.html` and share global variables (`state`, `lib`, `prefs`, `send`…). Each file says in its header what it uses from the others.
+The scripts are loaded in that order at the end of `index.html` and share global variables (`state`, `lib`, `prefs`, `send`…). Each file says in its header what it uses from the others. A global name belongs to a single file: declared in two, the last one would replace the other without a warning, and `tests/test_webscripts.py` checks it.
 
 ## Layered styles
 

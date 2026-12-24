@@ -1400,11 +1400,11 @@ function closeSearch(render = false) {
 }
 
 // text with the match marked (underlined, without marker-style highlighting)
-function highlight(text, q) {
+function markMatch(text, q) {
   const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const i = norm(text).indexOf(norm(q));
   if (i < 0) return document.createTextNode(text);
-  return el("span", {}, text.slice(0, i), el("b", { class: "hl", text: text.slice(i, i + q.length) }), text.slice(i + q.length));
+  return el("span", {}, text.slice(0, i), el("b", { class: "match", text: text.slice(i, i + q.length) }), text.slice(i + q.length));
 }
 
 function openAt(v, t) {
@@ -1435,8 +1435,8 @@ function renderSearch() {
     lines && (lines === 1 ? t("1 phrase") : t("{n} phrases", { n: lines })),
     found.colls.length && (found.colls.length === 1 ? t("1 collection") : t("{n} collections", { n: found.colls.length }))].filter(Boolean).join(" · ");
   head.replaceChildren(
-    el("h2", { text: t("Results for “{q}”", { q: m.q }) }),
-    el("span", { class: "label", text: count || t("no matches") }),
+    el("div", { class: "sh-title" }, el("h2", { text: t("Results for “{q}”", { q: m.q }) }),
+      el("small", { text: count || t("no matches") })),
     el("div", { class: "acts" }, btn(t("Close search"), { icon: "x", variant: "ghost", onClick: () => closeSearch(true) })));
   const grid = $("#grid");
   grid.classList.add("results");
@@ -1453,7 +1453,7 @@ function renderSearch() {
   if (found.colls.length) {
     grid.append(group(t("Collections and channels"), el("div", { class: "res-colls" }, ...found.colls.slice(0, 24).map((c) =>
       el("button", { type: "button", class: "res-coll", on: { click: () => goColl(c.id) } },
-        collBadge(c), el("span", { class: "res-coll-name" }, highlight(c.name, m.q)),
+        collBadge(c), el("span", { class: "res-coll-name" }, markMatch(c.name, m.q)),
         el("small", { text: `${KIND_NAME[c.kind] || t("Collection")} · ${c.items.length === 1 ? t("1 video") : t("{n} videos", { n: c.items.length })}` }))))));
   }
   if (!m.results.length) return;
@@ -1469,9 +1469,9 @@ function renderSearch() {
         el("ul", {}, ...r.hits.map((h) => el("li", { on: { click: () => openAt(v, h.t) }, title: t("Watch from here") },
           el("span", { class: "chip", text: fmtDur(h.t) }),
           el("div", {},
-            el("p", {}, h.field === "en" ? highlight(h.text, m.q) : document.createTextNode(h.text)),
-            h.translation ? el("p", { class: "es" }, h.field === "es" ? highlight(h.translation, m.q) : document.createTextNode(h.translation)) : null,
-            h.note ? el("p", { class: "note" }, icon("comment"), " ", highlight(h.note, m.q)) : null)))))));
+            el("p", {}, h.field === "en" ? markMatch(h.text, m.q) : document.createTextNode(h.text)),
+            h.translation ? el("p", { class: "es" }, h.field === "es" ? markMatch(h.translation, m.q) : document.createTextNode(h.translation)) : null,
+            h.note ? el("p", { class: "note" }, icon("comment"), " ", markMatch(h.note, m.q)) : null)))))));
   }
 }
 

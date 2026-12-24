@@ -41,6 +41,15 @@ def run(t):
     t.check("the selection is emptied", page.evaluate("lib.picked.size") == 0)
     page.evaluate("delete lib.videos.e2emain0001.final; delete lib.videos.e2emain0003.final; renderLibrary()")
 
+    # the search underlines what was searched, in the original and in the translation, and nothing else
+    for q in ("flour", "harina"):
+        page.fill("#lib-q", q)
+        t.wait(lambda: page.evaluate("[...document.querySelectorAll('.hitbody .match')].map((x) => x.textContent.toLowerCase())")
+               == [q] * 3, 10, f"'{q}' marked in the three videos")
+    t.check("the results aren't colored like code", page.evaluate("document.querySelectorAll('.hitbody [class^=tk-]').length") == 0)
+    t.screenshot(page, "search")
+    page.evaluate("closeSearch(true)")
+
     # switch to the public library and back
     page.evaluate("send({ type: 'vault_open', id: 'public' })")
     t.wait(lambda: page.evaluate("vaults.current") == "public" and page.evaluate("Object.keys(lib.videos).length") == 2, 10,
