@@ -67,6 +67,7 @@ def build(data: Path, cache: Path | None = None) -> dict:
         if mode != "privada":
             v.meta["access"] = {"mode": mode, "perm": perm}
             v.save_meta()
+            vaults._save()  # con la huella de su acceso: cambiado solo en la carpeta, quedaría privada
         lib_dir = v.root / "library"
         lib_dir.mkdir(parents=True, exist_ok=True)
         for k, (vid, title) in enumerate(videos):

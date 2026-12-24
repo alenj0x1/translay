@@ -1048,7 +1048,7 @@ function toast(text, kind = "error", action = null) {
 function hideToast() {
   const t = $("#toast");
   clearTimeout(toastTimer);
-  if (t.hidden || t.classList.contains("out")) return;
+  if (!t || t.hidden || t.classList.contains("out")) return;  // sin él: la pantalla de inicio de sesión ya reemplazó la página
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { t.hidden = true; return; }
   t.classList.add("out");
   t.addEventListener("animationend", () => { if (t.classList.contains("out")) { t.hidden = true; t.classList.remove("out"); } }, { once: true });
