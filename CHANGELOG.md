@@ -18,6 +18,10 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 - The addresses of the queue and Settings are now `#/queue` and `#/settings/…`.
 - All the code is in English, with its texts in language catalogs, so anyone can read it and collaborate. Your settings, queue, conversations, access and API keys are converted when Translay opens. A check stops Spanish from coming back in, and the [contributing guide](https://github.com/alenj0x1/translay/blob/main/CONTRIBUTING.md) explains it.
 
+### Security
+
+- The installer no longer carries any personal data of whoever builds it: neither in the app's identifier nor in the paths the compiler leaves inside.
+
 ### Fixed
 
 - Changing the app's language updates everything at once: the hints in search and link fields, the YouTube buttons, the diagnostics report, the main library's name and the first-run wizard kept the previous language.

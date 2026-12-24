@@ -58,7 +58,7 @@ npm ci
 npm run build
 ```
 
-Necesita Node.js y Rust (`rustup`). `scripts/prepare.mjs` baja las herramientas de `desktop/tools.json` (una vez, quedan en `desktop/.cache/`) y comprueba su SHA-256 antes de empaquetarlas. El instalador queda en `desktop/src-tauri/target/release/bundle/nsis/`. Para probar la app sin instalarla: `npm run dev` (usa el código del repositorio).
+Necesita Node.js y Rust (`rustup`). `scripts/prepare.mjs` baja las herramientas de `desktop/tools.json` (una vez, quedan en `desktop/.cache/`) y comprueba su SHA-256 antes de empaquetarlas. `scripts/build.mjs` deja las carpetas de este equipo fuera de la app (el compilador escribe en ella la ruta de cada archivo del código) y se detiene si queda alguna. El instalador queda en `desktop/src-tauri/target/release/bundle/nsis/`. Para probar la app sin instalarla: `npm run dev` (usa el código del repositorio).
 
 Si cambias `requirements.txt`, regenera el lock del servidor (la próxima apertura de la app lo instala):
 

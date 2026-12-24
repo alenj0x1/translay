@@ -58,7 +58,7 @@ npm ci
 npm run build
 ```
 
-It needs Node.js and Rust (`rustup`). `scripts/prepare.mjs` downloads the tools listed in `desktop/tools.json` (once; they stay in `desktop/.cache/`) and checks their SHA-256 before bundling them. The installer ends up in `desktop/src-tauri/target/release/bundle/nsis/`. To try the app without installing it: `npm run dev` (it uses the code in the repository).
+It needs Node.js and Rust (`rustup`). `scripts/prepare.mjs` downloads the tools listed in `desktop/tools.json` (once; they stay in `desktop/.cache/`) and checks their SHA-256 before bundling them. `scripts/build.mjs` keeps this computer's folders out of the app (the compiler writes the path of each source file into it) and stops if any is left. The installer ends up in `desktop/src-tauri/target/release/bundle/nsis/`. To try the app without installing it: `npm run dev` (it uses the code in the repository).
 
 If you change `requirements.txt`, regenerate the server lock (the next time the app opens it installs it):
 

@@ -8,7 +8,7 @@
   "scripts": {
     "prepare-assets": "node scripts/prepare.mjs",
     "dev": "tauri dev",
-    "build": "tauri build",
+    "build": "node scripts/build.mjs",
     "tauri": "tauri"
   },
   "devDependencies": {

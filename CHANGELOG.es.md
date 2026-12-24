@@ -18,6 +18,10 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Las direcciones de la cola y de Ajustes ahora son `#/queue` y `#/settings/…`.
 - Todo el código está en inglés, con sus textos en catálogos de idiomas, para que cualquiera pueda leerlo y colaborar. Tus ajustes, la cola, las conversaciones, el acceso y las claves de API se convierten al abrir Translay. Una revisión impide que vuelva a entrar texto en español, y la [guía para colaborar](https://github.com/alenj0x1/translay/blob/main/CONTRIBUTING.es.md) la explica.
 
+### Seguridad
+
+- El instalador ya no lleva datos personales de quien lo compila: ni en el identificador de la app ni en las rutas que el compilador deja adentro.
+
 ### Arreglado
 
 - Cambiar el idioma de la app actualiza todo al instante: las pistas de los campos de búsqueda y de enlaces, los botones de YouTube, el informe de diagnóstico, el nombre de la biblioteca principal y el asistente de bienvenida se quedaban en el idioma anterior.
