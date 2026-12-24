@@ -26,6 +26,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 
 - Changing the app's language updates everything at once: the hints in search and link fields, the YouTube buttons, the diagnostics report, the main library's name and the first-run wizard kept the previous language.
 - The short description under a video's title is written again in the app's language when you change it. It stayed in the one it was first written in.
+- With the app in English and no other language chosen under Translate to, Translay downloaded and loaded a 3 GB translator it never used, which could fill an 8 GB graphics card when it opened. It now prepares only translators it uses.
 - The queue showed the title of another section after changing the language, and the name of the language you listen in stayed as it was.
 - Some messages came out in Spanish whatever the language: an unsupported file format, a page without permission, a video that wasn't found and an export waiting for a dub.
 - The notice shown when you drag files over the window appeared in English in every language.

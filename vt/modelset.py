@@ -277,12 +277,21 @@ def remove(repo: str) -> int:
 
 
 # ----------------------------------------------------------------------- command line
+def _set_target(prefs):
+    """The same target the app will start with (Prefs.target): it decides which translators are downloaded."""
+    from . import langs
+
+    v = prefs.values
+    langs.set_target(v.get("target_lang") or v.get("language") or os.environ.get("TRANSLAY_LANG") or prefs.ui_lang)
+
+
 def _profiles(data: Path) -> dict:
     from . import hardware, langs, profiles
     from .prefs import Prefs
 
     prefs = Prefs(data / "prefs.json")
     langs.set_ui(i18n.SOURCE)  # the texts as in the code: the setup screen translates them
+    _set_target(prefs)
     hw = hardware.detect()
     rows = profiles.evaluate(hw, level=profiles.gpu_level(hw, prefs.values.get("gpu_level")))
     for r in rows:
@@ -309,6 +318,7 @@ def main(argv=None):
 
     prefs = Prefs(data / "prefs.json")
     langs.set_ui(os.environ.get("TRANSLAY_LANG") or prefs.ui_lang)
+    _set_target(prefs)
     if a.profile:
         prefs.set("perf_profile", a.profile)
     active = profiles.resolve(prefs.values.get("perf_profile", "auto"), hardware.detect())

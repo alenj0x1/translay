@@ -85,6 +85,7 @@ Cualquier otro par, o un modelo que no lo soporte, va a `FALLBACK`: MADLAD-400 3
 
 - **Uno en la GPU.** Al pasar a otro idioma, el traductor anterior va a la RAM (vuelve en ~1 s), así la memoria medida en cada [perfil](../../guide/performance/) no crece con los idiomas.
 - **Descarga fuera del hilo de la GPU.** Un traductor que falta en disco se descarga sin frenar el reconocimiento ni la voz de otro video. En vivo, las frases quedan sin traducir y se completan cuando está listo.
+- **Solo los traductores que se usan.** El idioma al que traduces decide cuáles se descargan y cuál se prepara al abrir: el del inglés o, si traduces al inglés, el del siguiente idioma (`Translators.first`). Un idioma nunca se empareja consigo mismo.
 - **Japonés y coreano, al usarlos.** Su traductor, MADLAD-400 3B (unos 3 GB), no se descarga con el perfil (`ON_DEMAND` en `vt/langs.py`, `modelset.on_demand`) sino con el primer video en japonés o coreano; una vez descargado, cambiar de perfil no lo muestra como sin usar.
 - **`--translator`** fuerza un modelo para todos los idiomas que traduce; los demás siguen con su ruta.
 

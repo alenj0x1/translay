@@ -96,6 +96,7 @@ def _main():
 
     prefs = Prefs(DATA / "prefs.json")
     langs.set_ui(prefs.ui_lang)  # from here on, the app's
+    langs.set_target(prefs.target)  # «Translate to»: it decides which translators are downloaded and prepared
     from . import modelusage
 
     modelusage.configure(DATA / "models.json")  # when each model was used (Storage)
@@ -150,17 +151,15 @@ def _main():
     print(f"Preparing {a.model} on {a.device} ({a.compute_type})…", flush=True)
     asr = WhisperASR(a.model, a.device, a.compute_type, a.beam)
     asr.warmup()
-    # one translator per source language (vt/translate.py): the English one is prepared now,
+    # one translator per source language (vt/translate.py): the first one that is used is prepared now,
     # the others the first time a video in that language arrives
     translator = Translators(prof["mt"], a.device, mt_ct, force=a.translator)
     from . import store as _store
 
     _store.TRANSLATION = lambda: prefs.translating  # Settings › Usage: «Transcribe and summarize» neither translates nor dubs
-    langs.set_ui(prefs.ui_lang)  # Settings › Usage › Language: interface, agent and summaries
-    langs.set_target(prefs.target)  # … and Translate to
     if prefs.translating:  # when only transcribing, the translator isn't loaded (it is prepared when translating again)
         print(f"Preparing translator {translator.name}…", flush=True)
-        translator.translate("Warm up.")
+        translator.translate("Warm up.", src=translator.first)
     gpu = Turn("gpu")  # a single thread uses the GPU
     # libraries (vt/vaults.py): Main is data/; the others, each in its own folder
     vaults = Vaults(DATA)

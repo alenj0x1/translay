@@ -37,6 +37,30 @@ def test_routes_per_language():
     assert Translators(force="none").name_for("pt") == "none"
 
 
+def test_startup_never_prepares_a_language_into_itself():
+    """Translating to English prepared «English into English» with the 3 GB fallback nobody uses."""
+    for tgt in langs.TARGETS:
+        for tier in ("big", "base"):
+            t = Translators(tier, tgt=tgt)
+            assert t.first != tgt and t.name != FALLBACK
+
+
+def test_the_setup_downloads_what_the_app_starts_with(tmp_path, monkeypatch):
+    from vt import modelset
+    from vt.prefs import Prefs
+    from vt.translate import MODELS
+
+    before = langs.target()
+    monkeypatch.setenv("TRANSLAY_LANG", "en")
+    try:
+        modelset._set_target(Prefs(tmp_path / "prefs.json"))
+        assert langs.target() == "en"
+        needed = modelset.repos("quality")
+        assert MODELS[Translators("big").name][1] in needed and MODELS[FALLBACK][1] not in needed
+    finally:
+        langs.set_target(before)
+
+
 def test_portuguese_text_rules():
     assert preedit("Ele pisou na bola feio.", "pt") == "Ele errou feio."
     assert preedit("Bora começar? Tá chovendo, né?", "pt") == "Vamos começar? Está chovendo, certo?"

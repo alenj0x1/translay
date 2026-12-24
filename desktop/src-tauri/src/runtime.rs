@@ -493,6 +493,7 @@ pub fn python(paths: &Paths) -> Result<Command, String> {
 /// The profiles with the recommended one for this machine and how much each one downloads (vt/modelset.py).
 pub async fn profiles(paths: &Paths, data: &Path) -> Result<Value, String> {
     let out = python(paths)?
+        .env("TRANSLAY_LANG", crate::text::lang()) // the target language decides which translators it counts
         .args(["-m", "vt.modelset", "profiles", "--data-dir"])
         .arg(data)
         .stdout(Stdio::piped())

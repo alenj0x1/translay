@@ -85,6 +85,7 @@ Any other pair, or a model that doesn't support the pair, goes to `FALLBACK`: MA
 
 - **One on the GPU.** Switching language moves the previous translator to RAM (about 1 s to come back), so the memory measured for each [profile](../../guide/performance/) doesn't grow with languages.
 - **Download outside the GPU thread.** A translator missing on disk is downloaded without blocking recognition or voice of another video. Live, sentences stay untranslated and are filled in when it's ready.
+- **Only the translators in use.** The language you translate to decides which ones are downloaded and which one is prepared at startup: English's or, when translating to English, the next one's (`Translators.first`). A language is never paired with itself.
 - **Japanese and Korean on demand.** Their translator, MADLAD-400 3B (about 3 GB), isn't downloaded with the profile (`ON_DEMAND` in `vt/langs.py`, `modelset.on_demand`) but with the first Japanese or Korean video; once there, changing profile doesn't list it as unused.
 - **`--translator`** forces one model for every language it supports; the others keep their route.
 

@@ -265,9 +265,15 @@ class Translators:
         return self._tgt or langs.target()
 
     @property
+    def first(self) -> str:
+        """The language whose translator is prepared at startup: English or, when translating to it, the next one.
+        A language into itself would take FALLBACK, 3 GB that nobody uses."""
+        return next(src for src in langs.SOURCES if src != self.tgt)
+
+    @property
     def name(self) -> str:
-        """The English one (compatibility: server status and information)."""
-        return self.name_for("en")
+        """The one prepared at startup (compatibility: server status and information)."""
+        return self.name_for(self.first)
 
     def name_for(self, src: str) -> str:
         if self.force == "none":
