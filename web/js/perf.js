@@ -41,7 +41,7 @@ function renderPerf() {
   PERF_HW.querySelector(".pref-ctl").replaceChildren(el("div", { class: "hwchips" },
     chip("monitor", g ? g.name.replace(/^NVIDIA (GeForce )?/, "") : t("Sin GPU NVIDIA"),
       g ? (g.unified ? t("{total} de memoria unificada · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) })
-        : t("{total} de VRAM · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) }) + (g.temp_c ? ` · ${g.temp_c} °C` : ""))
+        : t("{total} de VRAM · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) }) + (g.temp_c ? ` · ${g.temp_c}\u00a0°C` : ""))
         : t("Se usa la CPU")),
     chip("library", t("{size} de RAM", { size: gb(hw.ram.total_mb || 0) }), t("{size} libres ahora", { size: gb(hw.ram.available_mb || 0) })),
     chip("spark", hw.cpu.name.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").replace(/\s+/g, " ").trim(),
@@ -89,7 +89,10 @@ function renderPerf() {
       el("div", { class: "set-ctl" }, sel));
   };
   const opt = (k) => (prefsSchema.find((p) => p.key === k)?.options || []).map(([v]) => v);
-  PERF_LIMITS.querySelector(".pref-ctl").replaceChildren(el("div", { class: "set-rows" }, ...[
+  // mientras se mueve el uso de la tarjeta no se redibuja (se soltaría); con el teclado, conserva el foco
+  const slider = perf.level?.querySelector(".rg");
+  const focused = slider && document.activeElement === slider;
+  if (!slider?.isConnected || !slider.classList.contains("drag")) PERF_LIMITS.querySelector(".pref-ctl").replaceChildren(el("div", { class: "set-rows" }, ...[
     gpuLevelRow(d),
     g ? limitRow("vram_mb", "VRAM", t("Memoria de la GPU que puede usar Translay (total: {total}). El perfil automático elige modelos compatibles.", { total: gb(g.vram_total_mb) }),
       g.vram_total_mb, gb, opt("limit_vram_mb")) : null,
@@ -97,6 +100,7 @@ function renderPerf() {
       hw.ram.total_mb, gb, opt("limit_ram_mb")),
     limitRow("threads", t("Hilos de la CPU"), t("Hilos que puede usar Translay (total: {total}). El resto queda libre para otros programas.", { total: hw.cpu.threads }),
       hw.cpu.threads + 1, (n) => (n === 1 ? t("1 hilo") : t("{n} hilos", { n })), opt("limit_threads"))].filter(Boolean)));
+  if (focused) perf.level.querySelector(".rg").focus({ preventScroll: true });
 
   // ---------------------------------------------------------------- avisos
   const al = d.alerts || [];
@@ -115,7 +119,6 @@ function perfMinutes(d, p, level = d.gpu_level) {
 // Uso de la tarjeta gráfica: el deslizador y lo que implica cada nivel, que cambia mientras se mueve
 function gpuLevelRow(d) {
   if (!d.gpu_level) return null;
-  if (perf.level?.querySelector(".rg.drag")) return perf.level;  // se está moviendo: el aviso periódico no lo reemplaza
   const p = d.profiles.find((x) => x.id === d.active) || d.profiles[0];
   const names = { 1: t("Mínimo"), 2: t("Bajo"), 3: t("Equilibrado"), 4: t("Alto"), 5: t("Máximo") };
   const how = {

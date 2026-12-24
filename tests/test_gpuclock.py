@@ -93,6 +93,7 @@ def test_a_machine_that_cannot_keeps_working(monkeypatch):
     monkeypatch.setattr(gpuclock, "_Boost", refused)
     monkeypatch.setattr(gpuclock.sys, "platform", "win32")
     monkeypatch.setattr(gpuclock, "RETRY_S", 0.2)
+    monkeypatch.setattr(gpuclock, "_level", 5)  # sin tope: que no dependa de la temperatura real de la tarjeta
     with gpuclock.hold():
         assert wait_for(lambda: tries)
         time.sleep(0.05)

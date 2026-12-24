@@ -4,6 +4,14 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Fixed
+
+- The profiles in Performance take the graphics card use into account: whether they can be watched live, how they perform and how long they take to start. If the level you chose isn't enough to watch live, a warning says which one is.
+- The Graphics card use slider keeps the keyboard focus when the page refreshes its data.
+- The graphics card's temperature no longer splits into two lines.
+
 ## 1.19.0 · 2026-12-24
 
 ### Added

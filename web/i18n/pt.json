@@ -1551,6 +1551,7 @@
  "{total} de VRAM · {free} libres": "{total} de VRAM · {free} livres",
  "{what} copiado": "{what}: copiado",
  "«{name}» no tiene enlaces de YouTube ni de Dropbox.": "“{name}” não tem links do YouTube nem do Dropbox.",
+ "«{name}» procesa a {speed}× el tiempo real con el uso de la tarjeta gráfica en {level}, insuficiente para ver en vivo. Súbelo a {up}.": "“{name}” processa a {speed}× o tempo real com o uso da placa de vídeo em {level}, insuficiente para assistir ao vivo. Aumente para {up}.",
  "«{name}» va {state} en este equipo: procesa a {speed}× el tiempo real, insuficiente para ver en vivo. Prueba con «{best}».": "“{name}” está {state} neste computador: processa a {speed}× o tempo real, insuficiente para assistir ao vivo. Experimente “{best}”.",
  "«{name}» vaciada": "“{name}” esvaziada",
  "«{title}» no tiene copia en el equipo": "“{title}” não tem cópia neste computador",

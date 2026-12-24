@@ -11,6 +11,7 @@ function setPref(key, value) {
   prefsPending[key] = { value, until: Date.now() + 3000 };
   send({ type: "prefs_set", key, value });
   if (key === "app_mode") applyAppMode();
+  if (key === "gpu_level") send({ type: "perf_get" });  // «En vivo», los tiempos y los avisos de cada perfil dependen de él
   if (key.startsWith("accent_") && typeof syncAccent === "function") syncAccent();
   if (key.startsWith("agent_") && typeof refreshAgentPreviews === "function") { refreshAgentPreviews(); renderAgent(); }
   if (key === "agent_device") { state.agentModels = null; }  // cambia cuál entra y cuál se recomienda

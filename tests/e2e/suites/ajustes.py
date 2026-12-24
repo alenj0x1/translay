@@ -25,7 +25,13 @@ def run(t):
     t.wait(lambda: page.evaluate("!!perf.data"), 10, "los datos de Rendimiento")
     slider = page.get_by_role("slider", name="Uso de la tarjeta gráfica")
     t.check("sin tarjeta no se ofrece su uso", slider.count() == 0)
-    page.evaluate("clearInterval(perf.timer); perfUpdate({ ...perf.data, gpu_level: 3 })")
+    page.evaluate("""() => {  // cada respuesta del servidor, como con una tarjeta
+        clearInterval(perf.timer);
+        const show = perfUpdate;
+        perf.updates = 0;
+        perfUpdate = (m) => { perf.updates++; show({ ...m, gpu_level: prefs.gpu_level }); };
+        perfUpdate(perf.data);
+    }""")
     facts = page.locator(".gl-facts")
     t.check("el uso de la tarjeta empieza equilibrado", slider.get_attribute("aria-valuetext") == "Equilibrado", facts.inner_text())
     middle = facts.inner_text()
@@ -34,8 +40,14 @@ def run(t):
             facts.inner_text())
     t.wait(lambda: json.loads((t.server.data / "prefs.json").read_text(encoding="utf-8")).get("gpu_level") == 4, 8,
            "el uso de la tarjeta guardado")
+    t.wait(lambda: page.evaluate("perf.updates") > 1, 8, "los perfiles actualizados al mover el deslizador")
+    t.check("al actualizarse los datos, el deslizador conserva el foco", slider.evaluate("e => e === document.activeElement"))
     slider.press("End")
     t.check("la tecla Fin lo lleva al máximo", slider.get_attribute("aria-valuetext") == "Máximo", facts.inner_text())
+    slider.dblclick()
+    t.check("con doble clic vuelve a equilibrado", slider.get_attribute("aria-valuetext") == "Equilibrado", facts.inner_text())
+    t.wait(lambda: json.loads((t.server.data / "prefs.json").read_text(encoding="utf-8")).get("gpu_level") == 3, 8,
+           "el uso de la tarjeta de vuelta en equilibrado")
 
     # el informe de diagnóstico, con un clic real; el servidor de prueba lo guarda en la carpeta de la corrida
     page.evaluate("openPrefs('rendimiento')")

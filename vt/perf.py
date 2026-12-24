@@ -5,7 +5,7 @@ El perfil (vt/profiles.py) decide los modelos al arrancar: cambiarlo pide reinic
 servidor (`server_restart`); los límites de RAM y CPU se aplican al momento (vt/limits.py).
 
 Alertas (lo que explica por qué algo va lento):
-  · el equipo no alcanza para el perfil elegido (forzado / muy forzado)
+  · el equipo no alcanza para el perfil elegido (forzado / muy forzado), o alcanzaría con más uso de la tarjeta
   · un límite demasiado bajo, o más bajo que lo que pide el perfil
   · ahora mismo: frases de voz que tardan mucho más que lo normal (la GPU desborda a
     memoria compartida), poca RAM libre en el sistema, la GPU usada por otro programa
@@ -21,6 +21,8 @@ import time
 from . import gpuclock, hardware, i18n, langs, limits, profiles
 
 KEYS = {"perf_profile": "profile", "limit_vram_mb": "vram_mb", "limit_ram_mb": "ram_mb", "limit_threads": "threads"}
+
+LEVEL_NAMES = {1: "Mínimo", 2: "Bajo", 3: "Equilibrado", 4: "Alto", 5: "Máximo"}  # los de web/js/perf.js
 
 
 class Perf:
@@ -49,8 +51,7 @@ class Perf:
 
     def gpu_level(self) -> int | None:
         """El uso elegido para la tarjeta, o None donde no se puede cambiar (vt/gpuclock.py)."""
-        g = self.hw().get("gpu")
-        return self.prefs.values.get("gpu_level") if g and not g.get("unified") and sys.platform == "win32" else None
+        return profiles.gpu_level(self.hw(), self.prefs.values.get("gpu_level"))
 
     def choice(self) -> str:
         return self.prefs.values.get("perf_profile", "auto")
@@ -81,11 +82,19 @@ class Perf:
         if not hw.get("gpu"):
             out.append({"level": "warn", "text": i18n.t("No hay una GPU NVIDIA: Translay corre en la CPU, solo con subtítulos (la voz en {language} tardaría decenas de minutos por minuto de video).",
                                        language=langs.name(langs.target(), langs.ui()))})
-        if act and act["state"] in ("forzado", "muy-forzado"):
+        level = self.gpu_level()
+        # con el uso elegido para la tarjeta no llega, pero con uno más alto sí: se dice cuál
+        up = next((n for n in profiles.GPU_LEVELS if act and level and n > level and
+                   act["speed"] * profiles.live_rate(n) >= 1), None) if act and not act["live"] else None
+        if up:
+            out.append({"level": "warn", "text": i18n.t("«{name}» procesa a {speed}× el tiempo real con el uso de la tarjeta gráfica en {level}, insuficiente para ver en vivo. Súbelo a {up}.",
+                                                        name=act["name"], speed=act["live_speed"],
+                                                        level=i18n.t(LEVEL_NAMES[level]), up=i18n.t(LEVEL_NAMES[up]))})
+        elif act and act["state"] in ("forzado", "muy-forzado"):
             out.append({"level": "bad" if act["state"] == "muy-forzado" else "warn",
                         "text": i18n.t("«{name}» va {state} en este equipo: procesa a {speed}× el tiempo real, insuficiente para ver en vivo. Prueba con «{best}».",
-                                       name=act["name"], state=act["state_label"].lower(), speed=act["speed"],
-                                       best=profiles.PROFILES[profiles.recommend(hw, lim)]["name"])})
+                                       name=act["name"], state=act["state_label"].lower(), speed=act["live_speed"],
+                                       best=profiles.PROFILES[profiles.recommend(hw, lim, level)]["name"])})
         for n in (act or {}).get("notes", []):
             out.append({"level": "warn", "text": n})
         if (hw.get("gpu") or {}).get("unified"):
@@ -112,7 +121,7 @@ class Perf:
 
     def public(self) -> dict:
         hw, lim = self.hw(), self.limits()
-        rows = profiles.evaluate(hw, lim)
+        rows = profiles.evaluate(hw, lim, self.gpu_level())
         live = self.live()
         return {"type": "perf", "hardware": hw, "effective": profiles.effective(hw, lim), "limits": lim,
                 "choice": self.choice(), "active": self.active, "wanted": self.wanted(),

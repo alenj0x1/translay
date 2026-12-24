@@ -37,6 +37,8 @@ The light profiles («Ligero» and «Subtítulos ligeros») use Whisper `small`,
 
 Each card also says how long a video of the length you choose takes ("10 min de video → ~5 min", meaning 10 min of video takes about 5 min), whether it can be watched live and how long you need to wait so the voice doesn't fall behind, and whether it has voice or only subtitles.
 
+All of this follows the [graphics card use](#limits) you choose: with a lower level, a profile can go from live to queue only. Automatic doesn't change profile because of it, so lowering the card never swaps the models or removes the voice.
+
 Changing profile loads other models: **Reiniciar ahora** (Restart now) appears and Translay comes back on its own. What was being processed resumes. If the new profile needs models you don't have, a dialog says which ones, what each is for and how much they weigh before restarting (**Descargar y reiniciar**, Download and restart), and they are downloaded on restart; in the desktop app, a profile with voice when the voice engine isn't installed also installs it. The same dialog offers **Borrar los modelos que este perfil no usa** (Delete the models this profile doesn't use), with how much it frees. See [Storage](../storage/#models).
 
 <Aside>
@@ -55,7 +57,7 @@ They are not estimates: they were measured through the same path as the queue, o
 | 2 GB GPU | 0.25× | 0.46× | 0.47× | **3.4×** | 5.2× |
 | No GPU, 8 threads | 0.02× | 0.03× | 0.04× | 0.3× | **1.2×** |
 
-"2.2×" means it processes 2.2 seconds of video per second of wall-clock time. In bold, what automatic mode picks.
+"2.2×" means it processes 2.2 seconds of video per second of wall-clock time. In bold, what automatic mode picks. They are with the graphics card at Maximum; the cards in Settings apply the level you chose.
 
 ## Limits
 
@@ -82,7 +84,7 @@ RAM and threads apply immediately, without restarting. On Windows they use a *Jo
 
 They explain why something is slow and what to do:
 
-- The chosen profile is strained on this machine (and which one is a better fit).
+- The chosen profile is strained on this machine (and which one is a better fit), or which graphics card level is enough to watch live.
 - It doesn't fit entirely in VRAM: the driver spills into shared memory and some sentences take much longer.
 - More RAM is needed than Translay has.
 - A limit that is too low (under 2 GB of VRAM or 3 GB of RAM).

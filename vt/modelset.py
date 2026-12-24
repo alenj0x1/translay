@@ -283,7 +283,7 @@ def _profiles(data: Path) -> dict:
 
     prefs = Prefs(data / "prefs.json")
     hw = hardware.detect()
-    rows = profiles.evaluate(hw)
+    rows = profiles.evaluate(hw, level=profiles.gpu_level(hw, prefs.values.get("gpu_level")))
     for r in rows:
         p = plan(r["id"])
         r["download_bytes"] = p["missing_bytes"]

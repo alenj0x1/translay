@@ -4,6 +4,14 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Arreglado
+
+- Los perfiles de Rendimiento tienen en cuenta el uso de la tarjeta gráfica: si se pueden ver en vivo, cómo van y cuánto tardan en empezar. Si el nivel elegido no alcanza para ver en vivo, un aviso dice cuál sí.
+- El deslizador de Uso de la tarjeta gráfica conserva el foco del teclado cuando la página actualiza sus datos.
+- La temperatura de la tarjeta gráfica ya no se parte en dos líneas.
+
 ## 1.19.0 · 2026-12-24
 
 ### Agregado

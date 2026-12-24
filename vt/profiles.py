@@ -9,9 +9,11 @@ se puede ver en vivo (con la voz sincronizada, si el perfil tiene voz).
 de `vt/translate.py` (ROUTES).
 
   recommend(hw, limits)        el mejor perfil que va bien en ese equipo
-  evaluate(hw, limits)         cada perfil con su estado, velocidad, espera y tiempos
+  evaluate(hw, limits, level)  cada perfil con su estado, velocidad, espera y tiempos (level: uso elegido para la tarjeta)
   effective(hw, limits)        el equipo que queda con los límites que puso la persona
 """
+
+import sys
 
 PROFILES = {
     "calidad": {
@@ -72,6 +74,19 @@ GPU_LEVELS = {1: {"speed": 0.28, "load": 28, "temp": 49, "peak": 60}, 2: {"speed
               3: {"speed": 0.79, "load": 62, "temp": 58, "peak": 67}, 4: {"speed": 0.91, "load": 72, "temp": 63, "peak": 68},
               5: {"speed": 1.0, "load": 78, "temp": 66, "peak": 72}}
 
+
+def gpu_level(hw: dict, value: int | None) -> int | None:
+    """El uso elegido para la tarjeta, o None donde no se puede cambiar (vt/gpuclock.py)."""
+    g = hw.get("gpu")
+    return value if g and not g.get("unified") and sys.platform == "win32" else None
+
+
+def live_rate(level: int | None) -> float:
+    """Qué parte de la velocidad de SPEED queda para el video que se está viendo. El mínimo solo hace pausas en la cola
+    (Resources.run_queued): al ver un video corre como el bajo."""
+    return GPU_LEVELS[max(level, 2)]["speed"] if level else 1.0
+
+
 STATES = {
     "bien": "Va bien",
     "limite": "Al límite",
@@ -111,20 +126,24 @@ def _interp(table: dict, gb: float) -> float:
     return pts[-1][1]
 
 
-def estimate(profile: str, eff: dict) -> dict:
-    """Velocidad, espera para ver en vivo y estado de un perfil en ese equipo."""
+def estimate(profile: str, eff: dict, level: int | None = None) -> dict:
+    """Velocidad, espera para ver en vivo y estado de un perfil en ese equipo.
+
+    «speed» y «minutes_per_10» son con la tarjeta al máximo; «live_speed» y lo que sale de ella (en vivo, espera y
+    estado), con el uso elegido."""
     p = PROFILES[profile]
     notes = []
+    rate = live_rate(level) if eff["gpu"] else 1.0
     if eff["gpu"]:
         gb = eff["vram_mb"] / 1024
         speed = _interp(SPEED[profile], gb)
-        wait = _interp(WAIT[profile], gb) if speed >= 1 else None
+        wait = _interp(WAIT[profile], gb) / rate
         if gb < VRAM_MB[profile] / 1024 + 1.0:  # + ~1 GB del escritorio
             notes.append("No cabe por completo en la VRAM. El driver usa la memoria compartida y algunas frases tardan mucho más.")
     else:
         # sin GPU: medido con 8 hilos; con menos, proporcionalmente más lento (4 hilos ≈ 0.85×)
         speed = SPEED[profile][0] * min(1.0, 0.7 + 0.3 * eff["threads"] / 8)
-        wait = 8.0 if speed >= 1 else None
+        wait = 8.0
         if p["voice"]:
             notes.append("Sin GPU, la voz clonada tarda decenas de minutos por cada minuto de video.")
     ram_need = (RAM_CPU_MB.get(profile) if not eff["gpu"] else None) or RAM_MB[profile]
@@ -135,24 +154,27 @@ def estimate(profile: str, eff: dict) -> dict:
         notes.append(f"Necesita ~{round(ram_need / 1024)} GB de RAM y Translay tiene {round(eff['ram_mb'] / 1024)} GB: "
                      "Windows usará el disco y todo irá más lento.")
         speed *= 0.8
-    state = "bien" if speed >= 1.5 else "limite" if speed >= 1.0 else "forzado" if speed >= 0.5 else "muy-forzado"
+    live = speed * rate
+    state = "bien" if live >= 1.5 else "limite" if live >= 1.0 else "forzado" if live >= 0.5 else "muy-forzado"
     if ram_short and state == "bien":
         state = "limite"
     return {"id": profile, "name": p["name"], "desc": p["desc"], "voice": p["voice"], "speed": round(speed, 2),
-            "live": speed >= 1.0, "wait_s": round(wait, 1) if wait is not None else None,
+            "live_speed": round(live, 2), "live": live >= 1.0, "wait_s": round(wait, 1) if live >= 1.0 else None,
             "state": state, "state_label": STATES[state], "notes": notes,
             "minutes_per_10": round(10 / speed + LOAD_S[profile] / 60, 1) if speed else None,
             "vram_mb": VRAM_MB[profile] if eff["gpu"] else 0, "ram_mb": ram_need}
 
 
-def evaluate(hw: dict, limits: dict | None = None) -> list[dict]:
+def evaluate(hw: dict, limits: dict | None = None, level: int | None = None) -> list[dict]:
     eff = effective(hw, limits)
-    return [estimate(k, eff) for k in ORDER]
+    return [estimate(k, eff, level) for k in ORDER]
 
 
-def recommend(hw: dict, limits: dict | None = None) -> str:
-    """El perfil más completo que se puede ver en vivo (va bien o al límite); si ninguno, subtítulos ligeros."""
-    for r in evaluate(hw, limits):
+def recommend(hw: dict, limits: dict | None = None, level: int | None = None) -> str:
+    """El perfil más completo que se puede ver en vivo (va bien o al límite); si ninguno, subtítulos ligeros.
+
+    El automático (`resolve`) no mira el uso elegido para la tarjeta: bajarlo no cambia de modelos ni quita la voz."""
+    for r in evaluate(hw, limits, level):
         if r["state"] in ("bien", "limite"):
             return r["id"]
     return "texto-ligero"

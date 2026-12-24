@@ -37,6 +37,8 @@ Los perfiles ligeros («Ligero» y «Subtítulos ligeros») usan Whisper `small`
 
 Cada tarjeta también dice cuánto tarda un video del largo que elijas («10 min de video → ~5 min»), si se puede ver en vivo y cuánto hay que esperar para que la voz no se atrase, y si tiene voz o solo subtítulos.
 
+Todo eso sigue el [uso de la tarjeta gráfica](#límites) que elijas: con un nivel más bajo, un perfil puede pasar de verse en vivo a servir solo en la cola. El automático no cambia de perfil por eso, así que bajar la tarjeta nunca cambia los modelos ni quita la voz.
+
 Cambiar de perfil carga otros modelos: aparece **Reiniciar ahora** y Translay vuelve solo. Lo que se estaba procesando se retoma. Si el perfil nuevo necesita modelos que no tienes, antes de reiniciar un diálogo dice cuáles, para qué sirve cada uno y cuánto pesan («Descargar y reiniciar»), y se bajan al reiniciar; en la app de escritorio, un perfil con voz cuando el motor de voz no está instalado también lo instala. El mismo diálogo ofrece «Borrar los modelos que este perfil no usa», con cuánto libera. Ver [Almacenamiento](../storage/#modelos).
 
 <Aside>
@@ -55,7 +57,7 @@ No son estimaciones: se midieron con el mismo camino que la cola, en equipos emu
 | GPU de 2 GB | 0,25× | 0,46× | 0,47× | **3,4×** | 5,2× |
 | Sin GPU, 8 hilos | 0,02× | 0,03× | 0,04× | 0,3× | **1,2×** |
 
-«2,2×» quiere decir que procesa 2,2 segundos de video por segundo de reloj. En negrita, lo que elige el modo automático.
+«2,2×» quiere decir que procesa 2,2 segundos de video por segundo de reloj. En negrita, lo que elige el modo automático. Son con la tarjeta al Máximo; las tarjetas de Ajustes aplican el nivel que elegiste.
 
 ## Límites
 
@@ -82,7 +84,7 @@ La RAM y los hilos se aplican al momento, sin reiniciar. En Windows usan un *Job
 
 Explican por qué algo va lento y qué hacer:
 
-- El perfil elegido va forzado en este equipo (y cuál conviene).
+- El perfil elegido va forzado en este equipo (y cuál conviene), o qué nivel de la tarjeta gráfica alcanza para ver en vivo.
 - No entra entero en la VRAM: el driver desborda a la memoria compartida y algunas frases tardan mucho más.
 - Hace falta más RAM de la que tiene Translay.
 - Un límite demasiado bajo (menos de 2 GB de VRAM o 3 GB de RAM).
