@@ -18,3 +18,13 @@ def test_only_a_commit_with_its_full_e2e_run(tmp_path):
     assert "bbbbbbb" in release.e2e_missing(rec, head)
     rec.write_text(json.dumps({"commit": head}), encoding="utf-8")
     assert release.e2e_missing(rec, head) == ""
+
+
+def test_a_run_only_approves_the_commit_it_started_with():
+    spec = importlib.util.spec_from_file_location("e2e_harness", Path(__file__).parent / "e2e" / "harness.py")
+    harness = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(harness)
+    a, b = {"commit": "a", "dirty": False}, {"commit": "b", "dirty": False}
+    assert harness.untouched(a, dict(a))
+    assert not harness.untouched(a, b)  # se guardó un commit mientras corría
+    assert not harness.untouched({**a, "dirty": True}, a) and not harness.untouched(a, {**a, "dirty": True})

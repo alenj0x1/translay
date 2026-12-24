@@ -80,7 +80,7 @@ Each library is a self-contained folder, like an Obsidian vault: it can be on an
 
 </FileTree>
 
-A video lives in only one library. That way the queue, transcripts and files are located by id alone. Moving it to another library moves its transcript, audio, voices and media. When you remove a library along with its files, only the names in the list above are deleted (plus its `.bak` copies, the damaged files kept aside and leftover temporary files), never the whole folder: it may contain other things.
+A video lives in only one library. That way the queue, transcripts and files are located by id alone. Moving it to another library moves its transcript, audio, voices and media (and what was received of a screen recording). While its files are being moved, sent to the trash or brought back, nobody starts a new transcript in their place (`Store.leaving`): a correction made at that moment isn't saved, and the tab says so. A second move, deletion or restore of the same video is refused until the first one ends, and the queue takes it afterwards. A video that is downloading, being processed or still being recorded isn't moved. When you remove a library along with its files, only the names in the list above are deleted (plus its `.bak` copies, the damaged files kept aside and leftover temporary files), never the whole folder: it may contain other things.
 
 ### Identifiers
 
@@ -119,7 +119,7 @@ Automatic collections (recent, all, channels, categories) aren't stored: they ar
 | `mode` | `translate` or `transcribe` (only transcribe). If missing, a video in Spanish is only transcribed and any other is translated. |
 | `segments` | Sentences in order: `id`, `start`, `end`, `text` (in the video's language), `translation`, `tr_model`, `speaker`, `orig_db` (loudness of the original) and `dub` (voice: `file`, `dur`, `rate`, `gpu`, `engine`, `voice`, `text`). |
 | `covered` | `[start, end]` ranges already processed, silences included; they merge if they are less than 0.25 s apart. |
-| `run`, `carry`, `old_audio` | «Volver a transcribir»: how many times it was asked for (work still in progress from the previous one is discarded), the comments and hand corrections waiting for their new sentences, and up to which sentence the previous voices are left over. The last two disappear when it finishes. |
+| `run`, `carry`, `old_audio` | «Volver a transcribir» (`carry`, also when the spoken language changes): how many times it was asked for (work still in progress from the previous one is discarded), the comments and hand corrections waiting for their new sentences, and up to which sentence the previous voices are left over. The last two disappear when it finishes. |
 | `speakers` | Diarization state: each person's centroids, aliases of those that merged and the next id. |
 | `speaker_names` | Each person's name ("Personas", People). |
 | `voice_map` | The voice each person uses if you chose another one: another person's number or `p:<id>` of a saved person. |
@@ -189,6 +189,10 @@ Before serving a file or accepting an upload, the `make_guard` guard (`vt/api.py
 | `PUT /api/capture/<video>/<n>?lib=` · `…/end?parts=&q=&fps=&crop=&title=` | Receives a screen recording one part at a time (resumable) and, at the end, puts the final file together in `<library>/library/` | Anyone who can import into that library. |
 | `PUT /api/thumb/<video>?lib=` | Saves its thumbnail (up to 2 MB) | Anyone who can import into that library. |
 | `PUT /api/cookies` | Validates and saves `data/cookies.txt` | The owner. |
+
+No path from outside (a web address or a library's own data files, which someone else may have made) reaches the disk without passing `jsonio.plain`: it refuses network folders, drives and `..`. `vt/clean.py` checks the data itself when a library or a transcript is opened: a video's id is always its file's, languages, sentence numbers and people have the shape the app writes, and a strange value is dropped without losing the rest. ffmpeg only opens video and audio formats (`FF_IN`), never a playlist that names other files. In the trash, a video's entry can only move files between `papelera/` and the library's own folders, and only Principal's trash can bring back or delete a whole library. Who can enter a library is kept in its `vault.json`, with a fingerprint in `libraries.json`, which belongs to this computer: a folder that is opened, or whose access changed outside the app, is private.
+
+An upload is written to the library the guard authorized (`vt/uploads.py`), and when it finishes arriving it is checked again: if the video is now in another library, or a guest would replace a file that got there first, it answers 409 and nothing changes. Only the owner continues a recording the owner started. An id that differs from an existing one only in upper or lower case is refused: on Windows both would be the same file.
 
 `/api/v1` and `/api/auth/` do their own authentication (see [API](../../integrations/api/)) and accept bodies of up to 2 MB. The WebSocket is `/ws`.
 

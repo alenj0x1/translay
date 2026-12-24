@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE))
 
-from harness import CHROME, MARK, ROOT, Run, Server, SuiteFailed, git_state, load_json, sweep  # noqa: E402
+from harness import CHROME, MARK, ROOT, Run, Server, SuiteFailed, git_state, load_json, sweep, untouched  # noqa: E402
 
 SUITES = ["inicio", "reproductor", "invitado", "ajustes", "celular"]
 RECORD = HERE / ".record.json"
@@ -209,7 +209,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix=MARK + "-"))
     shots = HERE / "shots"
     shutil.rmtree(shots, ignore_errors=True)
-    results, t_all = [], time.time()
+    results, t_all, began = [], time.time(), git_state()
     server = None
     try:
         data = work / "datos"
@@ -247,7 +247,7 @@ def main():
           f"{time.time() - t_all:.0f} s")
     for r in results:
         print(f"  {r['suite']:12s} {'ok ' if r['ok'] else 'FAIL'} {r['seconds']:6.1f} s" + ("  (repetida)" if r.get("retried") else ""))
-    if ok and set(names) == set(SUITES) and not state["dirty"]:
+    if ok and set(names) == set(SUITES) and untouched(began, state):
         RECORD.write_text(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": state["commit"],
                                       "checks": sum(r["checks"] for r in results)}, indent=1), encoding="utf-8")
         print("Pasada completa anotada en tests/e2e/.record.json")

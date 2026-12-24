@@ -4,10 +4,9 @@ comentarios, borrar y exportar.
 Parte de Session (vt/session.py): sus métodos usan el estado de la sesión (self)."""
 
 import asyncio
-import json
 from functools import partial
 from pathlib import Path
-from . import diag, events, i18n
+from . import clean, diag, events, i18n, jsonio
 from .store import _SAFE_ID as _SAFE_VID
 from .dialogs import _dialog_available, pick_folder, pick_save, reveal
 
@@ -33,7 +32,7 @@ class LibraryMixin:
                     continue
                 tr = self.store._cache.get(vid)
                 try:
-                    data = tr.data if tr else json.loads(f.read_text(encoding="utf-8"))
+                    data = tr.data if tr else clean.transcript(jsonio.parse(f.read_text(encoding="utf-8")), vid)
                 except (OSError, ValueError):  # dañada: se aparta al abrir el video (vt/store.py)
                     continue
                 comments = data.get("comments") or {}
@@ -89,9 +88,10 @@ class LibraryMixin:
             if not todo:
                 continue
             tx = partial(self.translator.translate_many, glossary=gl, src=tr.lang)
+            target = tr.target
             outs = await loop.run_in_executor(self.gpu, self.res.run, ("mt",), tx, [s["text"] for s in todo])
             for s, es in zip(todo, outs):
-                tr.set_translation(s["id"], es, self.translator.name_for(tr.lang))
+                tr.set_translation(s["id"], es, self.translator.name_for(tr.lang), target)
             await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
             n_segs += len(todo)
             n_vids += 1
@@ -139,7 +139,7 @@ class LibraryMixin:
     def _voice_meta(self, vid: str) -> dict:
         meta = self._vault_of(vid).root / "voices" / vid / "voices.json"
         try:
-            return json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+            return jsonio.parse(meta.read_text(encoding="utf-8")) if meta.exists() else {}
         except ValueError:
             return {}
 
@@ -157,9 +157,10 @@ class LibraryMixin:
             vid, spk = str(m.get("video", "")), str(m.get("spk", ""))
             vault = self._vault_of(vid)
             ref = self._voice_meta(vid).get(spk)
-            if not ref:
+            wav = jsonio.inside(vault.root / "voices" / vid, ref.get("file")) if ref else None
+            if not wav:
                 return await self.ws.send_json({"type": "yt_error", "error": i18n.t("Esta persona aún no tiene una voz de referencia")})
-            vault.save_person(str(m.get("name", "")), vault.root / "voices" / vid / ref["file"], ref.get("text", ""),
+            vault.save_person(str(m.get("name", "")), wav, ref.get("text", ""),
                               str(m.get("id") or "") or None)
         else:
             vault = self.vaults.get(str(m.get("vault", ""))) or self.vault
@@ -169,7 +170,13 @@ class LibraryMixin:
     # ------------------------------------------------------------ comentarios
     def _comment(self, m: dict):
         vid, seg, text = str(m.get("video", "")), int(m.get("seg", -1)), str(m.get("text", ""))
+        if not self.vaults.of(vid):  # de un video que está: abrir otro id crearía su archivo
+            return
         tr = self.store.open(vid)
+        if tr.deleted:
+            asyncio.ensure_future(self.ws.send_json({"type": "edit_lost", "error": i18n.t(
+                "No se guardó: ese video se está mudando o eliminando. Inténtalo de nuevo en un momento.")}))
+            return
         if m["type"] == "comment_add" and text.strip():
             tr.add_comment(seg, text)
         elif m["type"] == "comment_edit" and text.strip():
@@ -189,16 +196,23 @@ class LibraryMixin:
         cleared = m["type"] == "lib_clear"
         vids = (list(vault.library.data["videos"]) if cleared else
                 [str(v) for v in m.get("videos", []) if str(v) in vault.library.data["videos"]])
+        free = [v for v in vids if not vault.store.away(v) and not self.vaults.in_use(v)]
+        queued = [v for v in free if self.processor and self.processor.pending(v)]
         if self.processor:
-            self.processor.remove_many(vids)
-        entry = await asyncio.get_running_loop().run_in_executor(None, lambda: Trash(vault.root).videos(vault, vids, cleared))
-        # solo lo que fue a la papelera: si mientras tanto llegó un video nuevo (la cola), se queda
-        vault.library.remove_many(vids)
+            self.processor.remove_many(free)
+        try:
+            entry = await asyncio.get_running_loop().run_in_executor(None, lambda: Trash(vault.root).videos(
+                vault, vids, cleared, busy=self.vaults.in_use))
+        except (ValueError, OSError) as e:  # se está mudando, o el disco no deja: nada se borró
+            if queued:
+                self.processor.add_many(queued)
+            return await self.ws.send_json({"type": "vault_error", "error": str(e) or i18n.t("no se pudo")})
+        vids = list(entry["videos"]) if entry else []  # solo lo que fue a la papelera
         if cleared and entry:
             gone = {c["id"] for c in entry.get("collections", [])}
             vault.library.data["collections"] = [c for c in vault.library.data["collections"] if c["id"] not in gone]
             vault.library.save()
-        self.notify({"type": "deleted", "videos": vids})
+        self.notify({"type": "deleted", "videos": vids, "vault": vault.id})
         self.notify({"type": "library_changed"})
         if entry:
             await self.ws.send_json({"type": "trashed", "id": entry["id"], "vault": vault.id, "title": entry["title"],
@@ -221,16 +235,17 @@ class LibraryMixin:
             return await self.ws.send_json({"type": "lib_meta", "videos": out})
         if kind == "lib_register":  # en su biblioteca (un archivo ya importado en otra queda allá)
             rid = str(m.get("id", ""))
-            if not _SAFE_VID.fullmatch(rid):
-                return
             target = self._vault_of(rid)
+            if not _SAFE_VID.fullmatch(rid) or target.library.twins([rid]):
+                return
             if rid not in target.library.data["videos"]:
                 events.emit("video.agregado", target.id, videos=[rid], count=1)
             # solo datos descriptivos: las rutas de archivos (media, audio, miniatura) las pone el servidor
             dur = m.get("duration")
-            known = (target.library.data["videos"].get(rid) or {}).get("source")  # el origen no cambia al abrirlo
-            target.library.register(
-                rid, title=str(m.get("title") or "")[:300] or None,
+            entry = target.library.data["videos"].get(rid)
+            known = (entry or {}).get("source")  # el origen no cambia al abrirlo
+            target.library.register(  # ni el nombre, si lo abre un invitado (cambiarlo es del dueño)
+                rid, title=(str(m.get("title") or "")[:300] or None) if self.access.owner or not entry else None,
                 duration=float(dur) if isinstance(dur, (int, float)) and 0 < dur < 1e6 else None,
                 source=None if known else m.get("source") if m.get("source") in ("file", "youtube") else None)
         elif kind == "lib_remove":

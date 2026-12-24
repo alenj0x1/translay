@@ -10,6 +10,7 @@
 """
 
 from math import gcd
+from pathlib import Path
 
 import numpy as np
 
@@ -319,14 +320,30 @@ def read_wav(path) -> tuple[np.ndarray, int]:
 
 
 def write_wav(path, x: np.ndarray, sr: int):
+    """El archivo entero o el anterior: un corte a mitad de la escritura dejaba una voz que no se podía leer."""
+    import io
+    import uuid
     import wave
 
+    from . import jsonio
+
     pcm = (np.clip(x, -1, 1) * 32767).astype("<i2")
-    with wave.open(str(path), "wb") as w:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(sr)
         w.writeframes(pcm.tobytes())
+    path = Path(path)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        tmp.write_bytes(buf.getvalue())
+        try:
+            jsonio.replace(tmp, path, tries=5)
+        except PermissionError:  # alguien la está escuchando: Windows no deja reemplazarla, pero sí escribirla
+            path.write_bytes(buf.getvalue())
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------- tono

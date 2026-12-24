@@ -21,6 +21,7 @@ Rutas en el navegador: lo de Principal se sirve como siempre (/media/yt/…,
 /audio/…); lo de las demás, con el prefijo /v/<id>/ (ver Vault.url).
 """
 
+import hashlib
 import json
 import re
 import shutil
@@ -31,7 +32,7 @@ import uuid
 from collections import ChainMap
 from pathlib import Path
 
-from . import i18n, jsonio
+from . import clean, i18n, jsonio
 from .glossary import Glossary
 from .jsonio import read_json, write_json
 from .library import Library
@@ -86,7 +87,7 @@ class Vault:
         elif how == "broken":
             jsonio.note(self.meta_path, "broken", jsonio.aside.get(str(self.meta_path)),
                         detail="su nombre, su color y su acceso volvieron a los iniciales (privada)")
-        self.meta.update(saved or {})
+        self.meta.update(clean.meta(saved or {}, COLORS, ICONS, _PATTERN))
         self.library = Library(root / "library.json")
         self.store = Store(root / "transcripts")
         self.youtube = YouTube(root / "youtube", cookies)
@@ -97,6 +98,12 @@ class Vault:
     @property
     def name(self) -> str:
         return self.meta["name"]
+
+    def access_mark(self) -> str:
+        """Huella de su acceso. Se anota en libraries.json, que es de este equipo: vault.json está en la carpeta, y quien
+        pueda escribir en ella no debe poder abrirle la biblioteca a los demás."""
+        acc = self.meta.get("access")
+        return hashlib.sha256(json.dumps(acc, sort_keys=True).encode()).hexdigest()[:32] if acc else ""
 
     def save_meta(self):
         with self._lock:
@@ -109,6 +116,14 @@ class Vault:
         if v.get("source") == "link":
             return self.links.fetch(vid, v.get("url", ""), progress, audio_only=audio_only)
         return self.youtube.fetch(vid[3:], progress, session, audio_only=audio_only, careful=careful)
+
+    def taken(self, vid: str, what: str = "media") -> bool:
+        """¿El video ya tiene su archivo (o su miniatura)? Cuenta también uno que quedó en la carpeta sin anotar."""
+        if (self.library.data["videos"].get(vid) or {}).get(what):
+            return True
+        found = [f.suffix for f in (self.root / "library").glob(f"{glob_escape(vid)}.*")
+                 if f.stem.lower() == vid.lower() and f.suffix not in (".part", ".tmp")]
+        return ".jpg" in found if what == "thumb" else any(x != ".jpg" for x in found)
 
     # ------------------------------------------------------------------ rutas
     def url(self, u: str) -> str:
@@ -123,9 +138,7 @@ class Vault:
         for pre, sub in (("/media/yt/", "youtube"), ("/media/lib/", "library"), ("/audio/", "audio"),
                          ("/voices/", "voices"), ("/people/", "people")):
             if u.startswith(pre):
-                base = (self.root / sub).resolve()
-                f = (base / u[len(pre):]).resolve()
-                return f if f.is_relative_to(base) else None
+                return jsonio.inside(self.root / sub, u[len(pre):])
         return None
 
     def public_library(self) -> dict:
@@ -148,7 +161,7 @@ class Vault:
     # ------------------------------------------------------- personas guardadas
     def people(self) -> list[dict]:
         f = self.root / "people" / "people.json"
-        return read_json(f, []) or []
+        return clean.people(read_json(f, []))
 
     def save_person(self, name: str, wav: Path, text: str, pid: str | None = None) -> dict:
         """Guarda a una persona (nombre y su voz) para usarla en cualquier video de la biblioteca."""
@@ -161,8 +174,8 @@ class Vault:
             items.append(p)
         file = f"{p['id']}_{int(time.time())}.wav"
         shutil.copyfile(wav, d / file)
-        if p.get("file"):
-            (d / p["file"]).unlink(missing_ok=True)
+        if old := jsonio.inside(d, p.get("file")):
+            old.unlink(missing_ok=True)
         p.update(name=name.strip()[:60] or i18n.t("Sin nombre"), file=file, text=text)
         write_json(d / "people.json", items)
         return p
@@ -171,8 +184,8 @@ class Vault:
         d = self.root / "people"
         items = self.people()
         for p in items:
-            if p["id"] == pid and p.get("file"):
-                (d / p["file"]).unlink(missing_ok=True)
+            if p["id"] == pid and (f := jsonio.inside(d, p.get("file"))):
+                f.unlink(missing_ok=True)
         items = [p for p in items if p["id"] != pid]
         if d.exists():
             write_json(d / "people.json", items)
@@ -181,8 +194,8 @@ class Vault:
         p = next((x for x in self.people() if x["id"] == pid), None)
         if not p:
             return None, None
-        f = self.root / "people" / p["file"]
-        return (str(f), p.get("text", "")) if f.exists() else (None, None)
+        f = jsonio.inside(self.root / "people", p.get("file"))
+        return (str(f), p.get("text", "")) if f and f.exists() else (None, None)
 
 
 class Vaults:
@@ -205,13 +218,19 @@ class Vaults:
         self._vaults: dict[str, Vault] = {MAIN: Vault(MAIN, data, self.cookies, main=True)}
         # las que no se pudieron abrir (un disco desconectado, un archivo tomado) siguen en la lista guardada
         self._unopened: list[dict] = []
+        self._arriving: list[str] = []  # bibliotecas a las que se está moviendo algo: no se quitan mientras tanto
         for e in saved["list"]:
             if isinstance(e, dict) and e.get("id") != MAIN and _ID.match(str(e.get("id", ""))):
                 try:
-                    self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies)
-                except (OSError, ValueError) as ex:  # p. ej. un disco externo desconectado
-                    self._unopened.append({"id": e["id"], "path": str(e.get("path", ""))})
-                    print(f"[bibliotecas] {e.get('path')}: {ex}", flush=True)
+                    v = self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies)
+                    if e.get("access", v.access_mark()) != v.access_mark():  # se cambió desde fuera de este equipo
+                        print(f"[bibliotecas] {v.name}: su acceso cambió fuera de la app; queda privada", flush=True)
+                        v.meta["access"] = clean.access({"pv": (v.meta.get("access") or {}).get("pv")})
+                        v.save_meta()
+                except Exception as ex:  # noqa: BLE001  un disco desconectado, o una carpeta con algo raro: las demás abren
+                    self._vaults.pop(e["id"], None)
+                    self._unopened.append({k: str(e[k]) for k in ("id", "path", "access") if k in e})
+                    print(f"[bibliotecas] {e.get('path')}: {type(ex).__name__}: {ex}", flush=True)
         if self.last not in self._vaults:
             self.last = MAIN
         self.store = RoutedStore(self, lambda: self.main)
@@ -221,13 +240,15 @@ class Vaults:
 
         for v in self._vaults.values():
             try:
-                Trash(v.root).purge(older_than_days=KEEP_DAYS)
-            except OSError:
-                pass
+                Trash(v.root, main=v.main).purge(older_than_days=KEEP_DAYS)
+            except Exception as ex:  # noqa: BLE001  la limpieza nunca impide abrir la app
+                print(f"[papelera] {v.name}: {type(ex).__name__}: {ex}", flush=True)
+        if any(isinstance(e, dict) and "access" not in e for e in saved["list"]):  # de una versión anterior: se anota
+            self._save()
 
     def _save(self):
         with self._lock:
-            out = {"list": [{"id": v.id, "path": str(v.root)} for v in self._vaults.values() if not v.main]
+            out = {"list": [{"id": v.id, "path": str(v.root), "access": v.access_mark()} for v in self._vaults.values() if not v.main]
                    + [e for e in self._unopened if e["id"] not in self._vaults],
                    "last": self.last}
             jsonio.write_json(self.path, out, backup=False)
@@ -248,6 +269,15 @@ class Vaults:
             if video in v.library.data["videos"]:
                 return v
         return None
+
+    def home(self, video: str, asked: str | None = None) -> Vault:
+        """Dónde va lo que se sube de un video: en la suya; si aún no está en ninguna, en la pedida o en la principal.
+        El permiso y la subida preguntan aquí, para no hablar de dos bibliotecas distintas."""
+        return self.of(video) or self.get(asked) or self.main
+
+    def holding(self, tr) -> Vault | None:
+        """La biblioteca donde se guarda una transcripción abierta (un video puede no estar en ninguna todavía)."""
+        return next((v for v in self._vaults.values() if v.store.root == tr.path.parent), None)
 
     def public(self) -> list[dict]:
         return [v.info() for v in self._vaults.values()]
@@ -285,8 +315,9 @@ class Vaults:
             self._save()
             return v
 
-    def open_folder(self, folder: str) -> Vault:
-        """Una carpeta que ya es biblioteca (p. ej. de otro equipo o de un disco externo)."""
+    def open_folder(self, folder: str, access: dict | None = None) -> Vault:
+        """Una carpeta que ya es biblioteca (p. ej. de otro equipo o de un disco externo). Entra privada: quién la ve lo
+        decide el dueño de este equipo, no la carpeta. access: el que tenía aquí (vuelve de la papelera)."""
         root = Path(folder).expanduser()
         if not root.is_absolute() or not (root / "library.json").exists():
             raise ValueError(i18n.t("La carpeta no contiene una biblioteca (falta library.json)"))
@@ -297,15 +328,17 @@ class Vaults:
                 return hit
             meta = {}
             try:
-                meta = json.loads((root / "vault.json").read_text(encoding="utf-8"))
+                meta = jsonio.parse((root / "vault.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 pass
+            meta = meta if isinstance(meta, dict) else {}
             vid = meta.get("id") if _ID.match(str(meta.get("id", ""))) and meta.get("id") != MAIN else ""
             base = vid or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")[:24] or "biblioteca"
             vid, n = base, 2
             while vid in self._vaults:
                 vid, n = f"{base}-{n}", n + 1
             v = Vault(vid, root, self.cookies)
+            v.meta["access"] = clean.access(access or {"pv": (v.meta.get("access") or {}).get("pv")})
             # un video ya presente en otra biblioteca queda donde estaba
             dup = [k for k in v.library.data["videos"] if self.of(k)]
             if dup:
@@ -339,72 +372,89 @@ class Vaults:
         if vid == MAIN or vid not in self._vaults:
             raise ValueError(i18n.t("La biblioteca Principal no se puede quitar"))
         with self._lock:
+            if self._vaults[vid].store.away() or vid in self._arriving:
+                raise ValueError(i18n.t("Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento."))
             v = self._vaults.pop(vid)
             if self.last == vid:
                 self.last = MAIN
             self._save()
         vids = list(v.library.data["videos"])
-        for t in v.store._cache.values():
-            t.deleted = True
+        for t in list(v.store._cache.values()):
+            t.retire()
         if delete_files:  # a la papelera de Principal (30 días), nunca se borra al momento
             from .trash import Trash
 
-            Trash(self.main.root).vault(v, OWN)
+            Trash(self.main.root, main=True).vault(v, OWN)
         return vids
+
+    in_use = staticmethod(lambda vid: False)  # una grabación que se está recibiendo o armando (vt/uploads.py)
 
     def move(self, videos: list[str], dest_id: str, busy=lambda vid: False) -> tuple[int, int]:
         """Mueve videos (con sus archivos) a otra biblioteca. Devuelve (movidos, saltados)."""
-        dest = self._vaults[dest_id]
+        with self._lock:
+            dest = self._vaults[dest_id]
+            self._arriving.append(dest_id)
         moved = skipped = 0
         try:
             for video in videos:
                 src = self.of(video)
-                if src is None or src is dest or not _SAFE_VID.match(video):
+                if src is None or src is dest or not _SAFE_VID.fullmatch(video):
                     continue
-                if busy(video):  # descargándose o procesándose: se deja para no cortar el trabajo
-                    skipped += 1
-                    continue
-                t = src.store._cache.pop(video, None)
-                if t:
-                    t.save()
-                    t.deleted = True  # otra pestaña que lo tenga abierto ya no escribe en la carpeta vieja
-                files = [(f, dest.root / "transcripts")  # una transcripción dañada que quedó aparte (vt/store.py)
-                         for f in (src.root / "transcripts").glob(f"{glob_escape(video)}.json.broken-*")]
-                files += [(src.root / "transcripts" / f"{video}.json", dest.root / "transcripts"),
-                         (src.root / "transcripts" / f"{video}.screen.json", dest.root / "transcripts"),
-                         (src.root / "transcripts" / f"{video}.agent.json", dest.root / "transcripts"),
-                         (src.root / "audio" / video, dest.root / "audio"),
-                         (src.root / "voices" / video, dest.root / "voices")]
-                folder, stem = (("youtube", video[3:]) if video.startswith("yt_") else ("library", video))
-                files += [(f, dest.root / folder) for f in (src.root / folder).glob(f"{glob_escape(stem)}.*")
-                          if f.stem == stem]
-                done = []
-                try:
-                    for f, to in files:
-                        if f.exists():
-                            to.mkdir(parents=True, exist_ok=True)
-                            target = to / f.name
-                            if target.exists():
-                                shutil.rmtree(target, ignore_errors=True) if target.is_dir() else target.unlink()
-                            shutil.move(str(f), str(target))
-                            done.append((f, target))
-                except OSError:  # algo en uso: lo ya movido vuelve y el video queda donde estaba
-                    for f, target in reversed(done):
-                        try:
-                            shutil.move(str(target), str(f))
-                        except OSError:
-                            pass
-                    skipped += 1
-                    continue
-                entry = src.library.data["videos"].get(video)
-                if entry:
-                    dest.library.data["videos"][video] = entry
-                src.library.remove_many([video])
-                moved += 1
+                # descargándose o procesándose: se deja para no cortar el trabajo. O allá hay uno con el mismo nombre de
+                # archivo (solo cambian las mayúsculas): lo pisaría
+                def stays(vid):
+                    return busy(vid) or self.in_use(vid) or bool(dest.library.twins([vid])) or self.of(vid) is not src
+                # hasta que cambia de biblioteca, nadie abre una transcripción nueva ni donde estaba ni donde llega, y
+                # ninguna otra mudanza ni borrado lo toca
+                with src.store.leaving([video], save="must", busy=stays) as a, dest.store.leaving([video]) as b:
+                    if a and b and self._move_files(video, src, dest):
+                        moved += 1
+                    else:
+                        skipped += 1
         finally:
+            self._arriving.remove(dest_id)
             if moved:  # aunque algo falle a mitad, lo ya movido queda anotado en el destino
                 dest.library.save()
         return moved, skipped
+
+    @staticmethod
+    def _move_files(video: str, src: Vault, dest: Vault) -> bool:
+        """Los archivos y la entrada de un video, a otra biblioteca. False: algo estaba en uso y todo quedó donde estaba."""
+        files = [(f, dest.root / "transcripts")  # una transcripción dañada que quedó aparte (vt/store.py)
+                 for f in (src.root / "transcripts").glob(f"{glob_escape(video)}.json.broken-*")]
+        files += [(src.root / "transcripts" / f"{video}.json", dest.root / "transcripts"),
+                 (src.root / "transcripts" / f"{video}.screen.json", dest.root / "transcripts"),
+                 (src.root / "transcripts" / f"{video}.agent.json", dest.root / "transcripts"),
+                 (src.root / "audio" / video, dest.root / "audio"),
+                 (src.root / "voices" / video, dest.root / "voices")]
+        folder, stem = (("youtube", video[3:]) if video.startswith("yt_") else ("library", video))
+        files += [(f, dest.root / folder) for f in (src.root / folder).glob(f"{glob_escape(stem)}.*")
+                  if f.stem == stem]
+        # lo recibido de una grabación: sin su estado, parecería que nunca empezó y se podría grabar encima
+        files += [(f, dest.root / "library" / "captures")
+                  for f in (src.root / "library" / "captures").glob(f"{glob_escape(video)}.*")]
+        done = []
+        try:
+            for f, to in files:
+                if f.exists():
+                    to.mkdir(parents=True, exist_ok=True)
+                    target = to / f.name
+                    if target.exists():
+                        shutil.rmtree(target, ignore_errors=True) if target.is_dir() else target.unlink()
+                    shutil.move(str(f), str(target))
+                    done.append((f, target))
+        except OSError:  # algo en uso: lo ya movido vuelve y el video queda donde estaba
+            for f, target in reversed(done):
+                try:
+                    shutil.move(str(target), str(f))
+                except OSError:
+                    pass
+            return False
+        entry = src.library.data["videos"].get(video)
+        if entry:
+            dest.library.data["videos"][video] = entry
+        src.library.remove_many([video])
+        return True
 
 
 def glob_escape(s: str) -> str:

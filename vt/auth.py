@@ -241,6 +241,8 @@ class Auth:
         for v in self.vaults.all():
             acc = v.meta.get("access") or {}
             mode, perm = acc.get("mode", "privada"), acc.get("perm", "ver")
+            if perm not in PERMS:
+                continue
             if mode == "publica":
                 perms[v.id] = perm
             elif mode == "clave" and s and any(g["vault"] == v.id and g.get("pv", 0) == acc.get("pv", 0)
@@ -264,6 +266,7 @@ class Auth:
         acc.update(mode=mode, perm=perm)
         v.meta["access"] = acc
         v.save_meta()
+        self.vaults._save()  # con su huella (Vault.access_mark)
 
     @staticmethod
     def vault_access_public(v) -> dict:

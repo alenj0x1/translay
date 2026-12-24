@@ -10,7 +10,9 @@ from .store import _SAFE_ID as _SAFE_VID
 
 class ImportMixin:
     # ---------------------------------------------------------------- YouTube
-    async def _youtube(self, url: str, queue: bool = False):
+    async def _youtube(self, url: str, queue: bool = False, vault=None):
+        """vault: la biblioteca donde se agrega (la abierta al pedirlo: aquí se espera a YouTube y puede cambiar)."""
+        vault = vault or self.vault
         loop = asyncio.get_running_loop()
         if not self.youtube:
             await self.ws.send_json({"type": "yt_error", "error": i18n.t("YouTube no está habilitado")})
@@ -32,7 +34,12 @@ class ImportMixin:
 
         try:
             session = self.prefs.values.get("yt_session", "ninguna") if self.prefs else "ninguna"
-            vault = self._vault_of("yt_" + vid)  # si ya está en otra biblioteca, queda en esa
+            vault = self.vaults.of("yt_" + vid) or vault  # si ya está en otra biblioteca, queda en esa
+            if not self.access.can_import(vault.id):  # y ahí hace falta el mismo permiso
+                return await self.ws.send_json({"type": "yt_error", "id": vid, "error": i18n.t(
+                    "Este video ya está en otra biblioteca, donde no puedes agregar videos")})
+            if vault.library.twins(["yt_" + vid]):  # solo cambian las mayúsculas: sus archivos serían los del otro
+                raise ValueError("id de video inválido")
             info = await loop.run_in_executor(None, vault.youtube.fetch, url, progress, session)
             vault.library.register("yt_" + info["id"], source="youtube", media=info["video"],
                                    **{k: info.get(k) for k in ("title", "duration", "audio", "thumb",
@@ -51,14 +58,14 @@ class ImportMixin:
             sess = self.prefs.values.get("yt_session", "ninguna") if self.prefs else "ninguna"
             await self.ws.send_json({"type": "yt_error", "id": vid, "error": friendly_error(e, sess)})
 
-    def _audio_only(self) -> bool:
-        return bool(self.prefs) and self._pref("download_what") == "audio"
+    def _audio_only(self, vault) -> bool:
+        return bool(self.prefs) and self._pref("download_what", vault) == "audio"
 
-    def _download_only(self) -> bool:
-        return bool(self.prefs) and self._pref("import_mode") == "descargar"
+    def _download_only(self, vault) -> bool:
+        return bool(self.prefs) and self._pref("import_mode", vault) == "descargar"
 
     async def _batch(self, urls: list[str], coll: str, quiet: bool = False, front: bool = False, mode: str = "",
-                     lang: str = "auto", tmode: str = ""):
+                     lang: str = "auto", tmode: str = "", vault=None):
         """Varios enlaces a la vez: los videos entran a la cola sin descargar (se bajan en
         orden) y cada playlist se importa como colección. lang: el idioma en que se hablan
         ("auto": se detecta); tmode: "translate", "transcribe" o "" (según el idioma)."""
@@ -81,18 +88,23 @@ class ImportMixin:
             elif playlist_id(u):
                 lists.append(u)
         vids = list(dict.fromkeys(vids))
-        lib = self.library  # la biblioteca abierta al importar (aunque luego se cambie)
+        vault = vault or self.vault  # la biblioteca abierta al importar (aunque luego se cambie)
+        lib = vault.library
         # un video vive en una sola biblioteca: los que ya están en otra se quedan allá
         elsewhere: dict[str, int] = {}
+
+        def away(o):  # un invitado no se entera del nombre de una biblioteca que no puede ver
+            name = o.name if self.access.can_view(o.id) else i18n.t("otra biblioteca")
+            elsewhere[name] = elsewhere.get(name, 0) + 1
         for v in list(vids):
             o = self.vaults.of("yt_" + v)
-            if o is not None and o is not self.vault:
-                elsewhere[o.name] = elsewhere.get(o.name, 0) + 1
+            if o is not None and o is not vault:
+                away(o)
                 vids.remove(v)
         for v in list(shared):
             o = self.vaults.of(v)
-            if o is not None and o is not self.vault:
-                elsewhere[o.name] = elsewhere.get(o.name, 0) + 1
+            if o is not None and o is not vault:
+                away(o)
                 shared.pop(v)
         # aparecen al instante; los títulos llegan de a poco (miles de consultas juntas
         # son justo la ráfaga que YouTube marca)
@@ -105,21 +117,21 @@ class ImportMixin:
         self._import_lang(ids, known, lang, tmode)
         if self.processor:  # los títulos se completan de a poco (Processor._titles_loop)
             self.processor.kick_titles()
-        if coll:
+        if coll and self.access.owner:  # las colecciones las arma el dueño
             for vid in ids:
                 lib.toggle(coll, vid, True)
         if self.processor and ids:
             # "abrirlo": se descarga primero; «Solo descargar» (Ajustes): sin traducir
-            dl_only = (mode == "descargar") if mode else self._download_only()  # mode: desde la API
+            dl_only = (mode == "descargar") if mode else self._download_only(vault)  # mode: desde la API
             self.processor.add_many(ids, front=front, download_only=dl_only and not front,
-                                    audio_only=self._audio_only())
+                                    audio_only=self._audio_only(vault))
         if ids:
-            events.emit("video.agregado", self.vault.id, videos=ids, count=len(ids))
+            events.emit("video.agregado", vault.id, videos=ids, count=len(ids))
         await self.ws.send_json({"type": "batch_added", "videos": len(ids), "playlists": len(lists), "ids": ids,
                                  "quiet": bool(quiet), "elsewhere": elsewhere, "errors": errors})
         self.notify({"type": "library_changed"})
         for u in lists:
-            await self._playlist(u, lang, tmode)
+            await self._playlist(u, lang, tmode, vault)
 
     def _import_lang(self, ids: list[str], known: set, lang: str, tmode: str = ""):
         """Idioma y modo elegidos al importar: para lo nuevo; lo que ya estaba conserva lo que
@@ -199,27 +211,28 @@ class ImportMixin:
                                                          "prefix": vault.prefix, "vault": vault.id}})
         self.notify({"type": "library_changed"})
 
-    async def _playlist(self, url: str, lang: str = "auto", tmode: str = ""):
+    async def _playlist(self, url: str, lang: str = "auto", tmode: str = "", vault=None):
+        vault = vault or self.vault  # antes de esperar a YouTube: mientras tanto la pestaña puede abrir otra
         loop = asyncio.get_running_loop()
         sess = self.prefs.values.get("yt_session", "ninguna") if self.prefs else "ninguna"
         try:
-            info = await loop.run_in_executor(None, self.youtube.playlist, url, sess)
+            info = await loop.run_in_executor(None, vault.youtube.playlist, url, sess)
         except Exception as e:
             from .youtube import friendly_error
 
             print(f"[playlist] {e}", flush=True)
             await self.ws.send_json({"type": "yt_error", "error": friendly_error(e, sess)})
             return
-        lib = self.library
+        lib = vault.library
         other = {"yt_" + e["id"] for e in info["entries"]
-                 if (o := self.vaults.of("yt_" + e["id"])) is not None and o is not self.vault}
+                 if (o := self.vaults.of("yt_" + e["id"])) is not None and o is not vault}
         known = set(lib.data["videos"])
         c = lib.import_playlist(info, exclude=other)  # los que ya están en otra biblioteca se quedan allá
         self._import_lang([i for i in c["items"] if i in lib.data["videos"]], known, lang, tmode)
         if self.processor:  # en orden: la cola descarga y procesa uno tras otro
             self.processor.add_many([i for i in c["items"] if i in lib.data["videos"]],
-                                    download_only=self._download_only(), audio_only=self._audio_only())
-        events.emit("coleccion.creada", self.vault.id, collection=c["id"], name=c["name"], kind="playlist",
+                                    download_only=self._download_only(vault), audio_only=self._audio_only(vault))
+        events.emit("coleccion.creada", vault.id, collection=c["id"], name=c["name"], kind="playlist",
                     count=len(c["items"]))
         await self.ws.send_json({"type": "playlist_added", "coll": c["id"], "name": c["name"],
                                  "count": len(c["items"])})

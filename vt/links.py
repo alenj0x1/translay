@@ -16,6 +16,7 @@ import urllib.request
 from pathlib import Path
 
 from . import jsonio
+from .clean import FF_IN
 
 MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",
               "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac"}
@@ -68,7 +69,7 @@ class Links:
         media, m4a, thumb = self.root / f"{vid}.{p['ext']}", self.root / f"{vid}.m4a", self.root / f"{vid}.jpg"
         meta = self.root / f"{vid}.json"
         if m4a.exists() and meta.exists() and (media.exists() or audio_only):
-            data = json.loads(meta.read_text(encoding="utf-8"))
+            data = jsonio.parse(meta.read_text(encoding="utf-8"))
             if not media.exists():
                 data.update(video="", audio_only=True)
             return data
@@ -81,13 +82,13 @@ class Links:
         duration = _duration(media)
         if p["ext"] != "m4a":
             # pista de audio aparte: copia directa si es AAC; si no, se convierte
-            r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(media), "-vn", "-c:a", "copy", str(m4a)],
+            r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(media), "-vn", "-c:a", "copy", str(m4a)],
                                capture_output=True)
             if r.returncode != 0 or not m4a.exists() or m4a.stat().st_size == 0:
-                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(media), "-vn", "-c:a", "aac",
+                subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(media), "-vn", "-c:a", "aac",
                                 "-b:a", "160k", str(m4a)], check=True)
         if not thumb.exists():
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(min(10.0, duration * 0.1)), "-i", str(media),
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(min(10.0, duration * 0.1)), *FF_IN, "-i", str(media),
                             "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "4", str(thumb)], check=False)
         has_video = thumb.exists()  # un .mp3 o .wav no da miniatura: es solo audio
         data = {"id": vid, "title": title, "duration": duration, "source_url": p["url"],
@@ -132,7 +133,7 @@ class Links:
 
 
 def _duration(path: Path) -> float:
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+    r = subprocess.run(["ffprobe", *FF_IN, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                        capture_output=True, text=True)
     try:
         return round(float(r.stdout.strip()), 2)

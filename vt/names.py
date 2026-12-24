@@ -27,6 +27,8 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+from . import jsonio
+
 # palabras que van con mayúscula a mitad de oración sin ser nombres
 _STOP = {
     "i", "i'm", "i've", "i'd", "i'll", "the", "a", "an", "and", "or", "but", "of", "in", "on", "at", "to", "for",
@@ -319,7 +321,7 @@ def load_meta(root: Path | None, vid: str) -> dict:
     if not root or not vid.startswith("yt_"):
         return {}
     try:
-        return json.loads((Path(root) / f"{vid[3:]}.json").read_text(encoding="utf-8"))
+        return jsonio.parse((Path(root) / f"{vid[3:]}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -332,7 +334,7 @@ def video_names(vault, vid: str, transcript: str = "") -> list[str]:
         screen = None
         f = vault.root / "transcripts" / f"{vid}.screen.json"
         if f.exists():
-            screen = json.loads(f.read_text(encoding="utf-8"))
+            screen = jsonio.parse(f.read_text(encoding="utf-8"))
         return gather(load_meta(vault.root / "youtube", vid), vault.glossary, screen, transcript)[:REVISE_MAX]
     except Exception:  # noqa: BLE001
         return []

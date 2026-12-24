@@ -206,7 +206,7 @@ class AgentService:
     def history(self, vid: str) -> list[dict]:
         try:
             p = self._path(vid)
-            return json.loads(p.read_text(encoding="utf-8")).get("messages", []) if p.exists() else []
+            return jsonio.parse(p.read_text(encoding="utf-8")).get("messages", []) if p.exists() else []
         except (OSError, ValueError, AttributeError):
             return []
 

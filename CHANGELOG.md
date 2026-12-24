@@ -4,6 +4,36 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Security
+
+- A guest who can import in one library could change videos of another one they can only view, or use the computer to process them. The same could happen with a playlist or an uploaded file, which could even replace a video's file. The server now always checks the library the action is for.
+- A guest no longer receives notices about videos of libraries they can't see, and any request the server doesn't know is denied to guests.
+- A guest with import permission can't replace the file of a video that already has one, rename it when opening it or add to your collections. Nor can they continue or start again a screen recording of yours.
+- A guest who can only view could leave a video with an impossible position, and the library stopped loading for everyone. Those values are ignored, and a library that already has one opens again.
+- A library folder made by someone else can no longer make Translay read, move or delete files outside it. Its trash could name any folder of the computer, and that folder was deleted the next time the app opened. Everything such a folder brings is now checked when it is opened, and a file posing as a video can't make the app open others.
+- A library you open with "Abrir carpeta" comes in private: the folder no longer decides who can see it. If someone changes that access from outside the app, it goes back to private.
+- A web address could make Windows connect to a shared folder on another computer, even from a page open in the browser and without signing in. Those addresses are now refused before touching the disk.
+
+### Fixed
+
+- A translation corrected by hand is kept in four more cases: after switching to another target language and back (also if the sentence was recognized again meanwhile), when the video's spoken language is changed (like your comments, it moves to the new sentences), when a sentence is recognized again on top of it (if the new one says quite a bit more, your text stays there as a comment), and when an earlier version had already lost its mark.
+- Correcting a sentence while its voice was being generated could leave the previous voice for good. It is now dubbed again, also if you close the tab.
+- Switching the target language while sentences were being translated could save them in the previous language.
+- Exported video and audio say the last sentence whole even if the video ends first, and a voice more than 5 s late hurries more. A sentence with a damaged voice file no longer stops the export.
+- Player: a sentence redone while it was playing no longer makes the previous ones play again.
+- Correcting a sentence no longer waits for a save in progress, and if it couldn't be saved because the sentence was redone meanwhile, it says so.
+- Moving a video to another library, or sending it to the trash and bringing it back, while a tab had it open could leave an empty transcript that later replaced the good one. A correction made after the move is saved, and one made in the middle of it says it wasn't.
+- Moving, deleting and bringing back the same video at the same time could split its files between two libraries. Only the first one goes ahead, and the others say the video is being moved.
+- One damaged or strange library no longer stops the app from opening: the others open, and that one stays in the list.
+- Bringing a video back from the trash keeps its files when one of them can't go back to its place.
+- The queue no longer processes a video while it is being moved, which lost the work.
+- A screen recording is moved, deleted and brought back with everything it had received: a deleted one could come back by itself.
+- Two video ids that differ only in upper or lower case no longer share a file on Windows.
+- Comments stay when their sentence is recognized again.
+- Deleting a video while it was being saved could leave its transcript behind.
+
 ## 1.18.5 · 2026-12-23
 
 ### Performance

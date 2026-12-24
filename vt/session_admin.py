@@ -81,15 +81,16 @@ class AdminMixin:
             if t == "trash_restore":
                 vault = self.vaults.get(str(m.get("vault", ""))) or self.vault
                 tid = str(m.get("id", ""))
-                e = next((x for x in Trash(vault.root).entries() if x["id"] == tid), None)
+                e = next((x for x in Trash(vault.root, main=vault.main).entries() if x["id"] == tid), None)
                 if e and e["kind"] == "biblioteca":
-                    e = await loop.run_in_executor(None, Trash(vault.root).restore_vault_files, tid)
-                    v = await loop.run_in_executor(None, self.vaults.open_folder, e["root"])
+                    e = await loop.run_in_executor(None, Trash(vault.root, main=vault.main).restore_vault_files, tid)
+                    v = await loop.run_in_executor(None, self.vaults.open_folder, e["root"],
+                                                   (e.get("meta") or {}).get("access"))
                     events.emit("biblioteca.creada", v.id, name=v.name)
                     self.notify({"type": "vaults_changed"})
                     await self._send_vault_state()
                 else:
-                    vids = await loop.run_in_executor(None, Trash(vault.root).restore_videos, vault, tid, self.vaults)
+                    vids = await loop.run_in_executor(None, Trash(vault.root, main=vault.main).restore_videos, vault, tid, self.vaults)
                     self.notify({"type": "library_changed"})
                     events.emit("video.agregado", vault.id, videos=vids, count=len(vids))
                 await self.ws.send_json({"type": "trash_restored", "id": tid})
@@ -99,13 +100,13 @@ class AdminMixin:
                     raise ValueError(i18n.t("No se indicó qué borrar de la papelera"))
                 for v in ([self.vaults.get(str(m["vault"]))] if m.get("vault") else self.vaults.all()):
                     if v:
-                        await loop.run_in_executor(None, lambda v=v: Trash(v.root).purge(tid=tid or None, everything=everything))
+                        await loop.run_in_executor(None, lambda v=v: Trash(v.root, main=v.main).purge(tid=tid or None, everything=everything))
         except (ValueError, OSError) as e:
             await self.ws.send_json({"type": "vault_error", "error": str(e) or i18n.t("no se pudo")})
         items = []
         for v in self.vaults.all():
             if self.access.can_view(v.id):
-                items += [dict(x, vault=v.id) for x in Trash(v.root).entries()]
+                items += [dict(x, vault=v.id) for x in Trash(v.root, main=v.main).entries()]
         await self.ws.send_json({"type": "trash", "items": sorted(items, key=lambda x: -x["created"])})
 
     async def _admin(self, m: dict):

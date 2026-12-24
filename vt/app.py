@@ -10,10 +10,10 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
-from . import __version__, capture
-from .capture import Captures
+from . import __version__
 from .appmute import AppMute
 from .sysaudio import SysAudio
+from .uploads import Uploads
 from .asr import WhisperASR
 from .httpws import AppServer
 from .session import Session
@@ -162,7 +162,10 @@ def _main():
     # bibliotecas (vt/vaults.py): Principal es data/; las demás, cada una en su carpeta
     vaults = Vaults(DATA)
     for vault in vaults.all():
-        vault.library.import_youtube(vault.root / "youtube")
+        try:
+            vault.library.import_youtube(vault.root / "youtube")
+        except Exception as e:  # noqa: BLE001  una carpeta con algo raro no impide abrir las demás
+            print(f"[bibliotecas] {vault.name}: {type(e).__name__}: {e}", flush=True)
     store, library, youtube = vaults.store, vaults.library, vaults.main.youtube
 
     def backfill_youtube():
@@ -188,95 +191,13 @@ def _main():
     lib_dir = DATA / "library"
     lib_dir.mkdir(parents=True, exist_ok=True)
 
-    def vault_dir(vid: str, query: dict) -> Path:
-        """Carpeta de archivos importados de la biblioteca del video (o de la indicada)."""
-        v = vaults.of(vid) or vaults.get(query.get("lib")) or vaults.main
-        d = v.root / "library"
-        d.mkdir(parents=True, exist_ok=True)
-        return d
-
-    MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg", "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac"}
-
-    async def put_media(rest, query, headers, body):
-        """Copia de un archivo local, para volver a verlo desde la biblioteca."""
-        vid = rest.strip("/")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", vid):
-            return 400, "id invalido"
-        ext = re.sub(r"[^a-z0-9]", "", Path(query.get("name", "video.mp4")).suffix.lower())[:5] or "mp4"
-        if ext not in MEDIA_EXTS:  # solo video o audio: nada que el navegador abra como página
-            return 400, "formato no admitido"
-        out = vault_dir(vid, query) / f"{vid}.{ext}"
-        tmp = out.with_suffix(".part")
-        try:
-            with tmp.open("wb") as f:
-                async for chunk in body:
-                    f.write(chunk)
-            tmp.replace(out)
-        finally:
-            tmp.unlink(missing_ok=True)  # subida cortada: no queda el archivo a medias
-        library.set_field(vid, media=f"/media/lib/{out.name}")
-        return 200, "OK"
-
     # sonido de respaldo mientras se graba una ventana o la pantalla en este equipo (vt/sysaudio.py)
-    backup_audio = SysAudio(lambda cid, lib: vault_dir(cid, {"lib": lib}) / "captures")
-    captures = Captures(lambda vid, lib: vault_dir(vid, {"lib": lib}), backup=backup_audio)
-
-    async def put_capture(rest, query, headers, body):
-        """Grabación de pantalla por partes, reanudable (vt/capture.py)."""
-        cid, _, seq = rest.strip("/").partition("/")
-        if not capture.ID_RE.fullmatch(cid):
-            return 400, "id invalido"
-        lib = query.get("lib")
-        if seq != "end":
-            if not seq.isdigit():
-                return 400, "parte invalida"
-            return await captures.part(cid, int(seq), body, lib, query)
-        async for _ in body:
-            pass
-        opts = capture.parse_opts(query)
-        parts = int(query.get("parts", "0") or 0)
-        return await captures.finish(cid, parts, opts, lib, capture_register(cid, lib, query.get("title"), opts["quality"]))
-
-    def capture_register(cid, lib, title, quality, auto=False):
-        """La función que agrega la grabación terminada a su biblioteca. auto: la terminó el servidor (la
-        página no volvió), así que también la pone en la cola como haría la página y avisa a las pestañas."""
-        title = (title or "Grabación de pantalla")[:200]
-
-        def register(out, thumb, duration, replaced=()):
-            v = vaults.get(lib) or vaults.main
-            if replaced:  # tramos con el sonido del respaldo: en vivo llegaron mudos, la cola los transcribe
-                tr = store.open(cid)
-                for a, b in replaced:
-                    tr.uncover(a, b)
-                tr.save()
-            v.library.register(cid, title=title, duration=duration, source="file", media=f"/media/lib/{out.name}",
-                               thumb=f"/media/lib/{thumb.name}" if thumb else "")
-            if quality == "audio":
-                v.library.set_field(cid, audio=f"/media/lib/{out.name}", audio_only=True)
-            if auto:
-                own = v.meta.get("prefs") or {}  # «Al agregar» propio de la biblioteca, o el general
-                if own.get("import_mode", prefs.values.get("import_mode")) != "descargar":
-                    processor.add_many([cid])
-                notify({"type": "library_changed"})
-        return register
-
-    async def put_thumb(rest, query, headers, body):
-        vid = rest.strip("/")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{8,128}", vid):
-            return 400, "id invalido"
-        out = vault_dir(vid, query) / f"{vid}.jpg"
-        data = b""
-        async for c in body:  # como mucho 2 MB: lo demás no se guarda en memoria
-            data += c[: (2 << 20) - len(data)]
-        if not data.startswith(b"\xff\xd8"):
-            return 400, "no es una imagen JPEG"
-        out.write_bytes(data)
-        library.set_field(vid, thumb=f"/media/lib/{out.name}")
-        return 200, "OK"
+    backup_audio = SysAudio(lambda cid, lib: vaults.home(cid, lib).root / "library" / "captures")
+    uploads = Uploads(vaults, prefs, lambda m: notify(m), backup=backup_audio)
     ui_dir = DATA / "ui"  # lo propio de la interfaz: la imagen de fondo del inicio
     ui_dir.mkdir(parents=True, exist_ok=True)
 
-    async def put_home_bg(rest, query, headers, body):
+    async def put_home_bg(rest, req, body):
         """Ajustes › Apariencia › Fondo del inicio › Imagen propia: un JPEG (ya reducido por el navegador)."""
         data = b""
         async for c in body:  # como mucho 4 MB: lo demás no se guarda en memoria
@@ -386,7 +307,7 @@ def _main():
         f = vaults.main.file("/people/" + rest)
         return f if f and f.is_file() else None
 
-    async def put_cookies(rest, query, headers, body):
+    async def put_cookies(rest, req, body):
         """cookies.txt exportado desde el navegador: se valida y se guarda solo lo de YouTube."""
         from . import cookies
 
@@ -457,6 +378,7 @@ def _main():
                           order=lambda: prefs.values.get("download_order", "orden"),
                           own_lang=lambda: prefs.own_lang)
     # resumen (vt/summaries.py): su cola, el resumen automático al terminar y el que pide exportar
+    uploads.processor = processor
     from . import summarize
     from .summaries import Summaries
 
@@ -582,8 +504,7 @@ def _main():
                         "/media/yt/": DATA / "youtube", "/media/lib/": lib_dir,
                         "/exports/": DATA / "exports", "/voices/": DATA / "voices", "/ui/": ui_dir,
                         "/": ROOT / "web"},
-                       {"/ws": ws_handler}, {"/api/upload/": put_media, "/api/thumb/": put_thumb, "/api/capture/": put_capture,
-                                             "/api/cookies": put_cookies, "/api/home-bg": put_home_bg},
+                       {"/ws": ws_handler}, {**uploads.routes(), "/api/cookies": put_cookies, "/api/home-bg": put_home_bg},
                        {"/thumb/yt/": get_thumb, "/chan/": get_channel_art,"/v/": get_vault_file, "/people/": get_main_people, "/b/": get_app_page,
                         "/i18n.js": get_i18n},
                        {"/api/v1": api.route, "/api/auth/": api.auth_route}, make_guard(auth, vaults),
@@ -602,9 +523,9 @@ def _main():
                 await admin.set_network(True)
                 print("En la red: " + ", ".join(f"http://{ip}:{a.port}" for ip in admin.lan_ips()), flush=True)
             # grabaciones cuya página no volvió: se terminan solas (vt/capture.py)
-            captures.task = asyncio.create_task(captures.watch(  # guardada: asyncio no retiene sus tareas
+            uploads.captures.task = asyncio.create_task(uploads.captures.watch(  # guardada: asyncio no retiene sus tareas
                 lambda: [v.root / "library" for v in vaults.all()],
-                lambda cid, lib, title, quality: capture_register(cid, lib, title, quality, auto=True)))
+                lambda cid, lib, title, quality: uploads.register(cid, lib, title, quality, auto=True)))
             await server.serve(a.host, a.port)
 
         asyncio.run(run_all())

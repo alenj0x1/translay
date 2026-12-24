@@ -11,7 +11,7 @@ Solo el dueño (como comentarios, personas y glosario). Parte de Session (vt/ses
 
 import asyncio
 
-from . import diag
+from . import diag, i18n, jsonio
 
 MAX_TEXT = 600
 
@@ -22,11 +22,13 @@ class EditMixin:
         root = self._vault_of(tr.data["id"]).root / "audio"
         playing = (seg.get("dub") or {}).get("file")
         for t in seg.pop("takes", None) or []:
-            if t.get("file") and t["file"] != playing:
-                (root / t["file"]).unlink(missing_ok=True)
+            f = jsonio.inside(root, t.get("file"))
+            if f and t["file"] != playing:
+                f.unlink(missing_ok=True)
 
     def _edit_target(self, m: dict):
         """La transcripción abierta y la frase pedida, si son del video que esta pestaña tiene abierto."""
+        self._reopen_moved()
         tr = self.tr
         if tr is None or tr.ephemeral or str(m.get("video", "")) != tr.data["id"]:  # en vivo no hay voz que editar
             return None, None
@@ -45,7 +47,7 @@ class EditMixin:
     async def _seg_edit(self, m: dict):
         tr, seg = self._edit_target(m)
         if seg is None or tr.transcribe_only:
-            return
+            return await self._edit_lost(m)
         text = " ".join(str(m.get("translation", "")).split())[:MAX_TEXT]
         if not text:
             return
@@ -53,9 +55,11 @@ class EditMixin:
             if m.get("takes"):
                 await self._takes_and_play(tr, seg, m)
             return
-        tr.set_translation(seg["id"], text, "manual")
+        if not await asyncio.to_thread(tr.set_translation, seg["id"], text, "manual"):
+            return await self._edit_lost(m)
         self._drop_takes(tr, seg)  # las tomas eran del texto anterior
-        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+        if not await asyncio.to_thread(tr.save):  # el fsync, fuera del bucle (vt/jsonio.py)
+            return await self._edit_lost(m)
         items = [{"id": seg["id"], "translation": text}]
         await self.ws.send_json({"type": "translations", "items": items})
         self.notify({"type": "bg", "video": tr.data["id"], "msg": {"type": "translations", "items": items}})
@@ -66,12 +70,20 @@ class EditMixin:
         elif self.processor:
             self.processor.add(tr.data["id"])
 
+    async def _edit_lost(self, m: dict):
+        """La frase ya no existe (se rehizo mientras la corregías): se avisa, y el editor no se queda en «Generando tomas…»."""
+        await self.ws.send_json({"type": "takes", "id": m.get("seg"), "items": []})
+        away = self.tr is not None and self.tr.deleted
+        await self.ws.send_json({"type": "edit_lost", "error": i18n.t("No se guardó: ese video se está mudando o eliminando. Inténtalo de nuevo en un momento.") if away else i18n.t(
+            "No se guardó tu corrección: esa frase se rehizo mientras la escribías. Corrígela de nuevo.")})
+
     async def _takes_and_play(self, tr, seg, m: dict):
         await self._seg_takes({**m, "n": m.get("takes")})
         takes = seg.get("takes") or []
-        if takes:
+        if takes and takes[0].get("text") == seg.get("translation"):
             seg["dub"] = dict(takes[0])
-            await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+            if not await asyncio.to_thread(tr.save):  # el fsync, fuera del bucle (vt/jsonio.py)
+                return await self._edit_lost(m)
             await self.ws.send_json(self._dub_msg(tr, seg, seg["dub"]))
 
     async def _seg_takes(self, m: dict):
@@ -94,10 +106,10 @@ class EditMixin:
                 diag.exception("editor.toma")
                 continue
             if info:
-                info["text"] = seg["translation"]
                 takes.append(info)
         seg["takes"] = takes
-        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+        if not await asyncio.to_thread(tr.save):  # el fsync, fuera del bucle (vt/jsonio.py)
+            return await self._edit_lost(m)
         vault = self._vault_of(tr.data["id"])
         await self.ws.send_json({"type": "takes", "id": seg["id"],
                                  "items": [{"url": vault.url("/audio/" + t["file"]), "dur": t["dur"]} for t in takes]})
@@ -112,5 +124,6 @@ class EditMixin:
         if not 0 <= k < len(takes) or takes[k].get("text") != seg.get("translation"):
             return
         seg["dub"] = dict(takes[k])
-        await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+        if not await asyncio.to_thread(tr.save):  # el fsync, fuera del bucle (vt/jsonio.py)
+            return await self._edit_lost(m)
         await self.ws.send_json(self._dub_msg(tr, seg, seg["dub"]))

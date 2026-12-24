@@ -132,6 +132,8 @@ La interfaz no usa framework ni compilación: `web/index.html` carga los CSS y l
 | `modelusage.py` | Cuándo se usó por última vez cada modelo (`data/models.json`). |
 | `auth.py` | Acceso: propietario, bibliotecas privadas, con contraseña o públicas, y claves de API. |
 | `api.py` | API HTTP v1, inicio de sesión y guardián de archivos (`make_guard`). |
+| `clean.py` | Lo que trae la carpeta de una biblioteca, revisado al abrirla: la forma de cada archivo de datos y los formatos que puede abrir ffmpeg. |
+| `uploads.py` | Lo que manda la página por HTTP: la copia de un archivo, su miniatura y las partes de una grabación, siempre a la biblioteca que autorizó el guardián. |
 | `events.py` | Catálogo de eventos y su emisión. |
 | `webhooks.py` | Envío firmado de eventos a otras apps, con reintentos. |
 

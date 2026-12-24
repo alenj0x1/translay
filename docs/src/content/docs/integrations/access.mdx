@@ -112,7 +112,7 @@ To switch a library to `clave` for the first time you have to give it a password
 
 A "Solo ver" guest watches without touching the queue: opening a video doesn't move it up the queue (that is for whoever can import), and they don't see the agent's chat: no box to ask, suggestions, **Encender** (Turn on) or «Preguntar a Lumi» (Ask Lumi); the agent tab shows the summary, if there is one, and says that asking it is for whoever can import (the agent uses the GPU). Since nothing is processed for them, the player doesn't wait for a dubbed voice that won't come: where a video isn't dubbed yet they hear the original and the bar says «Esta parte aún no tiene voz doblada» (This part has no dubbed voice yet). The page only asks the server for what the viewer may do (the server sends it the lists), so a guest never gets «No tienes permiso…» for something they didn't ask for.
 
-Guests and keys only reach the libraries assigned to them. API keys are explained in [REST API](../api/).
+Guests and keys only reach the libraries assigned to them. The permission that counts is the one of the library the video is in, not the one open in the tab: with **Ver e importar** in one library and **Solo ver** in another, a guest can open videos of the second but not process or change them. And in a library where they can import, they add but don't replace: they can't upload a file over a video that already has one, rename it or put it in your collections, and what they process doesn't erase a sentence you corrected by hand. API keys are explained in [REST API](../api/).
 
 ## Access from other computers
 

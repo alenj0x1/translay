@@ -1582,5 +1582,10 @@
  "Área completa": "Full area",
  "Área completa · {w} × {h}": "Full area · {w} × {h}",
  "Última carpeta": "Last folder",
- "Últimos envíos": "Latest deliveries"
+ "Últimos envíos": "Latest deliveries",
+ "Este video ya está en otra biblioteca, donde no puedes agregar videos": "This video is already in another library, where you can’t add videos",
+ "otra biblioteca": "another library",
+ "No se guardó tu corrección: esa frase se rehizo mientras la escribías. Corrígela de nuevo.": "Your correction wasn’t saved: that sentence was redone while you were writing it. Correct it again.",
+ "No se guardó: ese video se está mudando o eliminando. Inténtalo de nuevo en un momento.": "It wasn’t saved: that video is being moved or deleted. Try again in a moment.",
+ "Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento.": "That video is being moved, deleted or recorded. Try again in a moment."
 }

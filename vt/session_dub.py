@@ -61,10 +61,11 @@ class DubMixin:
             return
         tx = partial(self.translator.translate_many, glossary=self._gl(tr), src=tr.lang)
         while self.tr is tr and (todo := tr.stale(name)[:16]):
+            target = tr.target
             outs = await loop.run_in_executor(self.gpu, self.res.run, ("mt",), tx, [s["text"] for s in todo])
             # las que corregiste mientras se traducía el lote quedan como las dejaste
-            done = [(s, es) for s, es in zip(todo, outs) if tr.set_translation(s["id"], es, name)]
-            tr.save()
+            done = [(s, es) for s, es in zip(todo, outs) if tr.set_translation(s["id"], es, name, target)]
+            await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
             await self.ws.send_json({"type": "translations",
                                      "items": [{"id": s["id"], "translation": es}
                                                for s, es in done]})
@@ -94,6 +95,17 @@ class DubMixin:
             return None
         prio, tr, orig_db = self.dub_pending.pop(best)
         return prio, tr, best, orig_db
+
+    def _finish_voices(self):
+        """Se cerró la pestaña con una frase corregida a mano que aún suena con la voz anterior: la termina la cola."""
+        tr = self.tr
+        if tr is None or tr.ephemeral or not self.dubber or not self.processor or tr.transcribe_only:
+            return
+        vid = tr.data["id"]
+        v = self.vaults.of(vid)
+        if v and (v.library.data["videos"].get(vid) or {}).get("media") and any(
+                s.get("manual") and s.get("dub") and s["dub"].get("text") != s.get("translation") for s in tr.segments):
+            self.processor.add(vid)
 
     def _queue_stale_dubs(self, tr: Transcript):
         for seg in tr.segments:
@@ -130,8 +142,7 @@ class DubMixin:
                 continue
             if not info:
                 continue
-            info["text"] = seg["translation"]
-            seg["dub"] = info
+            seg["dub"] = info  # con el texto que dijo: si la corregiste mientras tanto, sigue pendiente
             tr.save()
             await self.ws.send_json({"type": "dub", "id": seg_id, "speaker": seg.get("speaker"),
                                      "url": self._vault_of(tr.data["id"]).url("/audio/" + info["file"])

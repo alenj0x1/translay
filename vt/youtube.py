@@ -14,6 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from . import i18n, jsonio, ytsession
+from .clean import FF_IN
 
 _ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
 _LIST = re.compile(r"[?&]list=([A-Za-z0-9_-]{10,})")
@@ -68,7 +69,6 @@ class YouTube:
         """Descarga (si hace falta) y devuelve {id, title, duration, video, audio}.
 
         `progress(etapa, fracción)` se llama desde este hilo durante la descarga."""
-        import json
 
         vid = video_id(url)
         if not vid:
@@ -86,7 +86,7 @@ class YouTube:
         meta = self.root / f"{vid}.json"
         with self._locks[vid]:
             try:
-                data = json.loads(meta.read_bytes().decode("utf-8-sig"))
+                data = jsonio.parse(meta.read_bytes().decode("utf-8-sig"))
                 if "description" in data:
                     return False
                 data.update(self._extras(vid, download=False, session=session))
@@ -107,7 +107,7 @@ class YouTube:
         meta = self.root / f"{vid}.json"
         if m4a.exists() and meta.exists() and (mp4.exists() or audio_only):
             try:
-                data = json.loads(meta.read_bytes().decode("utf-8-sig"))
+                data = jsonio.parse(meta.read_bytes().decode("utf-8-sig"))
             except ValueError:  # dañado (un apagón con una versión anterior): sus datos se vuelven a pedir
                 jsonio.note(meta, "broken", jsonio.set_aside([meta]), kind="youtube")
                 data = {"id": vid, "video": f"/media/yt/{vid}.mp4" if mp4.exists() else "",
@@ -149,7 +149,7 @@ class YouTube:
         if progress:
             progress("preparando", 0.0, info["title"])
         # pista de audio aparte, sin recodificar
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp4), "-vn", "-c:a", "copy", str(m4a)],
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(mp4), "-vn", "-c:a", "copy", str(m4a)],
                        check=True)
         data = {"id": vid, "video": f"/media/yt/{vid}.mp4", "audio": f"/media/yt/{vid}.m4a", **info}
         jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
@@ -228,7 +228,7 @@ class YouTube:
             dst = out.with_name(f"{out.name}_{kind}.jpg")
             # a JPG y de tamaño razonable (el banner original llega a 2560 px; el avatar, a 900)
             scale = "scale='min(1600,iw)':-2" if kind == "banner" else "scale='min(256,iw)':-2"
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-vf", scale, "-q:v", "3", str(dst)], check=False)
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(raw), "-vf", scale, "-q:v", "3", str(dst)], check=False)
             raw.unlink(missing_ok=True)
             if dst.exists():
                 got[kind] = dst
@@ -293,7 +293,7 @@ class YouTube:
         if not thumb.exists():  # sin descarga, yt-dlp no convierte la miniatura (queda webp/png)
             for src in self.root.glob(f"{vid}.*"):
                 if src.suffix.lower() in (".webp", ".png", ".jpeg"):
-                    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), str(thumb)], check=False)
+                    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(src), str(thumb)], check=False)
                     if thumb.exists():
                         src.unlink(missing_ok=True)
                     break

@@ -7,7 +7,7 @@ import asyncio
 import numpy as np
 from functools import partial
 from pathlib import Path
-from . import i18n, langs
+from . import i18n, jsonio, langs
 from .store import _SAFE_ID as _SAFE_VID
 
 DICTATE_BYTES = 4 * 1024 * 1024  # ~1 min de opus con holgura (llega en base64 por el WebSocket)
@@ -22,11 +22,11 @@ class AgentMixin:
     async def _agent_msg(self, m: dict):
         """El agente del video (vt/agentsvc.py): abrir la conversación, preguntar, detener o borrarla."""
         vid = str(m.get("video", ""))
-        v = self.vaults.of(vid) if _SAFE_VID.match(vid) else None
+        v = self.vaults.of(vid) if _SAFE_VID.fullmatch(vid) else None
         if not v or not self.access.can_view(v.id):
             return
         ag, t = self._agent, m["type"]
-        pos = m.get("position") if isinstance(m.get("position"), (int, float)) else None
+        pos = jsonio.seconds(m.get("position"))
         loop = asyncio.get_running_loop()
         if t == "agent_open":
             out = await loop.run_in_executor(None, ag.public, vid, pos)
@@ -91,16 +91,16 @@ class AgentMixin:
     async def _agent_context(self, m: dict):
         """«Copiar para un agente»: todo el video en Markdown (vt/videocontext.py), con hasta dónde se vio."""
         vid = str(m.get("video", ""))
-        v = self.vaults.of(vid) if _SAFE_VID.match(vid) else None
+        v = self.vaults.of(vid) if _SAFE_VID.fullmatch(vid) else None
         if not v or not self.access.can_view(v.id):
             return
-        pos = m.get("position")
+        pos = jsonio.seconds(m.get("position"))
 
         def build():
             from .videocontext import markdown
 
             screen = self.processor.screen.load(vid) if self.processor and self.processor.screen else None
             return markdown(v.library.data["videos"].get(vid) or {}, v.store.open(vid), screen,
-                            float(pos) if isinstance(pos, (int, float)) else None)
+                            pos)
         text = await asyncio.get_running_loop().run_in_executor(None, build)
         await self.ws.send_json({"type": "agent_context", "video": vid, "text": text})

@@ -242,7 +242,7 @@ class Storage:
             for v in self.vaults.all():
                 if not vault or v.id == vault:
                     before = dir_size(v.root / "papelera") if (v.root / "papelera").exists() else 0
-                    Trash(v.root).purge(everything=True)
+                    Trash(v.root, main=v.main).purge(everything=True)
                     freed += before - (dir_size(v.root / "papelera") if (v.root / "papelera").exists() else 0)
             return freed
         if what == "exports":

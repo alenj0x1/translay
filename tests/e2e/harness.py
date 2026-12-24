@@ -219,6 +219,11 @@ def git_state() -> dict:
     return {"commit": g("rev-parse", "HEAD"), "dirty": bool(g("status", "--porcelain", "--untracked-files=no"))}
 
 
+def untouched(began: dict, ended: dict) -> bool:
+    """¿Se probó justo ese commit? Un commit o un cambio hechos durante la pasada no quedan aprobados."""
+    return began == ended and not began["dirty"]
+
+
 def load_json(p: Path, default):
     try:
         return json.loads(p.read_text(encoding="utf-8"))

@@ -446,7 +446,7 @@ function playDub(seg, offset = 0, rate = 1) {
   src.onended = () => {
     if (player.cur?.src === src) {
       player.cur = null;
-      player.ended = { id: seg.id, at: vEn.currentTime };
+      player.ended = { id: seg.id, start: seg.start, at: vEn.currentTime };
       liveNext();
     }
   };
@@ -468,7 +468,7 @@ function playDubStretched(seg, item, offset, rate) {
     release();
     if (player.cur?.src === handle) {
       player.cur = null;
-      player.ended = { id: seg.id, at: vEn.currentTime };
+      player.ended = { id: seg.id, start: seg.start, at: vEn.currentTime };
       liveNext();
     }
   });
@@ -495,7 +495,13 @@ function liveNext() {
 // enteras. Lo ya dicho no se repite: a CATCH_UP una frase termina antes de su duración y volvía a sonar su final.
 function nextDub(segs, t, ended, ready) {
   const chained = !!ended && Math.abs(ended.at - t) < 0.3;
-  for (let i = ended ? segs.findIndex((s) => s.id === ended.id) + 1 : 0; i < segs.length; i++) {
+  let i = 0;
+  if (ended) {  // si esa frase ya no existe (se rehizo mientras sonaba), se sigue desde donde empezaba
+    const last = segs.findLastIndex((s) => s.id === ended.id);
+    i = last >= 0 ? last + 1 : segs.findIndex((s) => s.start > ended.start);
+    if (i < 0) return null;
+  }
+  for (; i < segs.length; i++) {
     const s = segs[i];
     if (s.start > t) break;
     if (!s.dub) continue;

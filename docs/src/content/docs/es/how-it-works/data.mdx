@@ -80,7 +80,7 @@ Cada biblioteca es una carpeta autocontenida, como una bóveda de Obsidian: pued
 
 </FileTree>
 
-Un video vive en una sola biblioteca. Así la cola, las transcripciones y los archivos se ubican solo con su id. Moverlo a otra biblioteca mueve su transcripción, su audio, sus voces y su medio. Al quitar una biblioteca con sus archivos se borran solo los nombres de la lista de arriba (más sus copias `.bak`, lo dañado que quedó aparte y los temporales que hayan quedado), nunca la carpeta entera: puede tener otras cosas.
+Un video vive en una sola biblioteca. Así la cola, las transcripciones y los archivos se ubican solo con su id. Moverlo a otra biblioteca mueve su transcripción, su audio, sus voces y su medio (y lo recibido de una grabación de pantalla). Mientras sus archivos se mudan, van a la papelera o vuelven, nadie empieza una transcripción nueva en su lugar (`Store.leaving`): una corrección hecha en ese momento no se guarda, y la pestaña lo dice. Una segunda mudanza, borrado o devolución del mismo video se rechaza hasta que termina la primera, y la cola lo toma después. Un video que se está descargando, procesando o grabando no se mueve. Al quitar una biblioteca con sus archivos se borran solo los nombres de la lista de arriba (más sus copias `.bak`, lo dañado que quedó aparte y los temporales que hayan quedado), nunca la carpeta entera: puede tener otras cosas.
 
 ### Identificadores
 
@@ -119,7 +119,7 @@ Las colecciones automáticas (recientes, todos, canales, categorías) no se guar
 | `mode` | `translate` o `transcribe` (solo transcribir). Si falta, un video en español solo se transcribe y cualquier otro se traduce. |
 | `segments` | Frases en orden: `id`, `start`, `end`, `text` (en el idioma del video), `translation`, `tr_model`, `speaker`, `orig_db` (sonoridad del original) y `dub` (voz: `file`, `dur`, `rate`, `gpu`, `engine`, `voice`, `text`). |
 | `covered` | Rangos `[inicio, fin]` ya procesados, silencios incluidos; se unen si están a menos de 0,25 s. |
-| `run`, `carry`, `old_audio` | «Volver a transcribir»: cuántas veces se pidió (lo que seguía en curso de la anterior se descarta), los comentarios y correcciones a mano que esperan sus frases nuevas, y hasta qué frase sobran las voces anteriores. Los dos últimos desaparecen al terminar. |
+| `run`, `carry`, `old_audio` | «Volver a transcribir» (`carry`, también al cambiar el idioma en que se habla): cuántas veces se pidió (lo que seguía en curso de la anterior se descarta), los comentarios y correcciones a mano que esperan sus frases nuevas, y hasta qué frase sobran las voces anteriores. Los dos últimos desaparecen al terminar. |
 | `speakers` | Estado de la diarización: centroides de cada persona, alias de las que se unieron y el siguiente id. |
 | `speaker_names` | Nombre de cada persona («Personas»). |
 | `voice_map` | Voz que usa cada persona si elegiste otra: el número de otra persona o `p:<id>` de una persona guardada. |
@@ -189,6 +189,10 @@ Antes de servir un archivo o aceptar una subida, el guardián `make_guard` (`vt/
 | `PUT /api/capture/<video>/<n>?lib=` · `…/end?parts=&q=&fps=&crop=&title=` | Recibe una grabación de pantalla parte por parte (reanudable) y, al final, arma el archivo en `<biblioteca>/library/` | Quien puede importar en esa biblioteca. |
 | `PUT /api/thumb/<video>?lib=` | Guarda su miniatura (hasta 2 MB) | Quien puede importar en esa biblioteca. |
 | `PUT /api/cookies` | Valida y guarda `data/cookies.txt` | El propietario. |
+
+Ninguna ruta de fuera (una dirección web, o los archivos de datos de una biblioteca, que pudo hacer otra persona) llega al disco sin pasar por `jsonio.plain`: rechaza carpetas de red, unidades y `..`. `vt/clean.py` revisa los datos al abrir una biblioteca o una transcripción: el id de un video es siempre el de su archivo, los idiomas, los números de frase y las personas tienen la forma que escribe la app, y un valor raro se quita sin perder lo demás. ffmpeg solo abre formatos de video y audio (`FF_IN`), nunca una lista de reproducción que nombre otros archivos. En la papelera, la entrada de un video solo mueve archivos entre `papelera/` y las carpetas de su biblioteca, y solo la papelera de Principal puede devolver o borrar una biblioteca entera. Quién entra a una biblioteca se guarda en su `vault.json`, con una huella en `libraries.json`, que es de este equipo: una carpeta que se abre, o cuyo acceso cambió fuera de la app, queda privada.
+
+Una subida se escribe en la biblioteca que autorizó el guardián (`vt/uploads.py`), y al terminar de llegar se revisa otra vez: si el video ya está en otra biblioteca, o un invitado reemplazaría un archivo que llegó antes, responde 409 y nada cambia. Una grabación que empezó el propietario solo la sigue el propietario. Un id que solo cambia en mayúsculas o minúsculas con uno que ya existe se rechaza: en Windows los dos serían el mismo archivo.
 
 `/api/v1` y `/api/auth/` hacen su propia autenticación (ver [API](../../integrations/api/)) y aceptan cuerpos de hasta 2 MB. El WebSocket es `/ws`.
 

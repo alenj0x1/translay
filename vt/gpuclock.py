@@ -16,6 +16,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import threading
+import time
 from contextlib import contextmanager
 
 NVIDIA = 0x10DE
@@ -93,64 +94,97 @@ class _Boost:
         finally:
             _release(adapter)
         self.device = device
-        if not self._request(True):
+        try:
+            if not self.renew():
+                raise OSError("el driver rechazó el pedido")
+        except BaseException:
             self.close()
-            raise OSError("el driver rechazó el pedido")
+            raise
 
-    def _request(self, on: bool) -> bool:
+    def _request(self, on: bool, device=None) -> bool:
         p = _SleepMode(version=ctypes.sizeof(_SleepMode) | 1 << 16, boost=int(on))
-        return self._set(self.device, ctypes.byref(p)) == 0
+        return self._set(device or self.device, ctypes.byref(p)) == 0
+
+    def renew(self) -> bool:
+        return self._request(True)
 
     def close(self):
-        if self.device:
-            self._request(False)
-            _release(self.device)
-            self.device = None
+        device, self.device = self.device, None
+        if device:
+            try:
+                self._request(False, device)
+            finally:
+                _release(device)
 
 
 LINGER_S = 2.0
-_lock = threading.Lock()
+RENEW_S = 30.0  # cada cuánto se repite el pedido: si el driver se reinició, el anterior ya no existe
+RETRY_S = 600.0  # y cuánto se espera para volver a intentar después de un fallo
+_cond = threading.Condition()
 _holders = 0
-_boost: _Boost | None = None
-_timer: threading.Timer | None = None
-_unavailable = False  # este equipo no puede (sin NVIDIA, otro sistema): no se vuelve a intentar
+_thread: threading.Thread | None = None
 
 
-def _expire():
-    """Suelta el pedido si nadie lo está usando."""
-    global _boost
-    with _lock:
-        if _holders or not _boost:
-            return
-        done, _boost = _boost, None
-        try:
-            done.close()
-        except Exception:  # noqa: BLE001
-            pass
+def _open():
+    """El pedido nuevo, o None si no se pudo (queda en el registro)."""
+    try:
+        return _Boost()
+    except Exception as e:  # noqa: BLE001 — es una mejora de velocidad: sin ella todo sigue igual
+        print(f"[reloj] el driver decide la velocidad de la tarjeta: {type(e).__name__} {e}", flush=True)
+        return None
+
+
+def _close(boost):
+    try:
+        boost.close()
+    except Exception as e:  # noqa: BLE001
+        print(f"[reloj] al soltarlo: {type(e).__name__} {e}", flush=True)
+
+
+def _alive(boost) -> bool:
+    try:
+        return boost.renew()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _run():
+    """Único hilo que habla con el driver: si el driver se cuelga, se detiene él y no el trabajo que pidió el reloj."""
+    while True:
+        with _cond:
+            _cond.wait_for(lambda: _holders)
+        boost = _open()
+        if boost is None:
+            time.sleep(RETRY_S)
+            continue
+        while True:
+            with _cond:
+                if not _holders and not _cond.wait_for(lambda: _holders, LINGER_S):
+                    break  # nadie lo usa hace LINGER_S
+                idle = _cond.wait_for(lambda: not _holders, RENEW_S)
+            if not idle and not _alive(boost):
+                break
+        _close(boost)
 
 
 @contextmanager
 def hold():
-    """La tarjeta no baja su reloj durante el bloque. Varios a la vez, o seguidos, comparten el mismo pedido."""
-    global _holders, _boost, _unavailable, _timer
-    with _lock:
+    """La tarjeta no baja su reloj durante el bloque. Varios a la vez, o seguidos, comparten el mismo pedido. Nunca espera
+    al driver: el trabajo empieza enseguida y el reloj sube en cuanto responde."""
+    global _holders, _thread
+    with _cond:
         _holders += 1
-        if _timer:
-            _timer.cancel()
-            _timer = None
-        if _boost is None and not _unavailable:
+        if _thread is None and sys.platform == "win32":
+            t = threading.Thread(target=_run, name="reloj", daemon=True)
             try:
-                if sys.platform != "win32":
-                    raise OSError("solo Windows")
-                _boost = _Boost()
-            except Exception:  # noqa: BLE001 — es una mejora de velocidad: sin ella todo sigue igual
-                _unavailable = True
+                t.start()
+                _thread = t
+            except RuntimeError as e:  # el sistema no da más hilos: el trabajo sigue sin el reloj, y se intenta la próxima
+                print(f"[reloj] {e}", flush=True)
+        _cond.notify_all()
     try:
         yield
     finally:
-        with _lock:
+        with _cond:
             _holders -= 1
-            if not _holders and _boost:
-                _timer = threading.Timer(LINGER_S, _expire)
-                _timer.daemon = True
-                _timer.start()
+            _cond.notify_all()

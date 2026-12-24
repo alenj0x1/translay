@@ -25,7 +25,7 @@ const run = (segs, speed) => {
     if (n) {
       said.push([n.seg.id, +n.offset.toFixed(2), +(t - n.seg.start).toFixed(2)]);
       t += (n.seg.dub.dur - n.offset) / n.rate;
-      ended = { id: n.seg.id, at: t };
+      ended = { id: n.seg.id, start: n.seg.start, at: t };
     }
     t += 0.08 * speed;
   }
@@ -74,3 +74,16 @@ def test_a_delay_too_long_returns_to_the_video():
             {"id": 2, "start": 19, "dub": {"dur": 4}}]
     n = node(f"nextDub({json.dumps(segs)}, 20, {{id: 0, at: 20}}, () => true)")
     assert n["seg"]["id"] == 2
+
+
+def test_a_sentence_replaced_while_it_sounds_is_not_said_again():
+    segs = [{"id": 1, "start": 0, "dub": {"dur": 3}}, {"id": 9, "start": 2, "dub": {"dur": 4}},
+            {"id": 3, "start": 4, "dub": {"dur": 2}}]  # la 2 sonaba y ahora es la 9
+    n = node(f"nextDub({json.dumps(segs)}, 4.6, {{id: 2, start: 2, at: 4.6}}, () => true)")
+    assert n["seg"]["id"] == 3
+    assert node(f"nextDub({json.dumps(segs)}, 7, {{id: 8, start: 5, at: 7}}, () => true)") is None
+
+
+def test_two_sentences_with_the_same_id_do_not_loop():
+    segs = [{"id": 2, "start": 0, "dub": {"dur": 3}}, {"id": 2, "start": 2, "dub": {"dur": 3}}]
+    assert node(f"nextDub({json.dumps(segs)}, 4, {{id: 2, start: 2, at: 4}}, () => true)") is None

@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import events, jsonio, textkind
+from . import clean, events, jsonio, textkind
 from . import diag
 
 STEP_S = 0.5            # un cuadro cada medio segundo
@@ -339,7 +339,7 @@ def scan(path: Path, ocr, start: float = 0.0, step: float = STEP_S, stop=lambda:
     prev_thumb = None
     prev_lines: list[tuple] = []  # (caja px, firma, texto, confianza) del último cuadro leído
     flushed = start
-    with av.open(str(path)) as c:
+    with av.open(str(path), options=dict(clean.AV_OPTIONS)) as c:
         s = c.streams.video[0]
         s.thread_type = "AUTO"
         if start > 0:
@@ -423,7 +423,7 @@ class ScreenText:
     def load(self, vid: str) -> dict | None:
         try:
             p = self.path(vid)
-            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+            return jsonio.parse(p.read_text(encoding="utf-8")) if p.exists() else None
         except (OSError, ValueError):
             return None
 

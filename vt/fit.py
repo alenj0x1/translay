@@ -809,8 +809,8 @@ class Fitter:
         todo = []
         for s in tr.segments:
             d = s.get("dub") or {}
-            if not s.get("translation") or s.get("manual") and d:
-                continue
+            if not s.get("translation") or s.get("manual") and d.get("text") == s["translation"]:
+                continue  # la que corregiste suena con la toma que elegiste
             if str(s.get("speaker")) in chosen:  # una voz elegida a mano en «Personas»: su referencia es otra
                 stale = d.get("text") != s["translation"] or d.get("voice") != s.get("speaker")
             else:
@@ -827,7 +827,6 @@ class Fitter:
             info = self._voice(self.dubber.synthesize, tr, s, s.get("orig_db"))
             if not info:
                 continue
-            info["text"] = s["translation"]
             s["dub"] = info
             done += 1
             if done % 20 == 0:

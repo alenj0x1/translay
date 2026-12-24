@@ -1582,5 +1582,10 @@
  "Área completa": "Área completa",
  "Área completa · {w} × {h}": "Área completa · {w} × {h}",
  "Última carpeta": "Última pasta",
- "Últimos envíos": "Últimos envios"
+ "Últimos envíos": "Últimos envios",
+ "Este video ya está en otra biblioteca, donde no puedes agregar videos": "Este vídeo já está em outra biblioteca, onde você não pode adicionar vídeos",
+ "otra biblioteca": "outra biblioteca",
+ "No se guardó tu corrección: esa frase se rehizo mientras la escribías. Corrígela de nuevo.": "Sua correção não foi salva: essa frase foi refeita enquanto você escrevia. Corrija de novo.",
+ "No se guardó: ese video se está mudando o eliminando. Inténtalo de nuevo en un momento.": "Não foi salvo: esse vídeo está sendo movido ou excluído. Tente de novo em um momento.",
+ "Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento.": "Esse vídeo está sendo movido, excluído ou gravado. Tente de novo em um momento."
 }

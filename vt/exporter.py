@@ -50,13 +50,15 @@ import subprocess
 import threading
 import time
 import uuid
+import wave
 import zipfile
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 import numpy as np
 
-from . import events, i18n, jsonio, langs
+from . import clean, events, i18n, jsonio, langs
+from .clean import FF_IN
 from .audiofx import read_wav, resample, time_stretch
 from . import diag
 
@@ -67,6 +69,9 @@ BLOCK = SR * 10
 DUCK_LEVELS = {"silencio": 0.0, "bajo": 0.14, "medio": 0.3}
 CATCH_UP = 1.08  # velocidad de la voz mientras va atrasada, y desde cuánto atraso (s): lo mismo que el reproductor
 LATE_S = 0.1
+# a más de SLIP_S el reproductor vuelve al video y se salta lo que ya pasó; el archivo no pierde ninguna frase, así que
+# se apura más, sin pasar de lo que ya se comprime una voz que no cabe (Dubber.max_rate)
+SLIP_S, HURRY = 5.0, 1.25
 # texto: subtítulos (SRT) y transcripción bilingüe con comentarios (TXT); no necesitan el doblaje
 TEXT_KINDS = ("srt_es", "srt_orig", "txt", "txt_es", "txt_orig", "summary")
 TRANSLATED = ("es_video", "es_audio", "srt_es", "txt_es")  # necesitan traducción (y voz)
@@ -215,25 +220,42 @@ def plain_text(title: str, segments: list[dict], key: str, gap: float = 2.0) -> 
     return "\n\n".join([title, *paras]) + "\n"
 
 
-def voice_clips(segments: list[dict], dub_dir: Path) -> list[tuple[int, np.ndarray]]:
+WAV_RATES = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000, 192000}
+
+
+def _voice_of(s: dict, dub_dir: Path, until: float) -> np.ndarray | None:
+    """La voz de una frase, o None si no tiene, no se puede leer o su tiempo no es del video: una frase dañada no deja
+    al video sin exportar."""
+    f = jsonio.inside(dub_dir, (s.get("dub") or {}).get("file"))
+    start = jsonio.seconds(s.get("start"))
+    if not f or not f.exists() or start is None or start > until:
+        return None
+    try:
+        x, sr = read_wav(f)
+        if sr not in WAV_RATES:  # una cabecera dañada: cambiar de 47999 Hz a 48000 pediría decenas de GB
+            raise ValueError(f"{sr} Hz")
+    except (OSError, EOFError, ValueError, ArithmeticError, wave.Error) as e:
+        diag.error("exportar.voz", f"{f.name}: {type(e).__name__} {e}")
+        return None
+    if x.ndim > 1:
+        x = x.mean(axis=1)
+    return resample(x.astype(np.float32), sr, SR) if sr != SR else x
+
+
+def voice_clips(segments: list[dict], dub_dir: Path, until: float = 1e6) -> list[tuple[int, np.ndarray]]:
     """La voz de cada frase y en qué muestra empieza: en su momento, o entera después de la anterior si esa se pasó de
     su tiempo. Mientras hay atraso cada frase va CATCH_UP más rápida, sin cambiar el tono, como en el reproductor
-    (web/js/dubaudio.js): sin eso, el atraso de un intercambio rápido duraba hasta la próxima pausa larga."""
+    (web/js/dubaudio.js): sin eso, el atraso de un intercambio rápido duraba hasta la próxima pausa larga.
+    until: cuánto dura el video (una frase que empieza después no es de él)."""
     clips, prev_end = [], 0
-    for s in sorted(segments, key=lambda x: x["start"]):
-        d = s.get("dub")
-        f = dub_dir / d["file"] if d else None
-        if not f or not f.exists():
+    for s in sorted(segments, key=lambda x: jsonio.seconds(x.get("start")) or 0.0):
+        x = _voice_of(s, dub_dir, until)
+        if x is None:
             continue
-        x, sr = read_wav(f)
-        if x.ndim > 1:
-            x = x.mean(axis=1)
-        if sr != SR:
-            x = resample(x.astype(np.float32), sr, SR)
-        start = int(s["start"] * SR)
+        start = int(jsonio.seconds(s["start"]) * SR)
         a = max(start, prev_end)  # sin pisar la frase anterior
         if a - start > LATE_S * SR:
-            x = time_stretch(x, SR, CATCH_UP)
+            x = time_stretch(x, SR, HURRY if a - start > SLIP_S * SR else CATCH_UP)
         clips.append((a, x.astype(np.float32)))
         prev_end = a + len(x)
     return clips
@@ -646,7 +668,7 @@ class Exporter:
             if not height:
                 return media
             out = out_dir / f"{vid}.orig.{video}.mp4"
-            self._ffmpeg(["-i", str(media), "-map", "0:v:0", "-map", "0:a?", *video_args(height),
+            self._ffmpeg([*FF_IN, "-i", str(media), "-map", "0:v:0", "-map", "0:a?", *video_args(height),
                           "-c:a", "aac", "-b:a", f"{ORIG_TRACK_KBPS[quality]}k", "-movflags", "+faststart", str(out)],
                          prog, dur)
             return out
@@ -654,7 +676,7 @@ class Exporter:
             if audio.suffix == f".{fmt}" and quality == "alta":
                 return audio
             out = out_dir / f"{vid}.orig.{quality}.{fmt}"
-            self._ffmpeg(["-i", str(audio), "-vn", *audio_args(fmt, quality), str(out)], prog, dur)
+            self._ffmpeg([*FF_IN, "-i", str(audio), "-vn", *audio_args(fmt, quality), str(out)], prog, dur)
             return out
         # el MP4 lleva la mezcla en AAC (se copia tal cual); el audio suelto, en el formato elegido
         es = out_dir / f"{vid}.{langs.target()}.{quality}.{fmt if kind == 'es_audio' else 'm4a'}"
@@ -675,9 +697,9 @@ class Exporter:
         tiso = langs.get(langs.target()).iso3
         ttitle = langs.name(langs.target(), langs.ui())
         ttitle = ttitle[:1].upper() + ttitle[1:]
-        cmd = ["-i", str(media), "-i", str(es)]
+        cmd = [*FF_IN, "-i", str(media), *FF_IN, "-i", str(es)]
         for f, _ in subs:
-            cmd += ["-i", str(f)]
+            cmd += [*FF_IN, "-i", str(f)]
         cmd += ["-map", "0:v:0", "-map", "1:a", "-map", "0:a?", "-map", "2", "-map", "3",
                 *(video_args(height, burn) if height or burn else ["-c:v", "copy"]), "-c:a:0", "copy",
                 "-c:a:1", "aac", "-b:a:1", f"{ORIG_TRACK_KBPS[quality]}k", "-c:s", "mov_text",
@@ -711,7 +733,7 @@ class Exporter:
 
         from .screentext import ass
 
-        with av.open(str(media)) as c:
+        with av.open(str(media), options=dict(clean.AV_OPTIONS)) as c:
             s = c.streams.video[0]
             W, H = s.codec_context.width, s.codec_context.height
         name = f"{vid}.screen.ass"
@@ -800,19 +822,19 @@ class Exporter:
         dub_dir = self._root(vid) / "audio"
         # con el fondo separado (vt/separation.py), la voz doblada va sobre él entero: sin la voz original debajo
         bg = dub_dir / vid / "fondo.m4a"
-        dubbed = all(not s.get("translation") or ((s.get("dub") or {}).get("file") and (dub_dir / s["dub"]["file"]).exists())
-                     for s in tr.segments)
+        dur = float(json.loads(subprocess.run(
+            ["ffprobe", *FF_IN, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(src)],
+            capture_output=True, text=True, check=True).stdout)["format"]["duration"])
+        clips = voice_clips(tr.segments, dub_dir, dur)
+        starts = [jsonio.seconds(s.get("start")) for s in tr.segments if s.get("translation")]
+        dubbed = len(clips) >= sum(a is not None and a <= dur for a in starts)  # las que caen dentro del video
         if self.prefs.values.get("bg_separate", True) and bg.exists() and dubbed:  # sin voz en alguna frase: el original
             src, duck = bg, 1.0
-        clips = voice_clips(tr.segments, dub_dir)
-        dur = float(json.loads(subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(src)],
-            capture_output=True, text=True, check=True).stdout)["format"]["duration"])
-        total = int(dur * SR)
+        total = max([int(dur * SR)] + [a + len(x) for a, x in clips])  # la última frase, entera aunque el video termine
         # ganancia del original: baja bajo cada frase, con rampas de 120 ms
         ramp = int(0.12 * SR)
         regions = [(max(0, a - ramp), a + len(x) + ramp) for a, x in clips]
-        dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-i", str(src), "-vn", "-f", "f32le", "-ac", "2",
+        dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", *FF_IN, "-i", str(src), "-vn", "-f", "f32le", "-ac", "2",
                                 "-ar", str(SR), "-"], stdout=subprocess.PIPE)
         enc = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR),
                                 "-i", "-", *audio_args(out.suffix.lstrip("."), quality), str(out)], stdin=subprocess.PIPE)
@@ -820,9 +842,12 @@ class Exporter:
         try:
             while True:
                 raw = dec.stdout.read(BLOCK * 8)
-                if not raw:
-                    break
                 y = np.frombuffer(raw[: len(raw) // 8 * 8], np.float32).reshape(-1, 2).copy()
+                if not len(y):
+                    end = max((a + len(x) for a, x in clips), default=0)
+                    if pos >= end:
+                        break
+                    y = np.zeros((min(BLOCK, end - pos), 2), np.float32)  # terminó el video: silencio y lo que falte decir
                 n = len(y)
                 g = np.ones(n, np.float32)
                 while ri < len(regions) and regions[ri][1] < pos:

@@ -165,6 +165,7 @@ def test_asking_while_a_sentence_is_translated_covers_nothing(tmp_path):
     class WS:
         async def send_json(self, m):
             sent.append(m)
+    s._st_tr, s.access = tr, Access(owner=True)
     s.tr, s._st_run, s.gpu, s.ws, s.dubber = tr, tr.run, None, WS(), None
     s.res = type("R", (), {"run": staticmethod(lambda need, fn, *a: fn(*a))})()
     s._gl = lambda t: None
@@ -240,6 +241,7 @@ def test_only_the_owner_can_ask_for_it():
 def test_what_a_tab_was_recognizing_is_not_added_to_the_new_transcript(tmp_path):
     tr = _old(tmp_path)
     s = Session.__new__(Session)
+    s._st_tr, s.access = tr, Access(owner=True)
     s.tr, s._st_run, s.gpu = tr, tr.run, None
     s.res = type("R", (), {"run": staticmethod(lambda need, fn: fn())})()
     s.st = StreamingTranscriber(None, language="en")

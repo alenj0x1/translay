@@ -33,7 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import events, i18n, jsonio
+from . import clean, events, i18n, jsonio
 from .streaming import Segment, StreamingTranscriber, speech_samples, vote_language
 from . import diag
 
@@ -66,7 +66,7 @@ def decode_audio(path: Path) -> np.ndarray:
     import av
 
     out = []
-    with av.open(str(path)) as c:
+    with av.open(str(path), options=dict(clean.AV_OPTIONS)) as c:
         res = av.AudioResampler(format="s16", layout="mono", rate=SR)
         for frame in c.decode(audio=0):
             for f in res.resample(frame):
@@ -282,6 +282,10 @@ class Processor:
         v = self._vault(vid)
         return v.url(u) if v else u
 
+    def pending(self, vid: str) -> bool:
+        j = self._job(vid)
+        return bool(j and j["state"] in ("en cola", "procesando"))
+
     def busy(self, vid: str) -> bool:
         """¿Se está descargando o procesando? (para no moverlo a otra biblioteca a medias)"""
         j = self._job(vid)
@@ -304,12 +308,17 @@ class Processor:
     def _next(self):
         fv = self.focus["vid"]
         job = self._job(fv) if fv else None
-        if job and job["state"] not in ("listo", "error"):
+        if job and job["state"] not in ("listo", "error") and not self._away(fv):
             return job
         if self.data["paused"]:
             return None
         return next((j for j in self.data["jobs"] if j["state"] == "en cola" and not j.get("held")
-                     and not j.get("download_only") and self._has_media(j["id"])), None)
+                     and not j.get("download_only") and self._has_media(j["id"]) and not self._away(j["id"])), None)
+
+    def _away(self, vid: str) -> bool:
+        """¿Se está mudando o borrando? Se toma cuando termine: ahora no tiene dónde guardar."""
+        v = self._vault(vid)
+        return bool(v and v.store.away(vid))
 
     def _has_media(self, vid: str) -> bool:
         return bool((self.library.data["videos"].get(vid) or {}).get("media"))
@@ -395,7 +404,7 @@ class Processor:
         if self.data["paused"]:
             job = self._job(fv) if fv else None
             v = self.library.data["videos"].get(fv) or {} if fv else {}
-            if job and job["state"] == "en cola" and not v.get("media") and v.get("source") in ("youtube", "link"):
+            if job and job["state"] == "en cola" and not self._away(fv) and not v.get("media") and v.get("source") in ("youtube", "link"):
                 return job
             return None
         now = time.time()
@@ -405,7 +414,7 @@ class Processor:
         shuffle = self.order() == "aleatorio"
         pending = []
         for j in self.data["jobs"]:
-            if j.get("retry_at", 0) > now or j.get("held"):
+            if j.get("retry_at", 0) > now or j.get("held") or self._away(j["id"]):
                 continue
             if j.get("fetch_video"):  # «Bajar video»: no cuenta para el límite (no espera a la GPU)
                 if shuffle:
@@ -519,7 +528,8 @@ class Processor:
         while True:
             with self._cond:
                 while (job := self._next()) is None:
-                    self._cond.wait()
+                    # uno que se está mudando no avisa al terminar: con algo pendiente, se vuelve a mirar
+                    self._cond.wait(timeout=2 if any(j["state"] == "en cola" for j in self.data["jobs"]) else None)
                 job["state"] = "procesando"
                 self.current = job["id"]
                 start = self.focus["t"] if self.focus["vid"] == job["id"] else 0.0
@@ -592,11 +602,8 @@ class Processor:
             f = vault.file(src)
             if f:
                 return f
-        name = src.rsplit("/", 1)[-1].split("?")[0]
-        if name not in ("", ".", "..") and src.startswith("/media/yt/"):
-            return self.root / "youtube" / name
-        if name not in ("", ".", "..") and src.startswith("/media/lib/"):
-            return self.root / "library" / name
+        if f := self._own_file(src):
+            return f
         raise FileNotFoundError(i18n.t("el video no tiene copia en el servidor"))
 
     def video_file(self, vid: str) -> Path | None:
@@ -609,10 +616,14 @@ class Processor:
         f = vault.file(src) if vault else None
         if f and f.exists():
             return f
-        name = src.rsplit("/", 1)[-1].split("?")[0]
+        f = self._own_file(src)
+        return f if f and f.exists() else None
+
+    def _own_file(self, src: str) -> Path | None:
+        """El archivo de una ruta /media/… en la carpeta de Principal."""
         for prefix, folder in (("/media/yt/", "youtube"), ("/media/lib/", "library")):
-            if name not in ("", ".", "..") and src.startswith(prefix) and (self.root / folder / name).exists():
-                return self.root / folder / name
+            if src.startswith(prefix):
+                return jsonio.inside(self.root / folder, src.rsplit("/", 1)[-1].split("?")[0])
         return None
 
     def _load_audio(self, vid: str) -> np.ndarray:
@@ -646,11 +657,15 @@ class Processor:
         st = StreamingTranscriber(self.asr, language=tr.lang, hint=hint)
         # solo transcribir (lo eligió la persona o ya está en español): sin traducción, personas ni voz
         dubber = self.dubber if tr.translates else None
-        key = (tr.lang, tr.mode, tr.run)
+        key = (tr.lang, tr.mode, tr.run, tr.target)
+
+        def moved() -> bool:
+            # cambió el idioma, el modo o el idioma de destino, o se pidió volver a transcribir: lo de este trabajo no vale
+            # ni si el video se mudó o se borró: ya no se guarda en ningún lado
+            return tr.deleted or (tr.lang, tr.mode, tr.run, tr.target) != key
 
         def stop(span_start: float, pos: float) -> bool:
-            # cambió el idioma o se pidió volver a transcribir (lo hecho se borró), o cambió el modo: se empieza de nuevo
-            return (tr.lang, tr.mode, tr.run) != key or self._interrupt(vid, span_start, pos)
+            return moved() or self._interrupt(vid, span_start, pos)
         dubs = []
         inflight: set[int] = set()  # frases con voz en camino
         voice_end = [start]  # fin de la última frase con voz de este trabajo
@@ -676,7 +691,7 @@ class Processor:
                     return False  # se saltó a otra parte: se retoma desde ahí
                 if not seg.get("translation") and tr.translates:
                     es = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
-                    tr.set_translation(seg["id"], es, mt_name)  # si la escribiste a mano mientras tanto, queda la tuya
+                    tr.set_translation(seg["id"], es, mt_name, key[3])  # si la escribiste a mano mientras tanto, queda la tuya
                     if not seg.get("translation"):
                         continue  # la frase ya no existe (se rehizo mientras se traducía)
                     self._bg(vid, {"type": "translations", "items": [{"id": seg["id"], "translation": seg["translation"]}]})
@@ -689,15 +704,17 @@ class Processor:
             return True
 
         def handle(events):
-            if (tr.lang, tr.mode, tr.run) != key:  # como en stop: lo de este trabajo ya no vale
+            if moved():
                 return
             for ev in events:
                 if not isinstance(ev, Segment):
                     continue
                 es = self.gpu.submit(self.res.run, ("mt",), tx, ev.text).result() if tr.translates else None
-                if (tr.lang, tr.mode, tr.run) != key:  # cambió mientras se traducía: ni la frase ni su tramo valen
+                if moved():  # cambió mientras se traducía: ni la frase ni su tramo valen
                     return
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, es, mt_name)
+                if seg is None:  # ahí hay una frase corregida a mano
+                    continue
                 fixed = []
                 if dubber:
                     seg["speaker"] = self.dubber.identify(tr, seg, ev.audio)
@@ -707,6 +724,8 @@ class Processor:
                         dubs.append(self._dub(tr, vid, s, s.get("orig_db"), inflight, voice_end))
                         self._bg(vid, {"type": "speaker", "id": s["id"], "speaker": s["speaker"]})
                 self._bg(vid, {"type": "segment", "segment": seg, "removed": removed})
+                if removed and tr.comments:  # los de las frases reemplazadas pasaron a la nueva
+                    self.notify({"type": "comments", "video": vid, "comments": tr.comments})
             if st.final_t > st.start_t:
                 tr.add_covered(st.start_t, st.final_t)
                 self._bg(vid, {"type": "covered", "ranges": tr.covered})
@@ -768,20 +787,22 @@ class Processor:
             if not f.cancelled():
                 f.result()
         covered = sum(b - a for a, b in tr.covered)
-        done = covered >= dur - 2
-        if done and tr.run == key[2]:
+        done = covered >= dur - 2 and not moved()  # si cambió mientras se esperaba la última voz, falta rehacerlo
+        if done:
             self._settle(vid, tr)
         return done
 
     def _settle(self, vid: str, tr):
         """Terminó de volver a transcribirse: los comentarios a sus frases nuevas, y las voces de las frases que ya no
         existen se borran (una entrevista de una hora deja ~200 MB)."""
-        if tr.settle():
+        placed = tr.settle()
+        if placed:
             self.notify({"type": "comments", "video": vid, "comments": tr.comments})
         last = tr.data.pop("old_audio", None)
+        if placed or last is not None:
+            tr.save()
         if last is None:
             return
-        tr.save()
         for f in (tr.path.parent.parent / "audio" / vid).glob("*.wav"):
             n = f.name.split(".")[0]
             if n.isdigit() and int(n) <= last:
@@ -849,7 +870,6 @@ class Processor:
             if time.perf_counter() - t0 > 5:  # aviso solo si algo anda lento (p. ej. GPU desbordada)
                 print(f"[cola] voz {seg['start']:.0f}s tardó {time.perf_counter() - t0:.1f}s", flush=True)
             if info:
-                info["text"] = seg["translation"]
                 seg["dub"] = info
                 tr.save()
                 if voice_end is not None:

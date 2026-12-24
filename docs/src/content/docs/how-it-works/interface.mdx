@@ -157,7 +157,7 @@ Live audio goes over the same WebSocket as a binary message: little-endian `floa
 | `pos {t}` | Playback position, every second: orders the voice and the queue's jumps. |
 | `watch {video, t}`, `unwatch` | The saved video being watched: the queue processes it first. |
 | `youtube`, `playlist`, `yt_batch` | Import one or several links; `playlist` and `yt_batch` take `lang` (`auto` detects it) and `mode`. |
-| `video_lang {video, lang?, mode?}` | Changes the language spoken (redoes what was recognized) and/or the mode: `translate` or `transcribe` (deletes nothing). |
+| `video_lang {video, lang?, mode?}` | Changes the language spoken (redoes what was recognized; comments and hand corrections move to the new sentences) and/or the mode: `translate` or `transcribe` (deletes nothing). |
 | `retranscribe {video}` | Erases what was recognized and processes the video again from its audio (owner only). It answers `retranscribing {video, ok}`: `ok` is false if the audio is no longer on this computer, and nothing is erased. |
 | `library`, `lib_*`, `coll_*` | Library and collections. |
 | `vault_*` | Libraries: open, create, edit, move videos. |
@@ -187,10 +187,10 @@ Live audio goes over the same WebSocket as a binary message: little-endian `floa
 | `search_results`, `comments`, `people`, `people_saved` | Search, comment and people responses. |
 | `denied` | The message isn't allowed for your access. |
 
-The background queue's progress arrives wrapped as `bg {video, msg}`; `Session.forward_bg` unwraps it and sends it only to the tabs that have that video open. For a guest, the queue arrives filtered to the libraries they can see, and exports, only their own.
+The background queue's progress arrives wrapped as `bg {video, msg}`; `Session.forward_bg` unwraps it and sends it only to the tabs that have that video open. For a guest, only the notices in `GUEST_NEWS` arrive: the queue and what is about a video, filtered to the libraries they can see, and exports, only their own.
 
 <Aside>
-Permissions are checked on the server (`Session._allowed`): `OWNER_ONLY` lists what only the owner does and `IMPORT_ONLY` what someone with import permission can also do. The interface hides those buttons with the `guest` and `can-import` classes on `body`, but that isn't what protects. See [Access](../../integrations/access/).
+Permissions are checked on the server (`Session._allowed`): `OWNER_ONLY` lists what only the owner does and `IMPORT_ONLY` what someone with import permission can also do, in the library of the video named in the message; `GUEST_OK` lists what anyone who gets in can ask for, and a message that is in no list is denied. A new message type goes in one of the three (`tests/test_guest_limits.py` checks every type the page sends). An action that waits for something (YouTube, an upload) gets the library that was checked instead of asking again which one is open, and uploads decide it in one place (`Vaults.home`). Live audio is checked again when it is processed (`_can_feed`). Times that arrive from a page go through `jsonio.seconds` (NaN, infinity and anything that isn't a time are dropped), and what is sent or saved never carries one (`jsonio.encode`). File names read from a library folder go through `jsonio.inside`. The interface hides those buttons with the `guest` and `can-import` classes on `body`, but that isn't what protects. See [Access](../../integrations/access/).
 </Aside>
 
 ## Add a preference

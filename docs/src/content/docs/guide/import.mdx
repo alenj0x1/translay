@@ -46,7 +46,7 @@ You don't say what language a video is in: Translay detects it from the first se
 
 A language Translay can't translate yet is only transcribed in that language.
 
-To change it later, use «Idioma y traducción» (Language and translation) in the video's context menu. «Idioma del video» (Video language) corrects the language: what was transcribed in the other one is deleted and the video is processed again, so it asks first. «Traducir y doblar» (Translate and dub) and «Solo transcribir» (Transcribe only) switch the mode without deleting anything: the recognized text works for both and translations are kept.
+To change it later, use «Idioma y traducción» (Language and translation) in the video's context menu. «Idioma del video» (Video language) corrects the language: what was transcribed in the other one is deleted and the video is processed again, so it asks first. Your comments move to the new sentences, and a translation you corrected stays there as a comment. «Traducir y doblar» (Translate and dub) and «Solo transcribir» (Transcribe only) switch the mode without deleting anything: the recognized text works for both and translations are kept.
 
 <Aside>
 The light profiles («Ligero» and «Subtítulos ligeros») use Whisper `small`, which recognizes every language but makes more mistakes in Portuguese, Italian, Japanese and Korean than in English (see [Performance](../performance/)). A `.en` model passed with `--model` only recognizes English: a video in another language ends with an error that tells you to change the profile.

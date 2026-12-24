@@ -13,9 +13,10 @@ mano, el título de un archivo importado (queda el de la transcripción o su id)
 descripción corta (el agente la vuelve a escribir al abrir el video). Las categorías elegidas a mano tampoco.
 """
 
-import json
 import re
 from pathlib import Path
+
+from . import jsonio
 
 _SAFE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")  # como vt/store.py
 _MEDIA = ("mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",  # video primero
@@ -25,7 +26,7 @@ _AUDIO = {"mp3", "m4a", "wav", "ogg", "opus", "flac", "aac"}
 
 def _read(p: Path) -> dict | None:
     try:
-        d = json.loads(p.read_bytes().decode("utf-8-sig"))
+        d = jsonio.parse(p.read_bytes().decode("utf-8-sig"))
     except (OSError, ValueError):
         return None
     return d if isinstance(d, dict) else None

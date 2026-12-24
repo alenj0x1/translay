@@ -8,13 +8,14 @@ de una API (JSON) y un guardián que decide quién puede pedir cada ruta (vt/aut
 import asyncio
 import base64
 import hashlib
-import json
 import re
 import struct
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import numpy as np
+
+from . import jsonio
 
 _GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _REASONS = {200: "OK", 201: "Created", 204: "No Content", 400: "Bad Request", 401: "Unauthorized",
@@ -106,7 +107,7 @@ class WebSocket:
             return None
 
     async def send_json(self, obj):
-        await self._frame(0x1, json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+        await self._frame(0x1, jsonio.encode(obj).encode("utf-8"))
 
     async def close(self, code: int = 1000):
         if not self.closed:
@@ -137,12 +138,14 @@ class WebSocket:
 class Request:
     """Pedido HTTP para las rutas de la API y el guardián."""
 
+    vault, owner = None, False  # los pone el guardián en una subida
+
     def __init__(self, method, path, query, headers, peer, body=b""):
         self.method, self.path, self.query, self.headers, self.peer, self.body = method, path, query, headers, peer, body
 
     def json(self):
         try:
-            return json.loads(self.body or b"{}")
+            return jsonio.parse(self.body or b"{}")
         except ValueError:
             return None
 
@@ -162,10 +165,11 @@ class AppServer:
                  origin_ok=None, app_files=(), page_extra=None):
         """routes: prefijo URL → carpeta. ws_routes: ruta → async fn(ws).
         get_routes: prefijo → async fn(resto_de_ruta) → archivo a servir (o None: 404).
-        put_routes: prefijo → async fn(resto_de_ruta, query, headers, cuerpo) → (código, texto);
+        put_routes: prefijo → async fn(resto_de_ruta, pedido, cuerpo) → (código, texto);
         `cuerpo` es un iterador asíncrono de bloques (el archivo no pasa entero por memoria).
         http_routes: prefijo → async fn(Request) → (código, cuerpo: dict|str|bytes, cabeceras) (cualquier método).
-        guard: fn(Request) → None (pasa) o (código, texto): se consulta antes de archivos y subidas.
+        guard: fn(Request) → None (pasa) o (código, texto): se consulta antes de archivos y subidas. En una subida
+        deja en el pedido la biblioteca que autorizó (vault) y si es el dueño (owner).
         origin_ok: fn(cabeceras) → bool: si el pedido viene de la propia app (vt/auth.py same_origin).
         app_files: carpetas fuera de la interfaz cuyo contenido también es de la app (los catálogos de idioma
         generados, vt/i18n.py): se sirven con su tipo, no como descarga.
@@ -261,7 +265,7 @@ class AppServer:
                                 left -= len(chunk)
                                 yield chunk
 
-                        code, text = await fn(path[len(prefix):], query, headers, body())
+                        code, text = await fn(path[len(prefix):], req, body())
                         return await self._simple(writer, code, text)
                 return await self._simple(writer, 404, "Not Found")
             if method not in ("GET", "HEAD"):
@@ -279,10 +283,8 @@ class AppServer:
         for prefix, root in self.routes:
             if path == prefix.rstrip("/") or path.startswith(prefix):
                 rel = path[len(prefix):].lstrip("/") or "index.html"
-                f = (root / rel).resolve()
-                if f.is_relative_to(root.resolve()) and f.is_file():
-                    return f
-                return None
+                f = jsonio.inside(root, rel)
+                return f if f and f.is_file() else None
         return None
 
     async def _static(self, writer, method, path, rng, query=""):
@@ -348,7 +350,7 @@ class AppServer:
     async def _respond(self, writer, code, body, extra=None):
         ctype = "text/plain; charset=utf-8"
         if isinstance(body, (dict, list)):
-            body, ctype = json.dumps(body, ensure_ascii=False).encode(), "application/json; charset=utf-8"
+            body, ctype = jsonio.encode(body).encode(), "application/json; charset=utf-8"
         elif isinstance(body, str):
             body = body.encode()
         extra = dict(extra or {})

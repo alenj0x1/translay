@@ -6,6 +6,7 @@ traduce lo que suena, pero no guarda nada, y solo la pide el dueño en este equi
 
 import asyncio
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 
 from vt.asr import Word  # noqa: E402
 from vt.auth import Access  # noqa: E402
+from vt.library import Library  # noqa: E402
 from vt.session import Session  # noqa: E402
 from vt.store import LiveTranscript  # noqa: E402
 from vt.streaming import StreamingTranscriber  # noqa: E402
@@ -77,7 +79,7 @@ def _session(access=None):
     s = Session.__new__(Session)
     ref = []
     s.st = StreamingTranscriber(FakeASR(ref), language="")
-    s._st_run = 0
+    s._st_run, s._st_tr = 0, None
     ref.append(s.st)
     s.ws, s.q, s.tr = FakeWS(), asyncio.Queue(), None
     s.gpu = ThreadPoolExecutor(1)
@@ -90,7 +92,7 @@ def _session(access=None):
     s.prefs = None
     s._backfill = None
     s._live_src = s._live_es = ""
-    s.vault = type("Vault", (), {"id": "principal", "glossary": None})()
+    s.vault = type("Vault", (), {"id": "principal", "glossary": None, "library": Library(Path(tempfile.mkdtemp()) / "library.json")})()
     s.vaults = type("Vaults", (), {"of": lambda self, vid: None})()
     s.access = access or Access(owner=True, local=True)
     return s

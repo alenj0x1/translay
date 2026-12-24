@@ -24,6 +24,8 @@ from fractions import Fraction
 import numpy as np
 import torch
 
+from clean import FF_IN  # vt/clean.py: este archivo corre solo, desde su carpeta
+
 SR = 44100
 CHUNK_S = 60
 CROSS_S = 2
@@ -45,7 +47,7 @@ def main():
         torch.set_num_threads(max(1, (torch.get_num_threads() or 2) // 2))  # la mitad: la app sigue respondiendo
     with torch.serialization.safe_globals([HTDemucs, Fraction]):
         model = load_model(a.weights).to(device).eval()
-    dec = subprocess.Popen(["ffmpeg", "-v", "error", "-i", a.input, "-vn", "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"],
+    dec = subprocess.Popen(["ffmpeg", "-v", "error", *FF_IN, "-i", a.input, "-vn", "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"],
                            stdout=subprocess.PIPE)
     enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", a.out],
                            stdin=subprocess.PIPE)

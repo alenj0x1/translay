@@ -11,7 +11,6 @@ Las referencias se guardan en <biblioteca>/voices/<video>/ para reabrir el video
 seguir con las mismas voces (la carpeta sale de la transcripción: <biblioteca>/transcripts/).
 """
 
-import json
 import re
 import threading
 from pathlib import Path
@@ -52,8 +51,8 @@ class VideoVoices:
         self.meta = jsonio.load_or_fail(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0]
         if self.meta:
             for k, v in self.meta.items():
-                wav = self.dir / v["file"]
-                if wav.exists():  # la referencia guardada vuelve como un solo fragmento
+                wav = jsonio.inside(self.dir, v["file"])
+                if wav and wav.exists():  # la referencia guardada vuelve como un solo fragmento
                     x, _ = read_wav(wav)
                     self.tracker.refs[self.tracker.resolve(int(k))] = [(v.get("score", 3.0), x, v.get("text", ""))]
 
@@ -65,8 +64,9 @@ class VideoVoices:
 
     def save_reference(self, spk: int) -> str:
         """Escribe la referencia actual de la persona en un archivo nuevo (el motor no reutiliza la voz vieja)."""
+        spk = int(spk)  # va en el nombre del archivo, y las personas fusionadas vienen de la transcripción
         x, ref_text = self.tracker.reference(spk)
-        version = self.meta.get(str(spk), {}).get("version", 0) + 1
+        version = int(self.meta.get(str(spk), {}).get("version", 0)) + 1
         name = f"spk{spk}_v{version}.wav"  # nombre nuevo: el motor no reutiliza la voz vieja
         write_wav(self.dir / name, x, SR)
         # la versión anterior se conserva: el proceso de voz puede estar leyéndola ahora mismo
@@ -87,9 +87,10 @@ class VideoVoices:
         m = self.meta.get(str(v)) if v is not None else None
         if not m and v is not None:  # personas fusionadas: la referencia puede estar bajo el id absorbido
             m = next((x for k, x in self.meta.items() if k.isdigit() and self.tracker.voice_for(int(k)) == v), None)
-        if not m:
+        wav = jsonio.inside(self.dir, m["file"]) if m else None
+        if not wav:
             return None, None
-        return str(self.dir / m["file"]), m["text"]
+        return str(wav), m["text"]
 
 
 class Dubber:
@@ -128,11 +129,11 @@ class Dubber:
         """Voz de una persona guardada en la biblioteca (vt/vaults.py)."""
         d = self._root(tr) / "people"
         try:
-            items = json.loads((d / "people.json").read_text(encoding="utf-8"))
+            items = jsonio.parse((d / "people.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None, None
         p = next((x for x in items if x.get("id") == pid), None)
-        f = d / p["file"] if p and p.get("file") else None
+        f = jsonio.inside(d, p.get("file")) if p else None
         return (str(f), p.get("text", "")) if f and f.exists() else (None, None)
 
     def identify(self, tr, seg: dict, audio: np.ndarray | None) -> int | None:
@@ -203,7 +204,8 @@ class Dubber:
 
     def synthesize(self, tr, seg: dict, orig_db: float | None = None, slot: float | None = None,
                    ref_override: tuple[str, str] | None = None, name_suffix: str = "") -> dict | None:
-        """Genera el audio de la frase en el idioma de destino. Devuelve la info para guardar.
+        """Genera el audio de la frase en el idioma de destino. Devuelve la info para guardar, con el texto que dijo: si la
+        frase cambió mientras tanto, no coincide con el suyo y se vuelve a doblar.
         ref_override: (wav, texto) que reemplaza la referencia de la persona (p. ej. la misma frase original, para
         llevar su entonación; tools/lab/dub_quality.py lo mide). name_suffix: otro archivo para la misma frase (las tomas
         del editor de frases, «.t1», «.t2»…), sin pisar la voz que suena."""
@@ -211,7 +213,7 @@ class Dubber:
         if not text:
             return None
         vv = self.voices(tr)
-        spk = seg.get("speaker")
+        spk, target = seg.get("speaker"), tr.target  # como el texto: pueden cambiar mientras se genera
         chosen = (tr.data.get("voice_map") or {}).get(str(spk))  # «Personas»: usar la voz de otra persona
         ref = None
         if isinstance(chosen, str) and chosen.startswith("p:"):  # una persona guardada en la biblioteca
@@ -231,7 +233,7 @@ class Dubber:
                 timing["speech"] = round(seg["end"] - seg["start"], 2)
         else:  # motores sin estimador de duración: el tope de antes
             timing["duration"] = self.target_duration(seg, slot)
-        y, sr, gpu = self.tts.synth(speakable(text), ref=ref, ref_text=ref_text, lang=tr.target, clean_ref="auto",
+        y, sr, gpu = self.tts.synth(speakable(text), ref=ref, ref_text=ref_text, lang=target, clean_ref="auto",
                                     **timing, **self.tts_params)
         natural = (getattr(self.tts, "last", None) or {}).get("natural")
         y = trim_tail(trim_silence(y, sr, pad_s=0.03), sr)  # y el ruido de sala que la voz clonada deja al final
@@ -245,10 +247,10 @@ class Dubber:
         y = fade(match_loudness(y, sr, level), sr)
         out = self._root(tr) / "audio" / tr.data["id"]
         out.mkdir(parents=True, exist_ok=True)
-        name = f"{seg['id']}.{tr.target}{name_suffix}.wav"  # una por idioma de destino (las de otro idioma se guardan)
+        name = f"{int(seg['id'])}.{target}{name_suffix}.wav"  # una por idioma de destino (las de otro idioma se guardan)
         write_wav(out / name, y, sr)
         info = {"file": f"{tr.data['id']}/{name}", "dur": round(len(y) / sr, 3), "rate": round(rate, 3),
-                "gpu": round(gpu, 2), "engine": self.tts.engine, "voice": seg.get("speaker"), "slot": round(slot, 2),
+                "gpu": round(gpu, 2), "engine": self.tts.engine, "text": text, "voice": spk, "slot": round(slot, 2),
                 "ref": Path(ref).name if ref else None}  # la pasada final redobla lo que se hizo con otra referencia
         if natural:  # a su ritmo habría durado esto: >1 = se aceleró para caber (vt/fit.py acorta esas frases)
             info["natural"] = natural

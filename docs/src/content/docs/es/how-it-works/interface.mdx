@@ -157,7 +157,7 @@ El audio en vivo va por el mismo WebSocket como mensaje binario: `float64` littl
 | `pos {t}` | Punto de reproducción, cada segundo: ordena la voz y los saltos de la cola. |
 | `watch {video, t}`, `unwatch` | El video guardado que se está viendo: la cola lo procesa primero. |
 | `youtube`, `playlist`, `yt_batch` | Importar uno o varios enlaces; `playlist` y `yt_batch` aceptan `lang` (`auto` lo detecta) y `mode`. |
-| `video_lang {video, lang?, mode?}` | Cambia el idioma en que se habla (rehace lo reconocido) y/o el modo: `translate` o `transcribe` (no borra nada). |
+| `video_lang {video, lang?, mode?}` | Cambia el idioma en que se habla (rehace lo reconocido; los comentarios y lo corregido a mano pasan a las frases nuevas) y/o el modo: `translate` o `transcribe` (no borra nada). |
 | `retranscribe {video}` | Borra lo reconocido y procesa el video de nuevo desde su audio (solo el dueño). Responde `retranscribing {video, ok}`: `ok` es falso si el audio ya no está en el equipo, y no se borra nada. |
 | `library`, `lib_*`, `coll_*` | Biblioteca y colecciones. |
 | `vault_*` | Bibliotecas: abrir, crear, editar, mover videos. |
@@ -187,10 +187,10 @@ El audio en vivo va por el mismo WebSocket como mensaje binario: `float64` littl
 | `search_results`, `comments`, `people`, `people_saved` | Respuestas de búsqueda, comentarios y personas. |
 | `denied` | El mensaje no está permitido para tu acceso. |
 
-El avance de la cola en segundo plano llega envuelto como `bg {video, msg}`; `Session.forward_bg` lo desenvuelve y lo manda solo a las pestañas que tienen ese video abierto. A un invitado la cola le llega filtrada a las bibliotecas que puede ver, y las exportaciones, solo las suyas.
+El avance de la cola en segundo plano llega envuelto como `bg {video, msg}`; `Session.forward_bg` lo desenvuelve y lo manda solo a las pestañas que tienen ese video abierto. A un invitado solo le llegan los avisos de `GUEST_NEWS`: la cola y lo que es de un video, filtrados a las bibliotecas que puede ver, y las exportaciones, solo las suyas.
 
 <Aside>
-Los permisos se revisan en el servidor (`Session._allowed`): `OWNER_ONLY` lista lo que solo hace el propietario e `IMPORT_ONLY` lo que además puede hacer quien tiene permiso de importar. La interfaz oculta esos botones con las clases `guest` y `can-import` en `body`, pero no es lo que protege. Ver [Acceso](../../integrations/access/).
+Los permisos se revisan en el servidor (`Session._allowed`): `OWNER_ONLY` lista lo que solo hace el propietario e `IMPORT_ONLY` lo que además puede hacer quien tiene permiso de importar, en la biblioteca del video que nombra el mensaje; `GUEST_OK` lista lo que puede pedir cualquiera que entra, y un mensaje que no está en ninguna lista se niega. Un tipo de mensaje nuevo va en una de las tres (`tests/test_guest_limits.py` revisa cada tipo que manda la página). Una acción que espera algo (YouTube, una subida) recibe la biblioteca que se revisó en vez de volver a preguntar cuál está abierta, y las subidas la deciden en un solo lugar (`Vaults.home`). El audio en vivo se vuelve a revisar al procesarlo (`_can_feed`). Los tiempos que llegan de una página pasan por `jsonio.seconds` (NaN, infinito y lo que no sea un tiempo se descartan), y lo que se envía o se guarda nunca lleva uno (`jsonio.encode`). Los nombres de archivo leídos de una carpeta de biblioteca pasan por `jsonio.inside`. La interfaz oculta esos botones con las clases `guest` y `can-import` en `body`, pero no es lo que protege. Ver [Acceso](../../integrations/access/).
 </Aside>
 
 ## Agregar una preferencia

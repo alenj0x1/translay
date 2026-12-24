@@ -19,14 +19,13 @@ Las colecciones automáticas no se guardan: se calculan al pedir la biblioteca.
   categoría    una por categoría de YouTube (nombres en español)
 """
 
-import json
 import re
 import time
 import uuid
 from pathlib import Path
 
 from . import i18n
-from . import jsonio
+from . import clean, jsonio
 from .jsonio import write_json
 
 CATEGORIES_ES = {
@@ -74,9 +73,11 @@ class Library:
         if how == "bak":
             jsonio.note(path, "bak", jsonio.aside.get(str(path)))
         self.data = data or {"videos": {}, "collections": []}
-        self.data.setdefault("collections", [])
+        self.data = clean.library(self.data)  # la carpeta puede ser de otra persona
         # miniaturas remotas de versiones anteriores → la copia local (se baja una sola vez)
         for vid, v in self.data["videos"].items():
+            if "position" in v:  # una versión anterior pudo guardar un tiempo imposible
+                v["position"] = jsonio.seconds(v["position"]) or 0
             t = v.get("thumb") or ""
             if t.startswith("https://i.ytimg.com/vi/"):
                 v["thumb"] = f"/thumb/yt/{vid[3:]}.jpg"
@@ -100,8 +101,16 @@ class Library:
         write_json(self.path, self.data)
 
     # ---------------------------------------------------------------- videos
+    def twins(self, vids) -> set[str]:
+        """De esos ids nuevos, los que solo cambian en mayúsculas con uno que ya está: en Windows sus archivos serían los
+        mismos, y uno pisaría al otro."""
+        have = {k.lower() for k in self.data["videos"]}
+        return {v for v in vids if v not in self.data["videos"] and v.lower() in have}
+
     def register(self, vid: str, **info) -> dict:
         """Alta o actualización de un video (al abrirlo)."""
+        if self.twins([vid]):
+            raise ValueError("id de video inválido")
         v = self.data["videos"].setdefault(vid, {"id": vid, "added": time.time(), "position": 0})
         for k in _FIELDS:
             if k == "title" and v.get("renamed"):
@@ -138,10 +147,10 @@ class Library:
 
     def position(self, vid: str, t: float):
         """Punto de reproducción (para continuar); se guarda como máximo cada 5 s."""
-        v = self.data["videos"].get(vid)
-        if not v:
+        v, t = self.data["videos"].get(vid), jsonio.seconds(t)
+        if not v or t is None:
             return
-        v["position"] = round(t, 1)
+        v["position"] = round(min(t, jsonio.seconds(v.get("duration")) or t), 1)
         if time.time() - self._dirty_at > 5:
             self._dirty_at = time.time()
             self.save()
@@ -193,8 +202,11 @@ class Library:
     def add_pending(self, entries: list[dict]) -> list[str]:
         """Videos de YouTube aún sin descargar (enlaces sueltos): la cola los baja en orden."""
         now, out = time.time(), []
+        twins = self.twins("yt_" + e["id"] for e in entries)
         for n, e in enumerate(entries):
             vid = "yt_" + e["id"]
+            if vid in twins:
+                continue
             if vid not in self.data["videos"]:
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "title": e.get("title") or e["id"],
                                             "duration": e.get("duration") or 0, "channel": e.get("channel", ""),
@@ -213,9 +225,10 @@ class Library:
             self.data["collections"].append(c)
         c.update(name=info["title"][:120], url=info["url"], channel=info.get("channel", ""))
         now = time.time()
+        exclude = set(exclude or ()) | self.twins("yt_" + e["id"] for e in info["entries"])
         for n, e in enumerate(info["entries"]):
             vid = "yt_" + e["id"]
-            if vid not in self.data["videos"] and vid not in (exclude or ()):  # exclude: ya en otra biblioteca
+            if vid not in self.data["videos"] and vid not in exclude:  # exclude: ya en otra biblioteca
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "title": e["title"],
                                             "duration": e["duration"], "channel": e["channel"],
                                             "thumb": e["thumb"], "added": now - n * 1e-3, "position": 0}
@@ -272,15 +285,18 @@ class Library:
         changed = False
         for meta in root.glob("*.json"):
             try:
-                info = json.loads(meta.read_text(encoding="utf-8"))
+                info = jsonio.parse(meta.read_text(encoding="utf-8"))
                 vid = "yt_" + info["id"]
+                if not clean.SAFE_ID.fullmatch(vid):
+                    continue
+                info = clean.video(vid, {**info, "id": vid, "media": info.get("video")})
             except (OSError, ValueError, TypeError, KeyError):  # dañado (un apagón): ese video vuelve al bajarlo de nuevo
                 continue
             if vid not in self.data["videos"]:
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "added": meta.stat().st_mtime,
                                             "opened": meta.stat().st_mtime, "position": 0,
                                             **{k: info.get(k) for k in _FIELDS if info.get(k) is not None},
-                                            "media": info.get("video")}
+                                            "media": info.get("media")}
                 changed = True
         if changed:
             self.save()

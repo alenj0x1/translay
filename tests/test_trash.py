@@ -73,7 +73,7 @@ def test_deleted_vault_is_restorable():
         root = v.root
         vs.remove(v.id, delete_files=True)
         assert vs.get(v.id) is None and not (root / "library.json").exists()
-        main_trash = Trash(vs.main.root)
+        main_trash = Trash(vs.main.root, main=True)
         (entry,) = main_trash.entries()
         assert entry["kind"] == "biblioteca" and entry["count"] == 1
         e = main_trash.restore_vault_files(entry["id"])
@@ -129,8 +129,8 @@ def test_restored_vault_does_not_clobber_a_new_one():
         new = vs.create("Ciencia")
         _video(new, "yt_hhhhhhhhhhh")
         new.library.save()
-        (entry,) = Trash(vs.main.root).entries()
-        e = Trash(vs.main.root).restore_vault_files(entry["id"])
+        (entry,) = Trash(vs.main.root, main=True).entries()
+        e = Trash(vs.main.root, main=True).restore_vault_files(entry["id"])
         back = vs.open_folder(e["root"])
         assert e["root"].endswith("-restaurada")
         assert "yt_ggggggggggg" in back.library.data["videos"]

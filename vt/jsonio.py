@@ -15,6 +15,7 @@ carpeta). Lo reparado queda en `repairs` para avisarle al dueño (vt/session.py)
 """
 
 import json
+import math
 import os
 import shutil
 import threading
@@ -52,10 +53,66 @@ def _lock(path: Path) -> threading.Lock:
         return _locks.setdefault(str(path), threading.Lock())
 
 
+def finite(data):
+    """Los datos sin NaN ni infinitos (quedan en None): no existen en JSON y el navegador rechaza el mensaje entero."""
+    if isinstance(data, float):
+        return data if math.isfinite(data) else None
+    if isinstance(data, dict):
+        return {k: finite(v) for k, v in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [finite(v) for v in data]
+    return data
+
+
+def encode(data, indent=None) -> str:
+    """JSON que cualquiera puede leer: con un NaN o un infinito en los datos, se escribe sin él."""
+    try:
+        return json.dumps(data, ensure_ascii=False, indent=indent, allow_nan=False)
+    except ValueError:
+        return json.dumps(finite(data), ensure_ascii=False, indent=indent, allow_nan=False)
+
+
+def seconds(value) -> float | None:
+    """Un momento del video que llega de afuera, en segundos (nunca negativo), o None si no es un tiempo posible."""
+    try:
+        t = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return max(0.0, t) if math.isfinite(t) and t < 1e6 else None
+
+
+def parse(text):
+    """json.loads, con un solo tipo de error: miles de listas una dentro de otra también son un archivo dañado."""
+    try:
+        return json.loads(text)
+    except RecursionError:
+        raise ValueError("JSON demasiado anidado") from None
+
+
+def plain(name) -> bool:
+    """¿Es una ruta relativa común («a/b.wav»)? Se mira antes de tocar el disco: con «\\\\equipo\\carpeta», solo preguntar
+    si existe ya hace que Windows se conecte a ese equipo con la cuenta de la persona."""
+    return (isinstance(name, str) and bool(name) and not any(c in name for c in "\\:\0") and not name.startswith("/")
+            and ".." not in name.split("/"))
+
+
+def inside(root, name) -> Path | None:
+    """El archivo `name` de la carpeta `root`, o None si apunta fuera de ella: el nombre viene de un archivo de datos,
+    y una carpeta de biblioteca puede ser de otra persona."""
+    if not plain(name):
+        return None
+    try:
+        root = Path(root).resolve()
+        f = (root / name).resolve()
+    except (OSError, ValueError):
+        return None
+    return f if f != root and f.is_relative_to(root) else None
+
+
 def _dumps(data, indent):
     for i in range(3):  # otro hilo puede estar cambiando los datos mientras se serializan
         try:
-            return json.dumps(data, ensure_ascii=False, indent=indent)
+            return encode(data, indent)
         except RuntimeError:
             if i == 2:
                 raise
@@ -109,7 +166,7 @@ def _parses(path: Path) -> bool:
         st = os.stat(path)
         if _good.get(str(path)) == (st.st_size, st.st_mtime_ns):
             return True
-        json.loads(path.read_bytes().decode("utf-8-sig"))
+        parse(path.read_bytes().decode("utf-8-sig"))
     except (OSError, ValueError):
         return False
     _remember(path)
@@ -191,7 +248,7 @@ def _read(f: Path, wait: float):
 
 def _parse(raw, check):
     try:
-        data = json.loads(raw.decode("utf-8-sig"))
+        data = parse(raw.decode("utf-8-sig"))
     except ValueError:  # ceros, cortado a la mitad, otra codificación
         return _BAD
     return data if check is None or check(data) else _BAD

@@ -32,6 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import jsonio
 from .appmute import (CLSCTX_ALL, CLSID_MMDeviceEnumerator, DEVICE_STATE_ACTIVE, E_RENDER, GUID,
                       IID_IMMDeviceEnumerator, _call, _release, _with_com)
 
@@ -281,7 +282,7 @@ def files(folder: Path, cid: str) -> list[tuple[Path, float]]:
     for meta in sorted(folder.glob(f"{cid}.sys*.json")):
         ogg = meta.with_suffix(".ogg")
         try:
-            start = float(json.loads(meta.read_text(encoding="utf-8"))["start"])
+            start = float(jsonio.parse(meta.read_text(encoding="utf-8"))["start"])
         except (OSError, ValueError, KeyError, TypeError):
             continue
         if ogg.exists() and ogg.stat().st_size > 0:

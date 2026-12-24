@@ -25,6 +25,7 @@ import urllib.request
 from pathlib import Path
 
 from . import diag
+from .clean import FF_IN
 from .tts import venv_python
 
 MODEL_URL = "https://github.com/ZFTurbo/MVSEP-CDX23-Cinematic-Sound-Demixing/releases/download/v.1.0.0/97d170e1-dbb4db15.th"
@@ -137,7 +138,7 @@ class Separator:
                 raise RuntimeError((p.stderr or p.stdout).strip()[-300:])
             last = json.loads([x for x in p.stdout.splitlines() if x.startswith("{")][-1])
             tmp_out = out.with_suffix(".tmp.m4a")
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav), "-c:a", "aac", "-b:a", "128k", "-movflags",
+            subprocess.run(["ffmpeg", "-y", "-v", "error", *FF_IN, "-i", str(wav), "-c:a", "aac", "-b:a", "128k", "-movflags",
                             "+faststart", str(tmp_out)], check=True, capture_output=True, timeout=600)
             tmp_out.replace(out)
         finally:
@@ -157,7 +158,7 @@ def _sha256(p: Path) -> str:
 
 def _duration(p) -> float:
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+        r = subprocess.run(["ffprobe", *FF_IN, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
                            capture_output=True, text=True, timeout=60)
         return float(r.stdout.strip() or 0)
     except (OSError, ValueError, subprocess.SubprocessError):

@@ -52,6 +52,7 @@ import time
 from pathlib import Path
 
 from . import i18n, sysaudio
+from .clean import FF_IN
 from .jsonio import read_json, write_json
 
 ID_RE = re.compile(r"cap_[A-Za-z0-9]{8,64}")
@@ -130,10 +131,10 @@ def video_kbps(quality: str, fps: int) -> int:
 
 def convert_cmd(src: Path, out: Path, quality: str, fps: int, crop, sizes=None, audio: dict | None = None) -> list[str]:
     """audio: el sonido armado con el respaldo (backup_audio): sus archivos y el grafo que da [aout]."""
-    cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-threads", str(THREADS), "-i", str(src)]
+    cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-threads", str(THREADS), *FF_IN, "-i", str(src)]
     if audio:
         for f in audio["inputs"]:
-            cmd += ["-i", str(f)]
+            cmd += [*FF_IN, "-i", str(f)]
         cmd += ["-filter_complex", audio["graph"]] + ([] if quality == "audio" else ["-map", "0:v:0"])
         cmd += ["-map", "[aout]"] + (["-shortest"] if audio.get("pad") else [])
     akbps = AUDIO_KBPS.get(quality, 128)
@@ -164,7 +165,7 @@ def convert_cmd(src: Path, out: Path, quality: str, fps: int, crop, sizes=None, 
 
 def has_audio(path: Path) -> bool:
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+        r = subprocess.run(["ffprobe", *FF_IN, "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                             "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=120)
         return bool(r.stdout.strip())
     except (OSError, subprocess.SubprocessError):
@@ -233,13 +234,13 @@ def backup_audio(src: Path, backups: list[tuple[Path, float]], t0: float,
         return None, []
     inputs = [f for f, _ in backups]
     graph = backup_graph(backups, t0)
-    backup = db_per_second([a for f in inputs for a in ("-i", str(f))] + ["-filter_complex", backup_graph(backups, t0, 0),
+    backup = db_per_second([a for f in inputs for a in (*FF_IN, "-i", str(f))] + ["-filter_complex", backup_graph(backups, t0, 0),
                                                                           "-map", "[bk]"])
     if not any(x > SOUND_DB for x in backup):
         return None, []
     if not has_audio(src):  # la grabación no trajo pista de audio: todo es respaldo
         return {"inputs": inputs, "graph": graph + ";[bk]apad[aout]", "pad": True}, [(0, len(backup))]
-    browser = db_per_second(["-i", str(src), "-map", "0:a:0"])
+    browser = db_per_second([*FF_IN, "-i", str(src), "-map", "0:a:0"])
     if video:  # después de que la pista del navegador terminó, es silencio (hasta donde llega el respaldo)
         browser += [-120.0] * max(0, len(backup) - len(browser))
     ranges = silent_ranges(browser, backup)
@@ -256,7 +257,7 @@ def backup_audio(src: Path, backups: list[tuple[Path, float]], t0: float,
 
 def probe_duration(path: Path) -> float:
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        r = subprocess.run(["ffprobe", *FF_IN, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
                            capture_output=True, text=True, timeout=60)
         return float(r.stdout.strip() or 0)
     except (OSError, ValueError, subprocess.SubprocessError):
@@ -267,7 +268,7 @@ def probe_sizes(path: Path) -> list[tuple[int, int]]:
     """Tamaños que tiene el video a lo largo del archivo, mirando solo los cuadros clave (rápido
     aun con una hora de grabación). Respaldo de `sizes`: una grabación retomada no lo trae."""
     try:
-        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
+        r = subprocess.run(["ffprobe", *FF_IN, "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
                             "-show_entries", "frame=width,height", "-of", "csv=p=0", str(path)],
                            capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.SubprocessError):
@@ -278,7 +279,7 @@ def probe_sizes(path: Path) -> list[tuple[int, int]]:
 def make_thumb(media: Path, out: Path, duration: float):
     """Fotograma al 10 % (máx. 30 s), como las miniaturas de los archivos importados."""
     t = min(30.0, duration * 0.1)
-    subprocess.run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(media),
+    subprocess.run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-ss", f"{t:.2f}", *FF_IN, "-i", str(media),
                     "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", str(out)],
                    capture_output=True, timeout=120, check=True)
 
@@ -298,16 +299,32 @@ class Captures:
     def _state(self, meta: Path) -> dict:
         return read_json(meta, None) or {"next": 0, "bytes": 0}
 
-    async def part(self, cid: str, seq: int, body, lib: str | None, query: dict | None = None) -> tuple[int, str]:
-        """query: las opciones de la grabación (OPT_KEYS), para poder terminarla sin la página."""
+    def busy(self, cid: str) -> bool:
+        """¿Se está recibiendo o armando? Sus archivos no se mudan mientras tanto."""
+        lock = self._locks.get(cid)
+        return cid in self._finishing or bool(lock and lock.locked())
+
+    def _closed(self, d: Path, cid: str, st: dict, owner: bool) -> bool:
+        """¿Esta grabación no es de quien manda? Para un invitado, la que no empezó un invitado; y sin su estado, un video
+        que ya está en la carpeta: empezaría de cero encima de él."""
+        if st["next"] and not owner and not st.get("guest"):
+            return True
+        return not st["next"] and any(f.stem == cid and f.suffix not in (".jpg", ".tmp") for f in d.parent.glob(f"{cid}.*"))
+
+    async def part(self, cid: str, seq: int, body, lib: str | None, query: dict | None = None, owner: bool = True,
+                   ours=lambda: True) -> tuple[int, str]:
+        """query: las opciones de la grabación (OPT_KEYS), para poder terminarla sin la página. owner: la manda el dueño.
+        ours: si el video sigue siendo de esta biblioteca (se mira al terminar de llegar la parte)."""
         data = b""
         async for c in body:
             data += c
             if len(data) > MAX_PART:
                 return 413, "parte demasiado grande"
         async with self._locks.setdefault(cid, asyncio.Lock()):
-            _, part, meta = self._paths(cid, lib)
+            d, part, meta = self._paths(cid, lib)
             st = self._state(meta)
+            if not ours() or self._closed(d, cid, st, owner):
+                return 403, "Sin acceso"
             # terminada por la página: no se suma nada; por el servidor: lo que llega se suma y se vuelve a armar
             if st.get("done") and not (st.get("auto") and part.exists()):
                 return 200, f"next={st['next']}"
@@ -317,6 +334,8 @@ class Captures:
                 return 507, "sin espacio para seguir grabando"
             await asyncio.to_thread(self._append, part, st["bytes"], data)
             opts = {k: str(v)[:400] for k, v in (query or {}).items() if k in OPT_KEYS} or st.get("opts") or {}
+            if seq == 0 and not owner:
+                st = {**st, "guest": True}
             st = {**st, "next": seq + 1, "bytes": st["bytes"] + len(data), "at": time.time(), "opts": opts}
             if st.get("done"):
                 st["grew"] = True
@@ -333,11 +352,13 @@ class Captures:
             f.flush()
             os.fsync(f.fileno())
 
-    async def finish(self, cid: str, parts: int, opts: dict, lib: str | None, register) -> tuple[int, str]:
+    async def finish(self, cid: str, parts: int, opts: dict, lib: str | None, register, owner: bool = True) -> tuple[int, str]:
         """opts: quality, fps, crop. register(archivo, miniatura, duración) lo agrega a la biblioteca."""
         async with self._locks.setdefault(cid, asyncio.Lock()):
             d, part, meta = self._paths(cid, lib)
             st = self._state(meta)
+            if self._closed(d, cid, st, owner):
+                return 403, "Sin acceso"
             if st.get("done") and not st.get("grew"):
                 if st.get("auto"):  # la página confirma lo que el servidor ya armó: lo recibido sobra
                     part.unlink(missing_ok=True)

@@ -132,6 +132,8 @@ The interface uses no framework or build step: `web/index.html` loads the CSS an
 | `modelusage.py` | When each model was last used (`data/models.json`). |
 | `auth.py` | Access: owner, private, password-protected or public libraries, and API keys. |
 | `api.py` | HTTP API v1, sign-in and the file guard (`make_guard`). |
+| `clean.py` | What a library's folder brings, checked when it is opened: the shape of each data file, and the formats ffmpeg may open. |
+| `uploads.py` | What the page sends over HTTP: a file's copy, its thumbnail and a recording's parts, always to the library the guard authorized. |
 | `events.py` | Event catalog and emission. |
 | `webhooks.py` | Signed delivery of events to other apps, with retries. |
 

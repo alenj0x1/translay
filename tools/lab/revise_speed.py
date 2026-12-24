@@ -57,11 +57,13 @@ def prompts_of(data: Path, vid: str) -> list[list[dict]]:
         s.pop("fit", None)
     f = fit.Fitter.__new__(fit.Fitter)
     vault = SimpleNamespace(root=data)
+    # lo que hace falta para la lista de nombres (vt/names.py), leído aquí: abrir la carpeta con Vaults vacía su papelera
+    # vieja, crea carpetas y aparta archivos dañados, y esto solo mira
     try:
-        from vt.vaults import Vaults
-        f.vaults = Vaults(data)
-    except Exception:  # noqa: BLE001 — sin bóveda: los pedidos van sin la lista de nombres
-        f.vaults = SimpleNamespace(of=lambda v: vault)
+        vault.glossary = SimpleNamespace(entries=json.loads((data / "glossary.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        vault.glossary = SimpleNamespace(entries=[])
+    f.vaults = SimpleNamespace(of=lambda v: vault)
     entry = (json.loads((data / "library.json").read_text(encoding="utf-8")).get("videos") or {}).get(vid) or {}
     f._title, f._channel, f.describe = tr.get("name") or entry.get("title") or "", entry.get("channel") or "", None
     got: list = []

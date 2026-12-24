@@ -4,6 +4,36 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Seguridad
+
+- Un invitado que puede importar en una biblioteca podía cambiar videos de otra que solo puede ver, o usar el equipo para procesarlos. Lo mismo podía pasar con una playlist o con un archivo subido, que hasta podía reemplazar el archivo de un video. El servidor ahora revisa siempre la biblioteca sobre la que se actúa.
+- Un invitado ya no recibe avisos sobre videos de bibliotecas que no puede ver, y cualquier pedido que el servidor no conozca se le niega.
+- Un invitado con permiso de importar no puede reemplazar el archivo de un video que ya lo tiene, cambiarle el nombre al abrirlo ni agregar a tus colecciones. Tampoco seguir o volver a empezar una grabación de pantalla tuya.
+- Un invitado que solo puede ver podía dejar un video en una posición imposible, y la biblioteca dejaba de cargar para todos. Esos valores se ignoran, y una biblioteca que ya tenga uno vuelve a abrir.
+- Una carpeta de biblioteca hecha por otra persona ya no puede hacer que Translay lea, mueva o borre archivos fuera de ella. Su papelera podía nombrar cualquier carpeta del equipo, y esa carpeta se borraba la próxima vez que se abría la app. Todo lo que trae una carpeta así se revisa al abrirla, y un archivo que se hace pasar por video no puede hacer que la app abra otros.
+- Una biblioteca que abres con «Abrir carpeta» entra privada: la carpeta ya no decide quién la ve. Si alguien cambia ese acceso desde fuera de la app, vuelve a privada.
+- Una dirección web podía hacer que Windows se conectara a una carpeta compartida de otro equipo, incluso desde una página abierta en el navegador y sin iniciar sesión. Esas direcciones ahora se rechazan antes de tocar el disco.
+
+### Arreglado
+
+- Una traducción corregida a mano se conserva en cuatro casos más: al pasar a otro idioma de destino y volver (también si la frase se reconoció otra vez mientras tanto), al cambiar el idioma en que se habla (como tus comentarios, pasa a las frases nuevas), cuando se vuelve a reconocer una frase encima (si la nueva dice bastante más, tu texto queda ahí como comentario), y si una versión anterior ya le había quitado la marca.
+- Corregir una frase mientras se generaba su voz podía dejar la voz anterior para siempre. Ahora se vuelve a doblar, también si cierras la pestaña.
+- Cambiar el idioma de destino mientras se traducían frases podía guardarlas en el idioma anterior.
+- El video y el audio exportados dicen la última frase entera aunque el video termine antes, y una voz con más de 5 s de atraso se apura más. Una frase con el archivo de voz dañado ya no detiene la exportación.
+- Reproductor: una frase rehecha mientras sonaba ya no hace que se repitan las anteriores.
+- Corregir una frase ya no espera a que termine un guardado en curso, y si no se pudo guardar porque la frase se rehizo mientras tanto, avisa.
+- Mudar un video a otra biblioteca, o mandarlo a la papelera y traerlo de vuelta, mientras una pestaña lo tenía abierto podía dejar una transcripción vacía que después reemplazaba a la buena. Una corrección hecha después de la mudanza se guarda, y una hecha en medio avisa que no se guardó.
+- Mudar, borrar y devolver el mismo video a la vez podía repartir sus archivos entre dos bibliotecas. Solo sigue la primera operación, y las demás avisan que el video se está mudando.
+- Una biblioteca dañada o con datos raros ya no impide abrir la app: las demás abren y esa sigue en la lista.
+- Devolver un video de la papelera conserva sus archivos cuando alguno no puede volver a su lugar.
+- La cola ya no procesa un video mientras se muda, que perdía el trabajo.
+- Una grabación de pantalla se muda, se borra y vuelve con todo lo que había recibido: una borrada podía volver sola.
+- Dos ids de video que solo cambian en mayúsculas o minúsculas ya no comparten archivo en Windows.
+- Los comentarios siguen ahí cuando su frase se vuelve a reconocer.
+- Borrar un video mientras se guardaba podía dejar su transcripción.
+
 ## 1.18.5 · 2026-12-23
 
 ### Rendimiento

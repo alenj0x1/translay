@@ -180,6 +180,9 @@ function onMessage(m) {
     case "vault_folder":
       vaultFolder(m);
       break;
+    case "edit_lost":  // la corrección no se guardó: la frase se rehizo mientras tanto (vt/session_edit.py)
+      toast(m.error, "warn");
+      break;
     case "vault_error":
       toast(m.error, "warn");
       storageError();  // web/js/storage.js

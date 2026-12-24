@@ -62,7 +62,6 @@ espera a la síntesis.
 """
 
 import asyncio
-import json
 import os
 import struct
 import time
@@ -83,10 +82,17 @@ OWNER_ONLY = {"prefs_set", "cookies_browsers", "cookies_import", "yt_connect", "
               "comment_add", "comment_edit", "comment_delete", "rec_mute", "rec_backup",
               "export_pick_folder", "export_reveal", "diag_report", "seg_edit", "seg_takes", "seg_take", "final_pass",
               "retranscribe"}
-OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_")
+OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_", "comment_")
 IMPORT_ONLY = {"youtube", "playlist", "video_lang", "yt_batch", "lib_register", "queue_add", "queue_video", "watch",
                "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop", "agent_clear", "agent_power",
                "agent_dictate", "agent_model_download"}
+# lo que cualquiera que entra puede pedir. Un tipo que no está en ninguna lista se le niega a un invitado
+GUEST_OK = {"open", "vault_open", "pos", "seek", "stop", "end", "unwatch", "library", "lib_meta", "search", "glossary_get",
+            "people_get", "agent_open", "agent_context", "agent_models", "export", "export_remove", "client_error",
+            "update_check"}
+# y los avisos generales que le llegan (los de un video, si puede ver su biblioteca: forward_bg)
+GUEST_NEWS = {"bg", "queue", "exports", "comments", "vaults_changed", "prefs", "glossary", "people_saved", "library_changed",
+              "power", "agent_power", "agent_model_dl", "video_description", "deleted", "target"}
 from .streaming import Detected, Partial, Segment, StreamingTranscriber
 from .translate import Translator
 from .session_dub import DubMixin
@@ -130,6 +136,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         self.info = info
         self.st = StreamingTranscriber(asr)
         self.tr: Transcript | None = None
+        self._st_tr: Transcript | None = None  # de qué transcripción es el tramo que se reconoce en vivo
         self._st_run = 0  # la vuelta (Transcript.run) a la que pertenece el tramo que se reconoce en vivo
         self.q: asyncio.Queue = asyncio.Queue()
         self._live_src = ""
@@ -170,11 +177,17 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         """La biblioteca de un video (si aún no está en ninguna, la abierta)."""
         return self.vaults.of(vid) or self.vault
 
+    def _reopen_moved(self):
+        """El video abierto se mudó de biblioteca (o volvió de la papelera): se sigue en su archivo de ahora. En el de
+        antes ya no se guarda nada, y una corrección hecha ahí se perdería."""
+        if self.tr is not None and self.tr.deleted and self.vaults.of(self.tr.data["id"]):
+            self.tr = self.store.open(self.tr.data["id"])
+
     def _gl(self, tr):
         return self._vault_of(tr.data["id"]).glossary if tr is not None else self.vault.glossary
 
-    def _pref(self, key: str):
-        own = self.vault.meta.get("prefs") or {}
+    def _pref(self, key: str, vault=None):
+        own = (vault or self.vault).meta.get("prefs") or {}
         return own[key] if key in VAULT_PREFS and key in own else self.prefs.values.get(key)
 
     @property
@@ -238,14 +251,32 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             if t == "queue_video":
                 vs = [self.vaults.of(str(x)) for x in m.get("videos", [])]
                 return bool(vs) and all(v and a.can_import(v.id) for v in vs)
-            if t in ("lib_register", "watch", "video_lang", "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop",
-                     "agent_clear", "agent_power"):  # la del video, si ya está en alguna biblioteca
-                return a.can_import(self._vault_of(str(m.get("id") or m.get("video") or "")).id)
+            if t == "lib_register":
+                return a.can_import(self._vault_of(str(m.get("id", ""))).id)
+            if t in ("watch", "video_lang", "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop",
+                     "agent_clear", "agent_power", "agent_dictate"):
+                # la del video, si ya está en alguna biblioteca: por el campo que usa la acción («id» es otra cosa)
+                return a.can_import(self._vault_of(str(m.get("video", ""))).id)
             return a.can_import(self.vault.id)
         if t == "open":
-            v = self.vaults.of(str(m.get("id", "")))
-            return a.can_view(v.id) if v else a.can_import(self.vault.id)
-        return True
+            return self._may_open(str(m.get("id", "")), self.vault)
+        return t in GUEST_OK
+
+    def _may_open(self, vid: str, vault) -> bool:
+        """Un video que está en una biblioteca, quien la ve; uno que aún no está (se abre en `vault`), quien importa ahí."""
+        if not _SAFE_VID.fullmatch(vid):
+            return False
+        v = self.vaults.of(vid)
+        return self.access.can_view(v.id) if v else self.access.can_import(vault.id) and not vault.library.twins([vid])
+
+    def _can_feed(self) -> bool:
+        """¿Puede reconocer audio en el video abierto? Se mira la biblioteca del video, que puede no ser la de la
+        pestaña: con «ver» en ella, el audio reemplazaría frases del dueño."""
+        tr = self.tr
+        if tr is None or tr.ephemeral or self.access.owner:
+            return tr is not None and self.access.owner
+        v = self.vaults.holding(tr)  # donde se guarda, no donde esté hoy un video con ese id
+        return v is not None and self.access.can_import(v.id)
 
     async def _repaired(self):
         """Lo que se reparó al arrancar (un archivo dañado por un apagón, vt/jsonio.py): se le avisa al dueño una vez."""
@@ -287,15 +318,15 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         try:
             while (msg := await self.ws.recv()) is not None:
                 if isinstance(msg, bytes):
-                    if not self.access.can_import(self.vault.id):
-                        continue  # procesar audio en vivo usa la GPU: no para quien solo ve
-                    if len(msg) > 8:
+                    if not (self.access.owner or any(map(self.access.can_import, self.access.perms))):
+                        continue  # procesar audio en vivo usa la GPU: no para quien solo ve (_can_feed mira el video)
+                    t = jsonio.seconds(struct.unpack("<d", msg[:8])[0]) if len(msg) > 8 else None
+                    if t is not None:
                         self.res.touch()
-                        t = struct.unpack("<d", msg[:8])[0]
                         pcm = np.frombuffer(msg[8:], "<i2").astype(np.float32) / 32768.0
                         self.q.put_nowait(("audio", t, pcm))
                 else:
-                    m = json.loads(msg)
+                    m = jsonio.parse(msg)
                     if not self._allowed(str(m.get("type", "")), m):
                         # la interfaz no debería pedirlo (lo filtra con owner_only/import_only): es un error
                         who = "dueño" if self.access.owner else "invitado"
@@ -306,7 +337,10 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     if m.get("type", "").startswith("admin_"):
                         asyncio.create_task(self._admin(m))
                     elif m.get("type") == "pos":
-                        self.playhead = float(m.get("t", 0))
+                        t = jsonio.seconds(m.get("t", 0))
+                        if t is None:
+                            continue
+                        self.playhead = t
                         if self.tr is not None and not self.tr.ephemeral:  # en su biblioteca (puede no ser la abierta)
                             self.vaults.library.position(self.tr.data["id"], self.playhead)
                         if self.watching and self.processor:
@@ -315,7 +349,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         if self.watching and self.watching != m.get("video"):
                             self.processor.unwatch(self.watching)
                         self.watching = str(m.get("video"))
-                        self.processor.watch(self.watching, float(m.get("t", 0)))
+                        self.processor.watch(self.watching, jsonio.seconds(m.get("t", 0)) or 0.0)
                     elif m.get("type") == "unwatch" and self.processor:
                         if self.watching:
                             self.processor.unwatch(self.watching)
@@ -326,7 +360,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         vid = str(m.get("video", ""))
                         if m["type"] == "summary_cancel":
                             self._summaries.cancel(vid)
-                        elif _SAFE_VID.match(vid) and self.vaults.of(vid):
+                        elif _SAFE_VID.fullmatch(vid) and self.vaults.of(vid):
                             ok = await asyncio.get_running_loop().run_in_executor(
                                 None, self._summaries.request, vid, bool(m.get("force")))
                             if not ok:  # sin transcripción (o ya tiene): la vista no queda «en cola»
@@ -389,10 +423,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                                   for i, f in _sys._current_frames().items()}
                         await self.ws.send_json({"type": "power_info", **self.res.info(), "threads": stacks})
                     elif m.get("type") == "youtube":
-                        asyncio.create_task(self._youtube(m.get("url", ""), bool(m.get("queue"))))
+                        # la biblioteca abierta ahora, que es la que se revisó: puede cambiar antes de que empiece
+                        asyncio.create_task(self._youtube(str(m.get("url", "")), bool(m.get("queue")), self.vault))
                     elif m.get("type") == "playlist":
-                        asyncio.create_task(self._playlist(m.get("url", ""), str(m.get("lang") or "auto"),
-                                                           str(m.get("mode") or "")))
+                        asyncio.create_task(self._playlist(str(m.get("url", "")), str(m.get("lang") or "auto"),
+                                                           str(m.get("mode") or ""), self.vault))
                     elif m.get("type") == "video_lang":
                         await self._video_lang(str(m.get("video", "")), str(m.get("lang") or ""),
                                                str(m.get("mode") or ""))
@@ -402,7 +437,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         asyncio.create_task(self._batch(list(m.get("urls", [])), str(m.get("coll") or ""),
                                                         bool(m.get("quiet")), bool(m.get("front")),
                                                         lang=str(m.get("lang") or "auto"),
-                                                        tmode=str(m.get("mode") or "")))
+                                                        tmode=str(m.get("mode") or ""), vault=self.vault))
                     elif m.get("type", "").startswith("export") and self.exporter:
                         asyncio.create_task(self._export(m))  # el cuadro de carpetas espera a la persona
                     elif m.get("type", "").startswith("storage_"):
@@ -420,7 +455,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     elif m.get("type") == "rec_backup" and self.backup_audio:
                         asyncio.create_task(self._rec_backup(m))
                     else:
-                        self.q.put_nowait((m.get("type"), m))
+                        self.q.put_nowait((m.get("type"), m, self.vault))  # se atiende después: con la biblioteca de ahora
         finally:
             if self.appmute:  # la pestaña que grababa se cerró o se cortó: las otras apps recuperan el sonido
                 await asyncio.to_thread(self.appmute.restore, self)
@@ -432,6 +467,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 self._backfill.cancel()
             if self._dub_task:
                 self._dub_task.cancel()
+            self._finish_voices()
             if self.watching and self.processor:
                 self.processor.unwatch(self.watching)
 
@@ -442,18 +478,20 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 ops.append(self.q.get_nowait())
             for op in ops:
                 kind = op[0]
+                self._reopen_moved()
                 if kind == "close":
                     await self._finish()
                     return
                 if kind == "audio":
-                    if self.tr is None:
+                    if not self._can_feed():
                         continue
                     _, t, pcm = op
                     if self.st.is_gap(t):
                         await self._finish(abort=True)
-                    if self._st_run != self.tr.run:  # se pidió volver a transcribir: el tramo anterior ya no vale
+                    # se pidió volver a transcribir, o el video se mudó: el tramo anterior ya no vale
+                    if self._st_tr is not self.tr or self._st_run != self.tr.run:
                         self.st.reset(0.0)
-                        self._st_run = self.tr.run
+                        self._st_tr, self._st_run = self.tr, self.tr.run
                     self.st.feed(t, pcm)
                 elif kind == "seek":
                     await self._finish(abort=True)
@@ -464,15 +502,19 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     vid = str(op[1].get("id", ""))
                     # siempre «live_…»: con el id de un video real, lo que se pide sobre él (comentarios, glosario,
                     # editor) apuntaría a ese video
-                    ok = vid.startswith("live_") and _SAFE_VID.match(vid)
+                    ok = vid.startswith("live_") and _SAFE_VID.fullmatch(vid)
                     self.tr = LiveTranscript(vid if ok else f"live_{int(time.time())}")
                     self.st.language = ""  # se detecta con la primera voz
                     await self.ws.send_json({"type": "transcript", **self.tr.public(), "ephemeral": True})
                 elif kind == "open":
                     await self._finish()
-                    self.tr = self.store.open(str(op[1].get("id", "")), op[1].get("name", ""))
+                    vid = str(op[1].get("id", ""))
+                    if not self._may_open(vid, op[2]):  # otra vez: esperó su turno, y el video o el permiso pudo cambiar
+                        await self.ws.send_json({"type": "denied", "what": "open"})
+                        continue
+                    self.tr = (self.vaults.of(vid) or op[2]).store.open(vid, str(op[1].get("name") or ""))
                     self.st.language = self.tr.lang  # "" = se detecta con la primera voz
-                    self._st_run = self.tr.run
+                    self._st_tr, self._st_run = self.tr, self.tr.run
                     vault = self._vault_of(self.tr.data["id"])
                     await self.ws.send_json({"type": "transcript", **self.tr.public(),
                                              "summary_state": self._summaries.state(self.tr.data["id"])
@@ -527,10 +569,13 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
     async def _run(self, fn):
         loop = asyncio.get_running_loop()
         t = time.perf_counter()
+        tr = self.tr
+        if tr is not self._st_tr:  # el tramo es de la transcripción de antes (el video se mudó)
+            return
         events = await loop.run_in_executor(self.gpu, self.res.run, ("asr",), fn)
         ms = (time.perf_counter() - t) * 1000
-        tr = self.tr
-        if tr is None or tr.run != self._st_run:  # lo de antes de volver a transcribir no cubre nada del video nuevo
+        # lo de antes de volver a transcribir no cubre nada del video nuevo; ni vale lo que ya no puede escribirse
+        if tr is not self.tr or tr.run != self._st_run or not self._can_feed():
             return
         dirty = False
         for ev in events:
@@ -541,13 +586,18 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 # traductor aún descargándose (primer video en ese idioma): la frase queda sin
                 # traducir y _translate_stale la completa cuando esté
                 ready = tr.translates and self.translator.ready(tr.lang)
+                target = tr.target
                 translation = await loop.run_in_executor(
                     self.gpu, self.res.run, ("mt",), partial(self.translator.translate, glossary=self._gl(tr),
                                                              src=tr.lang), ev.text) if ready else None
                 if tr.run != self._st_run:  # se pidió volver a transcribir mientras se traducía
                     return
+                if tr.target != target:  # se eligió otro idioma mientras se traducía: queda sin traducir, no en el anterior
+                    ready, translation = False, None
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, translation,
                                               self.translator.name_for(tr.lang) if ready else None)
+                if seg is None:  # ahí hay una frase corregida a mano
+                    continue
                 if self.dubber and tr.translates and not tr.ephemeral:  # solo transcribir (o en vivo): sin personas ni voz
                     seg["speaker"] = await loop.run_in_executor(None, self.dubber.identify, tr, seg, ev.audio)
                     self._queue_dub(0, tr, seg, self.dubber.loudness(ev.audio))
@@ -555,6 +605,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         await self.ws.send_json({"type": "speaker", "id": fixed["id"], "speaker": fixed["speaker"]})
                         self._queue_dub(0, tr, fixed, fixed.get("orig_db"))
                 await self.ws.send_json({"type": "segment", "segment": seg, "removed": removed})
+                if removed and tr.comments:  # los de las frases reemplazadas pasaron a la nueva
+                    await self.ws.send_json({"type": "comments", "video": tr.data["id"], "comments": tr.comments})
                 dirty = True
             elif isinstance(ev, Partial):
                 es = await self._live_translation(f"{ev.committed} {ev.tentative}".strip())
@@ -609,14 +661,22 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
     def forward_bg(self, msg: dict) -> dict | None:
         """Avance en segundo plano del video que esta pestaña tiene abierto."""
         t = msg.get("type")
-        if t == "bg":
-            return msg["msg"] if self.tr is not None and msg["video"] == self.tr.data["id"] else None
         if not self.access.owner:
-            if t in ("cookies", "webhooks", "webhooks_log", "glossary_applied", "admin", "yt_blocked", "yt_need_account", "perf",
-                     "restarting", "final_state"):
+            if t not in GUEST_NEWS:
                 return None
+            if t in ("bg", "video_description"):
+                v = self.vaults.of(str(msg.get("video", "")))
+                if not v or not self.access.can_view(v.id):
+                    return None
+            if t == "deleted" and not self.access.can_view(str(msg.get("vault", ""))):
+                return None
+            if t == "target":
+                seen = [v for v in msg["videos"] if (o := self.vaults.of(v)) and self.access.can_view(o.id)]
+                return {**msg, "videos": seen}
             if t == "queue":  # solo lo de sus bibliotecas
-                return {**msg, "jobs": [j for j in msg["jobs"] if self.access.can_view(j.get("lib") or "principal")]}
+                mine = {k: [j for j in msg[k] if self.access.can_view(j.get("lib") or "")] for k in ("jobs", "done") if k in msg}
+                now = msg.get("current")
+                return {**msg, **mine, "current": now if any(j["id"] == now for j in mine.get("jobs", [])) else None}
             if t == "exports":
                 return {**msg, "jobs": [j for j in msg["jobs"] if j["id"] in self._my_exports]}
             if t == "comments":
@@ -630,6 +690,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     asyncio.ensure_future(self.ws.close())
                     return None
                 return self._vaults_msg()
+        if t == "bg":
+            return msg["msg"] if self.tr is not None and msg["video"] == self.tr.data["id"] else None
         if t == "prefs":  # con los valores propios de la biblioteca de esta pestaña
             return self._prefs_msg()
         if t in ("glossary", "people_saved") and msg.get("vault") not in (None, self.vault.id):

@@ -51,10 +51,11 @@ Inicio de sesión (la vista): POST /api/auth/login {password, vault?} · POST /a
 
 import asyncio
 import json
+import re
 import socket
 import time
 
-from . import events, langs
+from . import events, jsonio, langs
 from .auth import is_local
 from .exporter import KINDS, srt
 
@@ -330,7 +331,7 @@ class Api:
                 pos = req.query.get("position")
                 screen = self.processor.screen.load(vid) if self.processor.screen else None
                 text = markdown(v.library.data["videos"].get(vid) or {}, tr, screen,
-                                float(pos) if pos and pos.replace(".", "", 1).isdigit() else None)
+                                jsonio.seconds(pos))
                 return 200, text, {"Content-Type": "text/markdown; charset=utf-8"}
             if p[2] == "subtitles":
                 lang = req.query.get("lang", langs.target())
@@ -393,6 +394,9 @@ class Api:
         raise LookupError("no existe")
 
 
+_UPLOAD = re.compile(r"/api/(?:upload|thumb|capture)/([A-Za-z0-9_-]{8,128})(?:/(?:end|[0-9]{1,9}))?")
+
+
 def make_guard(auth, vaults):
     """Quién puede pedir cada archivo: los de una biblioteca, quien puede verla."""
 
@@ -406,9 +410,17 @@ def make_guard(auth, vaults):
         elif p.startswith(("/thumb/", "/exports/", "/chan/")):
             ok = auth.access(req).any
         elif p.startswith(("/api/upload/", "/api/thumb/", "/api/capture/")):
-            vid = p.split("/")[3]  # /api/capture/<id>/<parte>
-            v = vaults.of(vid) or vaults.get(req.query.get("lib")) or vaults.main
-            ok = auth.access(req).can_import(v.id)
+            m = _UPLOAD.fullmatch(p)  # tal cual la usa la subida: ni una barra de más, que cambiaría de qué video se habla
+            if not m:
+                return 400, "id invalido"
+            acc, v = auth.access(req), vaults.home(m[1], req.query.get("lib"))
+            if v.library.twins([m[1]]):
+                return 400, "id invalido"
+            # reemplazar el archivo de un video que ya lo tiene es borrarlo: solo el dueño. Una grabación (capture) lo
+            # revisa con su estado (vt/capture.py)
+            what = {"upload": "media", "thumb": "thumb"}.get(p.split("/")[2])
+            ok = acc.can_import(v.id) and (acc.owner or not what or not v.taken(m[1], what))
+            req.vault, req.owner = v, acc.owner  # la subida escribe ahí: no vuelve a preguntar cuál es
         elif p.startswith("/api/"):
             ok = auth.access(req).owner
         else:

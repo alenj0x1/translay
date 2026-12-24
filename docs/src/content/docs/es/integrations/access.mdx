@@ -112,7 +112,7 @@ Para pasar una biblioteca a `clave` por primera vez hay que darle una contraseñ
 
 Un invitado «Solo ver» mira sin tocar la cola: abrir un video no lo adelanta en la cola (eso es de quien puede importar), y no ve el chat del agente: ni la caja para preguntar, ni sugerencias, ni **Encender**, ni «Preguntar a Lumi»; la pestaña del agente muestra el resumen, si lo hay, y avisa que preguntarle es de quien puede importar (el agente usa la GPU). Como no se le procesa nada, el reproductor no espera una voz doblada que no va a llegar: donde un video aún no está doblado escucha el original y la barra dice «Esta parte aún no tiene voz doblada». La página solo le pide al servidor lo que esa persona puede hacer (el servidor le pasa las listas), así un invitado nunca ve «No tienes permiso…» por algo que no pidió.
 
-Invitados y claves solo alcanzan las bibliotecas que les tocan. Las claves de API se explican en [API REST](../api/).
+Invitados y claves solo alcanzan las bibliotecas que les tocan. El permiso que vale es el de la biblioteca donde está el video, no el de la que está abierta en la pestaña: con «Ver e importar» en una y «Solo ver» en otra, un invitado puede abrir los videos de la segunda pero no procesarlos ni cambiarlos. Y donde puede importar, agrega pero no reemplaza: no puede subir un archivo sobre un video que ya tiene el suyo, cambiarle el nombre ni ponerlo en tus colecciones, y lo que procese no borra una frase que corregiste a mano. Las claves de API se explican en [API REST](../api/).
 
 ## Acceso desde otros equipos
 
