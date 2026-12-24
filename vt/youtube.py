@@ -13,7 +13,7 @@ import urllib.error
 from collections import defaultdict
 from pathlib import Path
 
-from . import i18n, jsonio, ytsession
+from . import clean, i18n, jsonio, ytsession
 from .clean import FF_IN
 
 _ID = re.compile(r"(?:v=|youtu\.be/|shorts/|embed/|live/)([A-Za-z0-9_-]{11})")
@@ -117,7 +117,7 @@ class YouTube:
                 jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
             if not mp4.exists():
                 data.update(video="", audio_only=True)
-            return data
+            return clean.fetched(data, vid)
 
         # etapas visibles: buscando → video → audio → uniendo → preparando → listo
         def hook(d):

@@ -12,7 +12,7 @@ puede estar en cualquier lugar (otro disco, por ejemplo):
 
 La biblioteca «Principal» es data/ (lo de antes de haber bibliotecas sigue ahí,
 sin mover nada). Lo global queda en data/: cola, cookies, preferencias generales
-y la lista de bibliotecas (data/libraries.json).
+y la lista de bibliotecas, con quién entra a cada una (data/libraries.json).
 
 Un video vive en una sola biblioteca (se puede mover a otra): así la cola, las
 transcripciones y los archivos se ubican solo con su id.
@@ -21,8 +21,6 @@ Rutas en el navegador: lo de Principal se sirve como siempre (/media/yt/…,
 /audio/…); lo de las demás, con el prefijo /v/<id>/ (ver Vault.url).
 """
 
-import hashlib
-import json
 import re
 import shutil
 import threading
@@ -57,8 +55,15 @@ OWN = ("vault.json", "library.json", "glossary.json", "transcripts", "youtube", 
 _ID = re.compile(r"^[a-z0-9-]{1,40}$")
 
 
+def _closed() -> dict:
+    """Privada. Su número de contraseña empieza en la hora, para que ninguna sesión de otra biblioteca coincida."""
+    return {"mode": "privada", "perm": "ver", "pv": int(time.time())}
+
+
 class Vault:
-    def __init__(self, vid: str, root: Path, cookies: Path, main: bool = False):
+    def __init__(self, vid: str, root: Path, cookies: Path, main: bool = False, access: dict | None = None):
+        """access: quién entra, según libraries.json, que es de este equipo. None: lo que diga su carpeta (Principal, que
+        está en este equipo, o una lista de antes de la 1.18.6)."""
         self.id, self.root, self.main = vid, root, main
         root.mkdir(parents=True, exist_ok=True)
         self.meta_path = root / "vault.json"
@@ -70,7 +75,7 @@ class Vault:
             # el respaldo es la versión anterior: su acceso puede ser uno que ya se cambió (pública, una contraseña
             # vieja). Falla cerrado: privada y sin contraseña hasta que el dueño la vuelva a elegir
             nonlocal closed
-            if d.get("access"):
+            if d.get("access") and access is None:
                 closed = True
                 acc = d["access"] if isinstance(d["access"], dict) else {}
                 try:
@@ -86,8 +91,11 @@ class Vault:
                         **({"kind": "vault_access", "detail": "su acceso volvió a privada"} if closed else {}))
         elif how == "broken":
             jsonio.note(self.meta_path, "broken", jsonio.aside.get(str(self.meta_path)),
-                        detail="su nombre, su color y su acceso volvieron a los iniciales (privada)")
+                        detail="su nombre y su color volvieron a los iniciales" if access is not None
+                        else "su nombre, su color y su acceso volvieron a los iniciales (privada)")
         self.meta.update(clean.meta(saved or {}, COLORS, ICONS, _PATTERN))
+        if access is not None:
+            self.meta["access"] = clean.access(access)
         self.library = Library(root / "library.json")
         self.store = Store(root / "transcripts")
         self.youtube = YouTube(root / "youtube", cookies)
@@ -99,15 +107,11 @@ class Vault:
     def name(self) -> str:
         return self.meta["name"]
 
-    def access_mark(self) -> str:
-        """Huella de su acceso. Se anota en libraries.json, que es de este equipo: vault.json está en la carpeta, y quien
-        pueda escribir en ella no debe poder abrirle la biblioteca a los demás."""
-        acc = self.meta.get("access")
-        return hashlib.sha256(json.dumps(acc, sort_keys=True).encode()).hexdigest()[:32] if acc else ""
-
     def save_meta(self):
+        """Sin el acceso: se guarda en libraries.json (Vaults._save), que es de este equipo. La carpeta puede estar
+        compartida, y quien pueda escribir en ella no debe poder abrirle la biblioteca a los demás."""
         with self._lock:
-            jsonio.write_json(self.meta_path, {**self.meta, "id": self.id})
+            jsonio.write_json(self.meta_path, {**{k: v for k, v in self.meta.items() if self.main or k != "access"}, "id": self.id})
 
     def download(self, vid: str, progress=None, session: str = "ninguna", audio_only: bool = False,
                  careful: bool = False) -> dict:
@@ -218,18 +222,18 @@ class Vaults:
         self._vaults: dict[str, Vault] = {MAIN: Vault(MAIN, data, self.cookies, main=True)}
         # las que no se pudieron abrir (un disco desconectado, un archivo tomado) siguen en la lista guardada
         self._unopened: list[dict] = []
+        self._gone = {x for x in saved["gone"] if isinstance(x, str)} if isinstance(saved.get("gone"), list) else set()
         self._arriving: list[str] = []  # bibliotecas a las que se está moviendo algo: no se quitan mientras tanto
         for e in saved["list"]:
             if isinstance(e, dict) and e.get("id") != MAIN and _ID.match(str(e.get("id", ""))):
                 try:
-                    v = self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies)
-                    if e.get("access", v.access_mark()) != v.access_mark():  # se cambió desde fuera de este equipo
-                        print(f"[bibliotecas] {v.name}: su acceso cambió fuera de la app; queda privada", flush=True)
-                        v.meta["access"] = clean.access({"pv": (v.meta.get("access") or {}).get("pv")})
-                        v.save_meta()
+                    # {}: privada. Solo la lista de una versión anterior toma, una vez, el acceso de la carpeta
+                    acc = (e.get("access") or {}) if saved.get("v") else None
+                    self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies, access=acc)
                 except Exception as ex:  # noqa: BLE001  un disco desconectado, o una carpeta con algo raro: las demás abren
                     self._vaults.pop(e["id"], None)
-                    self._unopened.append({k: str(e[k]) for k in ("id", "path", "access") if k in e})
+                    self._unopened.append({"id": e["id"], "path": str(e.get("path")),
+                                           **({"access": e["access"]} if isinstance(e.get("access"), dict) else {})})
                     print(f"[bibliotecas] {e.get('path')}: {type(ex).__name__}: {ex}", flush=True)
         if self.last not in self._vaults:
             self.last = MAIN
@@ -243,14 +247,21 @@ class Vaults:
                 Trash(v.root, main=v.main).purge(older_than_days=KEEP_DAYS)
             except Exception as ex:  # noqa: BLE001  la limpieza nunca impide abrir la app
                 print(f"[papelera] {v.name}: {type(ex).__name__}: {ex}", flush=True)
-        if any(isinstance(e, dict) and "access" not in e for e in saved["list"]):  # de una versión anterior: se anota
+        if not saved.get("v") and saved["list"]:  # de una versión anterior: el acceso pasa de cada carpeta a este equipo
             self._save()
+            for v in self._vaults.values():
+                if not v.main and v.meta.get("access"):
+                    try:
+                        v.save_meta()
+                    except OSError as ex:  # quedó una copia en su carpeta, que ya no se usa
+                        print(f"[bibliotecas] {v.name}: {type(ex).__name__}: {ex}", flush=True)
 
     def _save(self):
         with self._lock:
-            out = {"list": [{"id": v.id, "path": str(v.root), "access": v.access_mark()} for v in self._vaults.values() if not v.main]
+            out = {"v": 2, "list": [{"id": v.id, "path": str(v.root), "access": v.meta.get("access") or {}}
+                                    for v in self._vaults.values() if not v.main]
                    + [e for e in self._unopened if e["id"] not in self._vaults],
-                   "last": self.last}
+                   "last": self.last, "gone": sorted(self._gone)}
             jsonio.write_json(self.path, out, backup=False)
 
     @property
@@ -295,7 +306,8 @@ class Vaults:
             plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()  # Océanos → oceanos
             vid = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:24] or "biblioteca"
             base, n = vid, 2
-            while vid in self._vaults or any(e["id"] == vid for e in self._unopened):
+            # tampoco el de una que se quitó: una clave de API o una sesión de aquella abriría esta
+            while vid in self._vaults or vid in self._gone or any(e["id"] == vid for e in self._unopened):
                 vid, n = f"{base}-{n}", n + 1
             root = Path(folder).expanduser() if folder else self.data / "libraries" / vid
             if not root.is_absolute():
@@ -305,7 +317,7 @@ class Vaults:
                 raise ValueError(i18n.t("La carpeta ya es una biblioteca"))
             if root.exists() and (root / "library.json").exists():
                 raise ValueError(i18n.t("La carpeta ya contiene una biblioteca. Usa «Abrir carpeta»"))
-            v = Vault(vid, root, self.cookies)
+            v = Vault(vid, root, self.cookies, access=_closed())
             v.meta.update(name=name, color=color if color in COLORS else COLORS[len(self._vaults) % len(COLORS)],
                           icon=icon if icon in ICONS else "library", prefs=dict(prefs or {}),
                           pattern=pattern if _PATTERN.fullmatch(pattern or "") else "")
@@ -332,13 +344,15 @@ class Vaults:
             except (OSError, ValueError):
                 pass
             meta = meta if isinstance(meta, dict) else {}
-            vid = meta.get("id") if _ID.match(str(meta.get("id", ""))) and meta.get("id") != MAIN else ""
+            away = next((e for e in self._unopened if Path(e["path"]) == root), None)  # su disco volvió: es la misma
+            if away:
+                access = access or away.get("access")
+            vid = away["id"] if away else meta.get("id") if _ID.match(str(meta.get("id", ""))) and meta.get("id") != MAIN else ""
             base = vid or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")[:24] or "biblioteca"
             vid, n = base, 2
-            while vid in self._vaults:
+            while vid in self._vaults or any(e["id"] == vid for e in self._unopened if e is not away):
                 vid, n = f"{base}-{n}", n + 1
-            v = Vault(vid, root, self.cookies)
-            v.meta["access"] = clean.access(access or {"pv": (v.meta.get("access") or {}).get("pv")})
+            v = Vault(vid, root, self.cookies, access=access or _closed())
             # un video ya presente en otra biblioteca queda donde estaba
             dup = [k for k in v.library.data["videos"] if self.of(k)]
             if dup:
@@ -375,6 +389,7 @@ class Vaults:
             if self._vaults[vid].store.away() or vid in self._arriving:
                 raise ValueError(i18n.t("Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento."))
             v = self._vaults.pop(vid)
+            self._gone.add(vid)
             if self.last == vid:
                 self.last = MAIN
             self._save()

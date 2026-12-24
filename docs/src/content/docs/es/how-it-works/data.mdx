@@ -30,7 +30,7 @@ Los JSON se escriben de forma que aguanten un cuelgue o un corte de luz: ver [Du
   - webhooks.json webhooks con su URL, eventos, biblioteca y secreto de firma (`vt/webhooks.py`)
   - cookies.txt sesión de YouTube en formato Netscape, solo cookies de YouTube y Google (`vt/cookies.py`)
   - yt-session/ cuenta de YouTube conectada: el perfil de navegador propio de Translay, las cookies de youtube.com cifradas con DPAPI (`cookies.bin`) y cuándo se renovó (`session.json`) (`vt/ytsession.py`)
-  - libraries.json lista de bibliotecas (id y ruta absoluta) y la última abierta (`vt/vaults.py`)
+  - libraries.json lista de bibliotecas (id, ruta absoluta y quién entra) y la última abierta (`vt/vaults.py`)
   - exports/ exportaciones listas para descargar; se borran al quitarlas del panel «Cola» o a las 24 h (`vt/exporter.py`)
   - exports.json las últimas 100 exportaciones guardadas en una carpeta, con su ruta, para la lista de la Cola después de reiniciar
   - libraries/ carpeta por defecto de las bibliotecas nuevas
@@ -52,7 +52,7 @@ Cada biblioteca es una carpeta autocontenida, como una bóveda de Obsidian: pued
 <FileTree>
 
 - \<biblioteca\>/
-  - vault.json nombre, color, ícono, patrón del banner, preferencias propias y acceso
+  - vault.json nombre, color, ícono, patrón del banner y preferencias propias
   - library.json videos y colecciones (`vt/library.py`)
   - glossary.json glosario (`vt/glossary.py`)
   - transcripts/
@@ -97,7 +97,7 @@ La huella no cambia si renombras el archivo: al abrirlo otra vez, todo sale del 
 |---|---|
 | `id`, `name`, `color`, `icon`, `pattern` | Identidad de la biblioteca; `pattern` es la semilla del banner (su campo de puntos). |
 | `prefs` | Ajustes propias: `theme_mode`, `import_mode` y `download_what` (`VAULT_PREFS`). |
-| `access` | `mode` (`privada`, `clave`, `publica`), `perm` (`ver`, `importar`), contraseña con scrypt (`pw`) y su versión (`pv`): al cambiarla, quien entró con la anterior ya no entra. |
+| `access` | Solo en el de Principal; el de las demás está en `libraries.json`, así cada equipo decide quién entra. `mode` (`privada`, `clave`, `publica`), `perm` (`ver`, `importar`), contraseña con scrypt (`pw`) y su versión (`pv`): al cambiarla, quien entró con la anterior ya no entra. |
 
 ### `library.json`
 
@@ -145,10 +145,10 @@ Qué pasa con cada archivo si las dos copias están dañadas:
 |---|---|---|
 | `library.json` | `.bak` | **Se rearma con su carpeta** (`vt/librepair.py`, ver abajo). |
 | `prefs.json`, `queue.json`, `glossary.json`, `voices/<video>/voices.json`, `people/people.json` | `.bak` | Empieza con los valores por defecto (cola vacía, glosario vacío, voces elegidas de nuevo). |
-| `vault.json` | `.bak` | Nombre, color y preferencias vuelven del `.bak`, pero **el acceso vuelve como privada y sin contraseña**, guardado en el disco en el momento: el respaldo puede tener un acceso que el propietario ya cambió. El aviso al propietario lo dice. |
+| `vault.json` | `.bak` | Nombre, color y preferencias vuelven del `.bak`. El acceso de Principal, el único que se guarda aquí, **vuelve como privada y sin contraseña**, guardado en el disco en el momento: el respaldo puede tener un acceso que el propietario ya cambió. El aviso al propietario lo dice. |
 | `auth.json` | ninguno | **Falla cerrado**: sin contraseña de propietario, sesiones, claves de API ni acceso desde la red. Desde este equipo el propietario sigue entrando y las vuelve a poner; desde otro, nadie entra como propietario. Nunca vuelve a una copia anterior: una clave revocada o una contraseña cambiada no pueden volver. Si otro programa tiene el archivo tomado, Translay no arranca en vez de escribir encima. |
 | `webhooks.json` | ninguno | Empieza vacío: una copia anterior podría revivir un webhook quitado y mandarle eventos. |
-| `libraries.json` | ninguno | Solo queda Principal; las demás bibliotecas se vuelven a abrir con «Abrir carpeta» (sus carpetas no se tocan). Una copia anterior podría revivir una biblioteca quitada. |
+| `libraries.json` | ninguno | Solo queda Principal; las demás bibliotecas se vuelven a abrir con «Abrir carpeta» (sus carpetas no se tocan) y entran privadas. Una copia anterior podría revivir una biblioteca quitada. |
 | `transcripts/<video>.json` | ninguno (el `fsync` basta, y una transcripción pesa hasta 1 MB) | Queda aparte; la cola vuelve a transcribir el video. |
 | `youtube/<id>.json` | ninguno | Sus datos se le vuelven a pedir a YouTube la próxima vez que se usa. |
 
@@ -190,7 +190,7 @@ Antes de servir un archivo o aceptar una subida, el guardián `make_guard` (`vt/
 | `PUT /api/thumb/<video>?lib=` | Guarda su miniatura (hasta 2 MB) | Quien puede importar en esa biblioteca. |
 | `PUT /api/cookies` | Valida y guarda `data/cookies.txt` | El propietario. |
 
-Ninguna ruta de fuera (una dirección web, o los archivos de datos de una biblioteca, que pudo hacer otra persona) llega al disco sin pasar por `jsonio.plain`: rechaza carpetas de red, unidades y `..`. `vt/clean.py` revisa los datos al abrir una biblioteca o una transcripción: el id de un video es siempre el de su archivo, los idiomas, los números de frase y las personas tienen la forma que escribe la app, y un valor raro se quita sin perder lo demás. ffmpeg solo abre formatos de video y audio (`FF_IN`), nunca una lista de reproducción que nombre otros archivos. En la papelera, la entrada de un video solo mueve archivos entre `papelera/` y las carpetas de su biblioteca, y solo la papelera de Principal puede devolver o borrar una biblioteca entera. Quién entra a una biblioteca se guarda en su `vault.json`, con una huella en `libraries.json`, que es de este equipo: una carpeta que se abre, o cuyo acceso cambió fuera de la app, queda privada.
+Ninguna ruta de fuera (una dirección web, o los archivos de datos de una biblioteca, que pudo hacer otra persona) llega al disco sin pasar por `jsonio.plain`: rechaza carpetas de red, unidades y `..`. `vt/clean.py` revisa los datos al abrir una biblioteca o una transcripción: el id de un video es siempre el de su archivo, los idiomas, los números de frase y las personas tienen la forma que escribe la app, y un valor raro se quita sin perder lo demás. ffmpeg solo abre formatos de video y audio (`FF_IN`), nunca una lista de reproducción que nombre otros archivos. En la papelera, la entrada de un video solo mueve archivos entre `papelera/` y las carpetas de su biblioteca, y solo la papelera de Principal puede devolver o borrar una biblioteca entera. Quién entra a una biblioteca se guarda en `libraries.json`, que es de este equipo, nunca en su carpeta: una que se abre entra privada, y dos equipos que comparten una carpeta deciden cada uno lo suyo. Una biblioteca nueva nunca toma el id de una que se quitó, así una clave de API de aquella no la abre.
 
 Una subida se escribe en la biblioteca que autorizó el guardián (`vt/uploads.py`), y al terminar de llegar se revisa otra vez: si el video ya está en otra biblioteca, o un invitado reemplazaría un archivo que llegó antes, responde 409 y nada cambia. Una grabación que empezó el propietario solo la sigue el propietario. Un id que solo cambia en mayúsculas o minúsculas con uno que ya existe se rechaza: en Windows los dos serían el mismo archivo.
 

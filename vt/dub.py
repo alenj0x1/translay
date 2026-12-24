@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import jsonio
+from . import clean, jsonio
 from .jsonio import write_json
 from .audiofx import active_rms_db, fade, match_loudness, read_wav, time_stretch, trim_silence, trim_tail, write_wav
 from .speakers import SR, SpeakerEmbedder, SpeakerTracker
@@ -48,12 +48,16 @@ class VideoVoices:
         self.meta: dict[str, dict] = {}
         # dañado y sin copia buena: queda aparte y las voces se vuelven a elegir (vt/jsonio.py)
         # tomado por otro programa: Unreadable (la voz de este video espera) en vez de elegir voces nuevas encima
-        self.meta = jsonio.load_or_fail(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0]
+        self.meta = clean.voices(jsonio.load_or_fail(self.meta_path, {}, check=lambda d: isinstance(d, dict))[0])
         if self.meta:
             for k, v in self.meta.items():
                 wav = jsonio.inside(self.dir, v["file"])
                 if wav and wav.exists():  # la referencia guardada vuelve como un solo fragmento
-                    x, _ = read_wav(wav)
+                    try:
+                        x, _ = read_wav(wav)
+                    except Exception as e:  # noqa: BLE001  dañado: esa persona vuelve a elegir su voz al oírla
+                        print(f"[voz] {vid}: {wav.name} no se pudo leer ({type(e).__name__})", flush=True)
+                        continue
                     self.tracker.refs[self.tracker.resolve(int(k))] = [(v.get("score", 3.0), x, v.get("text", ""))]
 
     def add(self, spk: int, audio: np.ndarray, text: str) -> bool:

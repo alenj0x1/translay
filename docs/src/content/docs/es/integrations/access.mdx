@@ -133,7 +133,7 @@ Si arrancas con `--host 0.0.0.0`, el servidor ya escucha en todas las direccione
 | Qué | Cómo | Dónde |
 | --- | --- | --- |
 | Contraseña de propietario | scrypt (N = 2¹⁴, r = 8, p = 1) con sal al azar de 16 bytes | `data/auth.json` |
-| Contraseña de cada biblioteca | scrypt, igual que la de propietario | `vault.json` de esa biblioteca |
+| Contraseña de cada biblioteca | scrypt, igual que la de propietario | `data/libraries.json` (la de Principal, en `data/vault.json`) |
 | Tokens de sesión | SHA-256 del token | `data/auth.json` |
 | Claves de API | SHA-256 de la clave; se muestra completa una sola vez | `data/auth.json` |
 | Secretos de los webhooks | En claro (hacen falta para firmar) | `data/webhooks.json` |

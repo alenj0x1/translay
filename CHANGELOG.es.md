@@ -13,7 +13,8 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Un invitado con permiso de importar no puede reemplazar el archivo de un video que ya lo tiene, cambiarle el nombre al abrirlo ni agregar a tus colecciones. Tampoco seguir o volver a empezar una grabación de pantalla tuya.
 - Un invitado que solo puede ver podía dejar un video en una posición imposible, y la biblioteca dejaba de cargar para todos. Esos valores se ignoran, y una biblioteca que ya tenga uno vuelve a abrir.
 - Una carpeta de biblioteca hecha por otra persona ya no puede hacer que Translay lea, mueva o borre archivos fuera de ella. Su papelera podía nombrar cualquier carpeta del equipo, y esa carpeta se borraba la próxima vez que se abría la app. Todo lo que trae una carpeta así se revisa al abrirla, y un archivo que se hace pasar por video no puede hacer que la app abra otros.
-- Una biblioteca que abres con «Abrir carpeta» entra privada: la carpeta ya no decide quién la ve. Si alguien cambia ese acceso desde fuera de la app, vuelve a privada.
+- Una biblioteca que abres con «Abrir carpeta» entra privada: la carpeta ya no decide quién la ve. Se guarda en tu equipo, así que dos equipos que comparten una carpeta eligen cada uno el suyo.
+- Una biblioteca nueva con el nombre de una que quitaste ya no hereda sus claves de API ni sus sesiones.
 - Una dirección web podía hacer que Windows se conectara a una carpeta compartida de otro equipo, incluso desde una página abierta en el navegador y sin iniciar sesión. Esas direcciones ahora se rechazan antes de tocar el disco.
 
 ### Arreglado
@@ -27,6 +28,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Mudar un video a otra biblioteca, o mandarlo a la papelera y traerlo de vuelta, mientras una pestaña lo tenía abierto podía dejar una transcripción vacía que después reemplazaba a la buena. Una corrección hecha después de la mudanza se guarda, y una hecha en medio avisa que no se guardó.
 - Mudar, borrar y devolver el mismo video a la vez podía repartir sus archivos entre dos bibliotecas. Solo sigue la primera operación, y las demás avisan que el video se está mudando.
 - Una biblioteca dañada o con datos raros ya no impide abrir la app: las demás abren y esa sigue en la lista.
+- Unos datos de voces raros en un video ya no dejan el doblaje esperando para siempre.
 - Devolver un video de la papelera conserva sus archivos cuando alguno no puede volver a su lugar.
 - La cola ya no procesa un video mientras se muda, que perdía el trabajo.
 - Una grabación de pantalla se muda, se borra y vuelve con todo lo que había recibido: una borrada podía volver sola.

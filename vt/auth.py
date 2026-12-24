@@ -2,7 +2,7 @@
 
   · Dueño: desde este mismo equipo entra sin iniciar sesión; desde otro equipo, con
     la contraseña del dueño (Ajustes → Acceso).
-  · Cada biblioteca tiene su visibilidad (vault.json → "access"):
+  · Cada biblioteca tiene su visibilidad (libraries.json → "access"; la de Principal, en su vault.json):
         privada      solo el dueño
         clave        cualquiera con el enlace y la contraseña de la biblioteca
         publica      cualquiera con el enlace
@@ -265,8 +265,10 @@ class Auth:
                 acc["pv"] = acc.get("pv", 0) + 1  # vuelve a pedir contraseña: las sesiones de antes no reviven
         acc.update(mode=mode, perm=perm)
         v.meta["access"] = acc
-        v.save_meta()
-        self.vaults._save()  # con su huella (Vault.access_mark)
+        if v.main:
+            v.save_meta()
+        else:
+            self.vaults._save()  # en este equipo, no en la carpeta
 
     @staticmethod
     def vault_access_public(v) -> dict:

@@ -18,6 +18,7 @@ YT_LIST = re.compile(r"^https://(www\.|m\.|music\.)?youtube\.com/")
 FORMATS = ("mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,mpegvideo,flv,asf,mp3,aac,wav,w64,ogg,flac,"
            "h264,hevc,m4v,ac3,eac3,aiff,caf,amr,rm,dv,image2,jpeg_pipe,png_pipe,webp_pipe,image2pipe")
 FF_IN = ["-format_whitelist", FORMATS]  # antes de cada -i de un archivo
+FF_SRT = ["-format_whitelist", "srt"]  # solo para los subtítulos que acaba de escribir la app
 AV_OPTIONS = {"format_whitelist": FORMATS}  # lo mismo para av.open
 
 
@@ -50,8 +51,18 @@ _VIDEO = {
 
 
 def video(vid: str, v: dict) -> dict:
-    out = {k: x for k, x in v.items() if k not in _VIDEO or x is None or _VIDEO[k](x)}
+    out = {k: x for k, x in v.items() if k not in _VIDEO or (k not in ("added", "opened") if x is None else _VIDEO[k](x))}
     return {**out, "id": vid} if out.get("id", vid) != vid else out
+
+
+def fetched(d, vid: str) -> dict:
+    """youtube/<id>.json: lo que se guardó de un video al bajarlo."""
+    if not isinstance(d, dict):
+        raise ValueError("datos inválidos")
+    out = video(vid, d)
+    if not _route(out.get("video") or ""):
+        out.pop("video")
+    return {**out, "id": vid}
 
 
 def library(data: dict) -> dict:
@@ -65,6 +76,32 @@ def library(data: dict) -> dict:
                 c.pop("url")
             colls.append(c)
     return {**data, "videos": videos, "collections": colls}
+
+
+def _speakers(d: dict) -> dict:
+    """Las huellas de voz de cada persona (vt/speakers.py). Una persona unida a otra apunta siempre a un número menor: así
+    la búsqueda de con quién quedó nunca da vueltas."""
+    out = []
+    for s in d.get("speakers") if isinstance(d.get("speakers"), list) else []:
+        if (isinstance(s, dict) and _int(s.get("id")) and _int(s.get("n")) and _int(s.get("long", 1))
+                and isinstance(s.get("sum"), list) and len(s["sum"]) == 256 and all(map(_num, s["sum"]))):
+            out.append(s)
+    alias = d.get("alias") if isinstance(d.get("alias"), dict) else {}
+    alias = {k: v for k, v in alias.items() if _digits(k) and _int(v) and v < int(k)}
+    top = max((s["id"] + 1 for s in out), default=0)
+    return {**d, "speakers": out, "alias": alias, "next": max(top, d["next"]) if _int(d.get("next")) else top}
+
+
+def _digits(k) -> bool:
+    return isinstance(k, str) and k.isascii() and k.isdigit() and len(k) < 12
+
+
+def voices(d) -> dict:
+    """voices.json: el archivo con la voz de cada persona de un video."""
+    return {k: {**v, "text": v["text"] if isinstance(v.get("text"), str) else "",
+                "score": v["score"] if _num(v.get("score")) else 3.0, "version": v["version"] if _int(v.get("version")) else 0}
+            for k, v in (d.items() if isinstance(d, dict) else ())
+            if _digits(k) and isinstance(v, dict) and isinstance(v.get("file"), str)}
 
 
 def _sentences(items) -> list[dict]:
@@ -108,6 +145,8 @@ def transcript(data, vid: str) -> dict:
                     ("carry", list), ("name", str), ("mode", str)):
         if data.get(k) is not None and not isinstance(data[k], kind):
             data.pop(k)
+    if data.get("speakers"):
+        data["speakers"] = _speakers(data["speakers"])
     if data.get("comments"):
         data["comments"] = {k: [c for c in notes if isinstance(c, dict) and isinstance(c.get("text"), str)]
                             for k, notes in data["comments"].items() if isinstance(notes, list)}

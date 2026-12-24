@@ -142,7 +142,7 @@ def gift(tmp_path, videos=None, colls=None, **meta):
     return root
 
 
-ODD = {"title": 3, "channel": 5, "added": "ayer", "duration": [], "media": 7, "audio": "//equipo/x.m4a", "thumb": "https://otro.sitio/x.png",
+ODD = {"title": 3, "channel": 5, "added": None, "duration": [], "media": 7, "audio": "//equipo/x.m4a", "thumb": "https://otro.sitio/x.png",
        "categories": "x", "url": "file:///C:/x", "lang": "../x", "position": "x"}
 
 
@@ -207,9 +207,52 @@ def test_a_folder_does_not_decide_who_can_enter(tmp_path):
     vs = Vaults(tmp_path / "data")
     assert visitor(vs, tmp_path) == {v.id: "ver"}
     meta = json.loads((root / "vault.json").read_text("utf-8"))
-    meta["access"]["perm"] = "importar"  # quien pueda escribir en la carpeta no lo cambia
+    assert "access" not in meta
+    meta["access"] = {"mode": "publica", "perm": "importar"}  # quien pueda escribir en la carpeta no lo cambia
     (root / "vault.json").write_text(json.dumps(meta), "utf-8")
-    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {} == visitor(Vaults(tmp_path / "data"), tmp_path)
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
+
+
+def test_two_computers_share_a_folder_and_each_decides_its_access(tmp_path):
+    root = gift(tmp_path, name="Compartida")
+    a, b = Vaults(tmp_path / "a"), Vaults(tmp_path / "b")
+    v = a.open_folder(str(root))
+    Auth(tmp_path / "a" / "auth.json", a).set_vault_access(v.id, "publica", "importar")
+    w = b.open_folder(str(root))
+    b.update(w.id, name="Otro nombre")
+    assert w.meta["access"]["mode"] == "privada"
+    assert Vaults(tmp_path / "a").get(v.id).meta["access"]["mode"] == "publica"
+    assert Vaults(tmp_path / "b").get(w.id).meta["access"]["mode"] == "privada"
+
+
+def test_a_library_whose_disk_is_away_keeps_its_place_and_its_access(tmp_path):
+    root = gift(tmp_path, id="fotos")
+    vs = Vaults(tmp_path / "data")
+    v = vs.open_folder(str(root))
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")
+    root.rename(tmp_path / "lejos")
+    (tmp_path / "gift").write_text("")  # su lugar no se puede abrir
+    vs = Vaults(tmp_path / "data")
+    assert vs.get("fotos") is None
+    other = tmp_path / "otra"
+    other.mkdir()
+    (other / "library.json").write_text('{"videos": {}}')
+    (other / "vault.json").write_text('{"id": "fotos"}')
+    assert vs.open_folder(str(other)).id == "fotos-2"  # no le quita el lugar
+    (tmp_path / "gift").unlink()
+    (tmp_path / "lejos").rename(root)
+    assert vs.open_folder(str(root)).id == "fotos" and visitor(vs, tmp_path) == {"fotos": "ver"}
+    assert {x.id for x in Vaults(tmp_path / "data").all()} == {"principal", "fotos", "fotos-2"}
+
+
+def test_a_new_library_does_not_inherit_the_id_of_a_removed_one(tmp_path):
+    vs = Vaults(tmp_path / "data")
+    a = vs.create("Fotos")
+    auth = Auth(tmp_path / "data" / "auth.json", vs)
+    auth.create_key("k", a.id, "escritura")
+    vs.remove(a.id, delete_files=True)
+    vs = Vaults(tmp_path / "data")
+    assert vs.create("Fotos").id == "fotos-2"
 
 
 def test_a_library_from_an_earlier_version_keeps_its_access(tmp_path):
@@ -218,11 +261,14 @@ def test_a_library_from_an_earlier_version_keeps_its_access(tmp_path):
     Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")
     f = tmp_path / "data" / "libraries.json"
     d = json.loads(f.read_text("utf-8"))
-    for e in d["list"]:
-        e.pop("access")
+    d = {"list": [{"id": e["id"], "path": e["path"]} for e in d["list"]], "last": "principal"}
+    meta = json.loads((v.root / "vault.json").read_text("utf-8"))
+    (v.root / "vault.json").write_text(json.dumps({**meta, "access": v.meta["access"]}), "utf-8")
     f.write_text(json.dumps(d), "utf-8")
     assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
-    assert "access" in json.loads(f.read_text("utf-8"))["list"][0]
+    assert json.loads(f.read_text("utf-8"))["list"][0]["access"]["mode"] == "publica"
+    assert "access" not in json.loads((v.root / "vault.json").read_text("utf-8"))  # ya no está en la carpeta
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
 
 
 def test_a_library_from_the_trash_keeps_its_access(tmp_path):
@@ -236,7 +282,80 @@ def test_a_library_from_the_trash_keeps_its_access(tmp_path):
     assert visitor(vs, tmp_path) == {v.id: "ver"}
 
 
+# ---------------------------------------------------------------- las voces de un video
+VOICE = {"id": 0, "sum": [0.1] * 256, "n": 1, "long": 1}
+
+
+@pytest.mark.parametrize("state", [{"alias": {"0": 0}}, {"alias": {"1": 2, "2": 1}}, {"alias": {"x": 0, "3": "../1"}}, {"alias": 5},
+                                   {"speakers": 3}, {"speakers": [3, {"id": "x"}, {**VOICE, "sum": [1, 2]}, {**VOICE, "sum": "x"}]},
+                                   {"speakers": [VOICE], "next": 0}, {"next": "x"}])
+def test_strange_voice_data_neither_hangs_nor_stops_the_dubbing(tmp_path, state):
+    from vt.dub import Dubber
+    t = written(tmp_path, {"segments": [SENTENCE], "speakers": state})
+    d = tmp_path / "gift" / "voices" / VID
+    d.mkdir(parents=True)
+    (d / "roto.wav").write_bytes(b"x")
+    (d / "voices.json").write_text(json.dumps({"0": {"file": "roto.wav"}, "x": {"file": "roto.wav"}, "1": "a", "2": {}, "3": {"file": 5}}))
+    tk = Dubber(None, tmp_path / "gift").voices(t).tracker
+    assert all(tk.resolve(i) <= i for i in range(4))
+    assert tk._next > max([s["id"] for s in tk.speakers], default=-1)
+
+
+def test_people_joined_by_the_app_stay_joined(tmp_path):
+    state = {"speakers": [VOICE], "alias": {"2": 1, "1": 0}, "next": 3}
+    t = written(tmp_path, {"segments": [SENTENCE], "speakers": state})
+    assert t.data["speakers"] == state
+
+
+def test_a_thumbnail_from_another_site_never_reaches_the_page(tmp_path):
+    from vt.youtube import YouTube
+    root = tmp_path / "gift"
+    (root / "youtube").mkdir(parents=True)
+    y = "AAAAAAAAAAA"
+    for ext in ("mp4", "m4a", "jpg"):
+        (root / "youtube" / f"{y}.{ext}").write_bytes(b"x")
+    info = {"id": y, "title": "x", "video": f"/media/yt/{y}.mp4", "audio": f"/media/yt/{y}.m4a", "categories": [], "thumb": "http://1.2.3.4/x"}
+    (root / "youtube" / f"{y}.json").write_text(json.dumps(info))
+    got = YouTube(root / "youtube", tmp_path / "cookies.txt").fetch(y)
+    assert "thumb" not in got and got["video"] == info["video"] and got["id"] == y
+    (root / "library.json").write_bytes(bytes(40))  # dañada: se rearma con la carpeta
+    assert "1.2.3.4" not in json.dumps(Library(root / "library.json").data)
+
+
 # ---------------------------------------------------------------- lo que abre ffmpeg
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
+def test_the_translated_video_is_exported_with_its_subtitles(tmp_path):
+    from types import SimpleNamespace as NS
+
+    import numpy as np
+
+    from vt.audiofx import write_wav
+    from vt.exporter import Exporter
+    vs = Vaults(tmp_path / "data")
+    m = vs.main
+    (m.root / "library").mkdir(exist_ok=True)
+    media = m.root / "library" / f"{VID}.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=160x120:d=2", "-f", "lavfi", "-i", "sine=440:d=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(media)], check=True)
+    m.library.register(VID, title="t", duration=2, source="file", media=f"/media/lib/{VID}.mp4")
+    t = m.store.open(VID)
+    t.set_lang("en")
+    t.add_segment(0, 2, "Hello there.", "Hola a todos.", "opus")
+    t.segments[0]["dub"] = {"file": f"{VID}/1.es.wav", "dur": 1}
+    (m.root / "audio" / VID).mkdir(parents=True)
+    write_wav(m.root / "audio" / VID / "1.es.wav", (np.random.randn(24000) * 0.05).astype(np.float32), 24000)
+    t.save()
+    ex = Exporter.__new__(Exporter)
+    ex.root, ex.vaults, ex.store, ex.library = m.root, vs, vs.store, vs.library
+    ex.processor, ex.prefs = NS(screen=None), NS(values={})
+    out = tmp_path / "out"
+    out.mkdir()
+    f = ex._make("es_video", VID, m.library.data["videos"][VID], out, lambda x: None, "m4a", "alta", "original")
+    kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(f)],
+                           capture_output=True, text=True).stdout.split()
+    assert sorted(kinds) == ["audio", "audio", "subtitle", "subtitle", "video"]
+
+
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
 def test_a_playlist_posing_as_a_video_opens_nothing_else(tmp_path):
     from vt.capture import probe_duration
@@ -256,7 +375,7 @@ def test_every_file_is_opened_with_the_allowed_formats():
     for f in (Path(__file__).parents[1] / "vt").glob("*.py"):
         for n, line in enumerate(f.read_text("utf-8").splitlines(), 1):
             at = f"{f.name}:{n}"
-            assert not re.search(r'(?<!FF_IN, )"-i", (str\((?!index)|a\.input)', line), at
+            assert not re.search(r'(?<!FF_IN, )(?<!FF_SRT, )"-i", (str\((?!index)|a\.input)', line), at
             assert '["ffprobe", "-' not in line and not re.search(r"av\.open\([^)]*\)\)", line), at
 
 
@@ -313,6 +432,20 @@ def test_nothing_is_lost_when_a_file_cannot_go_back(tmp_path, monkeypatch):
     monkeypatch.undo()
     t.restore_videos(v, e["id"], vs)
     assert (v.root / "library" / f"{VID}.mp4").exists() and not t.entries()
+
+
+def test_a_file_the_entry_does_not_name_is_kept(tmp_path):
+    vs = Vaults(tmp_path / "data")
+    v = vs.main
+    v.library.register(VID, title="x", media=f"/media/lib/{VID}.mp4")
+    (v.root / "library").mkdir(exist_ok=True)
+    (v.root / "library" / f"{VID}.mp4").write_bytes(b"x")
+    t = Trash(v.root, main=True)
+    e = t.videos(v, [VID])
+    extra = t.dir / e["id"] / "files" / "library" / "otro.txt"
+    extra.write_text("x")
+    assert t.restore_videos(v, e["id"], vs) == [VID]
+    assert extra.exists() and t.entries()[0]["files"] == ["library/otro.txt"]
 
 
 @pytest.mark.skipif(os.name != "nt", reason="uniones de Windows")

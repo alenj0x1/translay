@@ -258,7 +258,7 @@ def test_zeroed_auth_fails_closed_and_never_revives_an_old_copy(tmp_path):
     assert Auth(tmp_path / "auth.json", vs).broken
 
 
-def test_vault_restored_from_backup_comes_back_private(tmp_path):
+def test_vault_restored_from_backup_keeps_the_access_of_this_computer(tmp_path):
     from vt.auth import Auth
     from vt.vaults import Vaults
 
@@ -267,12 +267,14 @@ def test_vault_restored_from_backup_comes_back_private(tmp_path):
     auth = Auth(tmp_path / "auth.json", vs)
     auth.set_vault_access("ciencia", "publica", "ver")
     auth.set_vault_access("ciencia", "clave", "importar", "secreta1")
+    vs.update("ciencia", icon="star")
     meta = sci.root / "vault.json"
+    assert "access" not in meta.read_text("utf-8")  # ni el acceso ni el hash de su contraseña van en la carpeta
     zero(meta, 400)
     vs = Vaults(tmp_path)
     v = vs.get("ciencia")
     assert v.name == "Ciencia"  # nombre, color e ícono vuelven del respaldo…
-    assert v.meta["access"]["mode"] == "privada" and "pw" not in v.meta["access"]  # … el acceso no: queda cerrado
+    assert (v.meta["access"]["mode"], v.meta["access"]["perm"]) == ("clave", "importar")  # … y el acceso, de libraries.json
     assert not Auth(tmp_path / "auth.json", vs).access(_req()).any
 
 

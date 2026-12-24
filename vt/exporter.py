@@ -58,7 +58,7 @@ from pathlib import Path
 import numpy as np
 
 from . import clean, events, i18n, jsonio, langs
-from .clean import FF_IN
+from .clean import FF_IN, FF_SRT
 from .audiofx import read_wav, resample, time_stretch
 from . import diag
 
@@ -699,7 +699,7 @@ class Exporter:
         ttitle = ttitle[:1].upper() + ttitle[1:]
         cmd = [*FF_IN, "-i", str(media), *FF_IN, "-i", str(es)]
         for f, _ in subs:
-            cmd += [*FF_IN, "-i", str(f)]
+            cmd += [*FF_SRT, "-i", str(f)]
         cmd += ["-map", "0:v:0", "-map", "1:a", "-map", "0:a?", "-map", "2", "-map", "3",
                 *(video_args(height, burn) if height or burn else ["-c:v", "copy"]), "-c:a:0", "copy",
                 "-c:a:1", "aac", "-b:a:1", f"{ORIG_TRACK_KBPS[quality]}k", "-c:s", "mov_text",

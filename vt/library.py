@@ -89,7 +89,7 @@ class Library:
             # primero una copia de lo dañado; recién con la rearmada guardada se reemplaza. Si guardar falla (disco
             # lleno, tomado), los dañados siguen ahí y el próximo arranque lo vuelve a intentar
             aside = jsonio.set_aside([f for f in (path, bak) if f.exists()], copy=True)
-            self.data = rebuild(path.parent)
+            self.data = clean.library(rebuild(path.parent))
             self.save()
             bak.unlink(missing_ok=True)  # el dañado (su copia quedó aparte)
             n = len(self.data["videos"])

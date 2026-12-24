@@ -133,7 +133,7 @@ If you start with `--host 0.0.0.0`, the server already listens on all addresses 
 | What | How | Where |
 | --- | --- | --- |
 | Owner password | scrypt (N = 2¹⁴, r = 8, p = 1) with a random 16-byte salt | `data/auth.json` |
-| Each library's password | scrypt, same as the owner's | that library's `vault.json` |
+| Each library's password | scrypt, same as the owner's | `data/libraries.json` (the Main library's, in `data/vault.json`) |
 | Session tokens | SHA-256 of the token | `data/auth.json` |
 | API keys | SHA-256 of the key; shown in full only once | `data/auth.json` |
 | Webhook secrets | In plain text (needed for signing) | `data/webhooks.json` |

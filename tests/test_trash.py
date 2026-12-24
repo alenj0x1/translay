@@ -126,7 +126,8 @@ def test_restored_vault_does_not_clobber_a_new_one():
         _video(old, "yt_ggggggggggg")
         old.library.save()
         vs.remove(old.id, delete_files=True)
-        new = vs.create("Ciencia")
+        new = vs.create("Ciencia", str(old.root))
+        assert new.id != old.id  # una clave de API de la vieja no abre la nueva
         _video(new, "yt_hhhhhhhhhhh")
         new.library.save()
         (entry,) = Trash(vs.main.root, main=True).entries()

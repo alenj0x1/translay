@@ -256,8 +256,10 @@ class Trash:
                     c["items"].append(vid)
         lib.save()
         # nada se borra con archivos adentro: tampoco los que la entrada no nombraba
-        left += [f for p in (d / "files").rglob("*") if p.is_file()
-                 and not any((f := p.relative_to(d / "files").as_posix()) == x or f.startswith(x + "/") for x in left)]
+        for p in (d / "files").rglob("*"):
+            f = p.relative_to(d / "files").as_posix()
+            if p.is_file() and not any(f == x or f.startswith(x + "/") for x in left):
+                left.append(f)
         if left:  # en uso ahora: la entrada queda con lo que falta, para no perderlo
             e.update(files=left, videos={}, collections=[], memberships={}, title=e["title"] + " (" + i18n.t("archivos pendientes") + ")")
             _write_json(d / "entry.json", e)
