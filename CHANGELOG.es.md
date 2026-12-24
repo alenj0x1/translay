@@ -4,6 +4,12 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Rendimiento
+
+- Pasada final: volver a doblar las frases tarda cerca de un quinto menos en tarjetas NVIDIA (24 frases, de 21,0 a 16,9 s con una RTX 4060). El reloj de la tarjeta ahora tampoco baja con la voz, no solo con el modelo.
+
 ## 1.18.4 · 2026-12-23
 
 ### Arreglado

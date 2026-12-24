@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Performance
+
+- Final pass: dubbing the sentences again takes about a fifth less time on NVIDIA cards (24 sentences, from 21.0 to 16.9 s on an RTX 4060). The card's clock now stays up for the voice too, not only for the model.
+
 ## 1.18.4 · 2026-12-23
 
 ### Fixed

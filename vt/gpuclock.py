@@ -1,10 +1,11 @@
-"""La tarjeta NVIDIA a su velocidad mientras el modelo del agente trabaja.
+"""La tarjeta NVIDIA a su velocidad mientras trabaja la pasada final (el modelo del agente y la voz).
 
 El driver elige el reloj según la carga que ve, y las tandas cortas de llama-server por Vulkan no le parecen carga:
 una RTX 4060 leía y escribía a ~1.600 MHz pudiendo ir a ~2.700, y nvidia-smi daba «en reposo» como motivo
 (tools/lab/revise_speed.py). `with hold():` abre un dispositivo D3D11 mínimo en la tarjeta y pide lo mismo que los
 juegos con baja latencia (NvAPI_D3D_SetSleepMode con lowLatencyBoost): no bajar el reloj mientras exista. No guarda nada
-en la configuración del driver y termina al salir del bloque, o solo si la app se cierra.
+en la configuración del driver y termina LINGER_S después del último bloque (la voz se pide frase por frase, y abrirlo
+cuesta 0,4 s), o solo si la app se cierra.
 
 Solo Windows con NVIDIA; en cualquier otro equipo, o si algo falla, no hace nada: el trabajo sigue a la velocidad que
 elija el driver.
@@ -107,18 +108,36 @@ class _Boost:
             self.device = None
 
 
+LINGER_S = 2.0
 _lock = threading.Lock()
 _holders = 0
 _boost: _Boost | None = None
+_timer: threading.Timer | None = None
 _unavailable = False  # este equipo no puede (sin NVIDIA, otro sistema): no se vuelve a intentar
+
+
+def _expire():
+    """Suelta el pedido si nadie lo está usando."""
+    global _boost
+    with _lock:
+        if _holders or not _boost:
+            return
+        done, _boost = _boost, None
+        try:
+            done.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 @contextmanager
 def hold():
-    """La tarjeta no baja su reloj durante el bloque. Varios a la vez comparten el mismo pedido."""
-    global _holders, _boost, _unavailable
+    """La tarjeta no baja su reloj durante el bloque. Varios a la vez, o seguidos, comparten el mismo pedido."""
+    global _holders, _boost, _unavailable, _timer
     with _lock:
         _holders += 1
+        if _timer:
+            _timer.cancel()
+            _timer = None
         if _boost is None and not _unavailable:
             try:
                 if sys.platform != "win32":
@@ -132,8 +151,6 @@ def hold():
         with _lock:
             _holders -= 1
             if not _holders and _boost:
-                done, _boost = _boost, None
-                try:
-                    done.close()
-                except Exception:  # noqa: BLE001
-                    pass
+                _timer = threading.Timer(LINGER_S, _expire)
+                _timer.daemon = True
+                _timer.start()

@@ -29,7 +29,7 @@ import time
 import queue as _queue
 from pathlib import Path
 
-from . import diag, hardware
+from . import diag, gpuclock, hardware
 from .syllables import count as syllables
 
 TIGHT = 1.15       # a su ritmo dura más que esto × su espacio: se acorta. Hasta ×1,15 el motor la dice algo más rápido
@@ -296,7 +296,10 @@ class Fitter:
 
     def _voice(self, fn, *a, **kw):
         self._wait()
-        return self.tts_exec.submit(self.res.run, ("tts",), partial(fn, *a, **kw)).result()
+        # la voz también rinde más con el reloj sostenido: 24 frases, de 21,0 a 16,9 s (vt/gpuclock.py)
+        cuda = getattr(getattr(self.dubber, "tts", None), "device", "") == "cuda"
+        with gpuclock.hold() if cuda else contextlib.nullcontext():
+            return self.tts_exec.submit(self.res.run, ("tts",), partial(fn, *a, **kw)).result()
 
     def enabled(self) -> bool:
         return bool(self.prefs.values.get("dub_fit", True)) and self.dubber is not None
