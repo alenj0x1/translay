@@ -2,7 +2,7 @@
   "name": "translay-docs",
   "private": true,
   "type": "module",
-  "version": "1.18.5",
+  "version": "1.18.6",
   "license": "MIT",
   "description": "Documentación de Translay en inglés y español (Astro + Starlight)",
   "scripts": {
