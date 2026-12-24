@@ -202,8 +202,8 @@ def dubber():
 def test_the_voice_remembers_what_it_said(tr, dubber):
     from vt.processor import Processor
     p = Processor.__new__(Processor)
-    p.dubber, p.res, p.tts_exec = dubber, SimpleNamespace(run=lambda parts, fn, *a: fn(*a)), ThreadPoolExecutor(1)
-    p.notify, p._url = (lambda m: None), (lambda vid, path: path)
+    p.dubber, p.res, p.tts_exec = dubber, SimpleNamespace(run_queued=lambda parts, fn, *a: fn(*a)), ThreadPoolExecutor(1)
+    p.notify, p._url, p.focus = (lambda m: None), (lambda vid, path: path), {"vid": None, "t": 0.0}
     seg = tr.segments[1]
     job = p._dub(tr, VID, seg, None, set())
     assert dubber.tts.asked.wait(5)

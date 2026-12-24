@@ -41,7 +41,7 @@ function renderPerf() {
   PERF_HW.querySelector(".pref-ctl").replaceChildren(el("div", { class: "hwchips" },
     chip("monitor", g ? g.name.replace(/^NVIDIA (GeForce )?/, "") : t("Sin GPU NVIDIA"),
       g ? (g.unified ? t("{total} de memoria unificada · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) })
-        : t("{total} de VRAM · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) }))
+        : t("{total} de VRAM · {free} libres", { total: gb(g.vram_total_mb), free: gb(g.vram_free_mb || 0) }) + (g.temp_c ? ` · ${g.temp_c} °C` : ""))
         : t("Se usa la CPU")),
     chip("library", t("{size} de RAM", { size: gb(hw.ram.total_mb || 0) }), t("{size} libres ahora", { size: gb(hw.ram.available_mb || 0) })),
     chip("spark", hw.cpu.name.replace(/\(R\)|\(TM\)|CPU|@.*$/g, "").replace(/\s+/g, " ").trim(),
@@ -57,7 +57,7 @@ function renderPerf() {
         p ? el("span", { class: `pstate ${p.state}` }, icon(STATE_ICON[p.state]), p.state_label) : null),
       el("p", { text: extra || p.desc }),
       p ? el("div", { class: "pcard-facts" },
-        el("span", {}, icon("clock"), p.speed ? t("{min} min de video → ~{time}", { min: perf.minutes, time: fmtMinutes(perf.minutes / p.speed + (p.minutes_per_10 - 10 / p.speed)) }) : "—"),
+        el("span", {}, icon("clock"), p.speed ? t("{min} min de video → ~{time}", { min: perf.minutes, time: fmtMinutes(perfMinutes(d, p)) }) : "—"),
         el("span", {}, icon(p.live ? "play" : "x"), p.live ? (p.wait_s ? t("En vivo, empieza en ~{s} s", { s: Math.ceil(p.wait_s) }) : t("En vivo")) : t("Solo en la cola")),
         el("span", {}, icon(p.voice ? "speaker" : "comment"), p.voice ? t("Con voz en {lang}", { lang: langName(targetLang()) }) : t("Solo subtítulos"))) : null,
       d.active === id ? el("span", { class: "pcard-tag", text: t("En uso") }) : null);
@@ -90,6 +90,7 @@ function renderPerf() {
   };
   const opt = (k) => (prefsSchema.find((p) => p.key === k)?.options || []).map(([v]) => v);
   PERF_LIMITS.querySelector(".pref-ctl").replaceChildren(el("div", { class: "set-rows" }, ...[
+    gpuLevelRow(d),
     g ? limitRow("vram_mb", "VRAM", t("Memoria de la GPU que puede usar Translay (total: {total}). El perfil automático elige modelos compatibles.", { total: gb(g.vram_total_mb) }),
       g.vram_total_mb, gb, opt("limit_vram_mb")) : null,
     limitRow("ram_mb", "RAM", t("Límite de memoria para Translay y su proceso de voz (total: {total}). El exceso se pagina al disco.", { total: gb(hw.ram.total_mb || 0) }),
@@ -104,6 +105,46 @@ function renderPerf() {
       icon(a.level === "bad" ? "x" : a.level === "info" ? "reload" : "clock"), el("span", { text: a.text }))))
     : el("div", { class: "alert ok" }, icon("check"), el("span", { text: d.live.tts_count
       ? t("Todo en orden. La voz tarda ~{s} s por frase.", { s: d.live.tts_p50 }) : t("Todo en orden para este equipo.") })));
+}
+
+// lo que tarda un perfil con un video de perf.minutes, según el uso elegido para la tarjeta
+function perfMinutes(d, p, level = d.gpu_level) {
+  return perf.minutes / (p.speed * (level ? d.gpu_levels[level].speed : 1)) + (p.minutes_per_10 - 10 / p.speed);
+}
+
+// Uso de la tarjeta gráfica: el deslizador y lo que implica cada nivel, que cambia mientras se mueve
+function gpuLevelRow(d) {
+  if (!d.gpu_level) return null;
+  if (perf.level?.querySelector(".rg.drag")) return perf.level;  // se está moviendo: el aviso periódico no lo reemplaza
+  const p = d.profiles.find((x) => x.id === d.active) || d.profiles[0];
+  const names = { 1: t("Mínimo"), 2: t("Bajo"), 3: t("Equilibrado"), 4: t("Alto"), 5: t("Máximo") };
+  const how = {
+    1: t("Hace pausas entre cada paso, salvo en el video que estás viendo."),
+    2: t("Trabaja sin pausas, sin subir la velocidad."),
+    3: t("Sube la velocidad y la baja al llegar a {n} °C.", { n: d.gpu_levels[3].top }),
+    4: t("Sube la velocidad y la baja al llegar a {n} °C.", { n: d.gpu_levels[4].top }),
+    5: t("Mantiene la velocidad más alta todo el tiempo."),
+  };
+  const bar = el("i");
+  const load = el("strong"), time = el("strong"), temp = el("strong"), text = el("p", { class: "gl-how" });
+  const slider = rangeRow({ ...prefsSchema.find((x) => x.key === "gpu_level"), names, onShow: (x) => {
+    const g = d.gpu_levels[x];
+    bar.style.width = `${g.load}%`;
+    load.textContent = `~${g.load} %`;
+    time.textContent = `~${fmtMinutes(perfMinutes(d, p, x))}`;
+    temp.textContent = `${g.temp}–${g.peak} °C`;
+    text.textContent = how[x];
+  } });
+  const fact = (ic, label, value, extra) => el("div", { class: "gl-fact" }, el("span", {}, icon(ic), label), value, extra);
+  perf.level = el("div", { class: "set-row gpu-level" },
+    el("div", { class: "set-text" }, el("strong", { text: t("Uso de la tarjeta gráfica") }), text),
+    el("div", { class: "set-ctl" }, slider),
+    el("div", { class: "gl-facts" },
+      fact("spark", t("Capacidad en uso"), load, el("div", { class: "gl-bar" }, bar)),
+      fact("clock", t("{n} min de video", { n: perf.minutes }), time),
+      fact("sun", t("Temperatura"), temp)),
+    el("small", { class: "gl-note", text: t("Estimaciones medidas en una RTX 4060. Cambian con tu tarjeta y su ventilación.") }));
+  return perf.level;
 }
 
 function fmtMinutes(m) {

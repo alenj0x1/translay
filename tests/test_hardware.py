@@ -48,13 +48,13 @@ def test_emulated_without_gpu(monkeypatch):
 
 def test_nvidia_smi_parsing(monkeypatch):
     class Out:
-        stdout = "NVIDIA GeForce GTX 1650, 4096, 512, 3584, 552.22, 7.5, 0\n"
+        stdout = "NVIDIA GeForce GTX 1650, 4096, 512, 3584, 552.22, 7.5, 0, 61.28\n"
 
     monkeypatch.setattr(hardware.shutil, "which", lambda n: "nvidia-smi")
     monkeypatch.setattr(hardware.subprocess, "run", lambda *a, **k: Out())
     g = hardware._nvidia_smi()
     assert g == [{"index": 0, "name": "NVIDIA GeForce GTX 1650", "vram_total_mb": 4096, "vram_used_mb": 512,
-                  "vram_free_mb": 3584, "driver": "552.22", "compute_cap": "7.5", "util": 0}]
+                  "vram_free_mb": 3584, "driver": "552.22", "compute_cap": "7.5", "util": 0, "temp_c": 61}]
 
 
 # ------------------------------------------------------------------ memoria unificada (DGX Spark / GB10)

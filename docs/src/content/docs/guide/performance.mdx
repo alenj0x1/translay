@@ -61,9 +61,20 @@ They are not estimates: they were measured through the same path as the queue, o
 
 How much of the machine Translay may use. They are useful for leaving room for other programs.
 
+- **Graphics card use**: how hard an NVIDIA card works, from Minimum to Maximum. It starts at Balanced. As you move it, you see the capacity in use, how long a video takes and the temperature to expect.
 - **VRAM**: the automatic profile picks models that fit within that limit.
 - **RAM**: memory cap for Translay and its voice process combined. What doesn't fit is moved to disk (slower, but it doesn't crash).
 - **CPU threads**: how many it can use.
+
+| Level | What it does |
+|---|---|
+| Minimum | Pauses between steps, except for the video you're watching |
+| Low | Works without pauses, without raising the card's speed |
+| Balanced | Raises the speed and lowers it at 60 °C |
+| High | Raises the speed and lowers it at 65 °C |
+| Maximum | Keeps the highest speed all the time |
+
+Graphics card use appears on Windows with a dedicated NVIDIA card. It applies immediately, even halfway through a video.
 
 RAM and threads apply immediately, without restarting. On Windows they use a *Job Object* (the same mechanism containers use) and don't require administrator permissions. In Docker, the container's `--memory` and `--cpus` are used.
 

@@ -18,6 +18,25 @@ def run(t):
     t.check("«Silenciar las otras apps al grabar una ventana» está, apagada",
             page.evaluate("!!document.querySelector('#pref-rec_mute_others') && prefs.rec_mute_others === false"))
 
+    # el uso de la tarjeta: el servidor de prueba no tiene, así que se muestra la fila como con una
+    import json
+
+    page.evaluate("openPrefs('rendimiento')")
+    t.wait(lambda: page.evaluate("!!perf.data"), 10, "los datos de Rendimiento")
+    slider = page.get_by_role("slider", name="Uso de la tarjeta gráfica")
+    t.check("sin tarjeta no se ofrece su uso", slider.count() == 0)
+    page.evaluate("clearInterval(perf.timer); perfUpdate({ ...perf.data, gpu_level: 3 })")
+    facts = page.locator(".gl-facts")
+    t.check("el uso de la tarjeta empieza equilibrado", slider.get_attribute("aria-valuetext") == "Equilibrado", facts.inner_text())
+    middle = facts.inner_text()
+    slider.press("ArrowRight")
+    t.check("al subirlo cambian las estimaciones", facts.inner_text() != middle and slider.get_attribute("aria-valuetext") == "Alto",
+            facts.inner_text())
+    t.wait(lambda: json.loads((t.server.data / "prefs.json").read_text(encoding="utf-8")).get("gpu_level") == 4, 8,
+           "el uso de la tarjeta guardado")
+    slider.press("End")
+    t.check("la tecla Fin lo lleva al máximo", slider.get_attribute("aria-valuetext") == "Máximo", facts.inner_text())
+
     # el informe de diagnóstico, con un clic real; el servidor de prueba lo guarda en la carpeta de la corrida
     page.evaluate("openPrefs('rendimiento')")
     button = page.get_by_role("button", name="Guardar informe")

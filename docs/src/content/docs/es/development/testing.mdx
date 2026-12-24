@@ -254,7 +254,7 @@ python tools/lab/timed_dub.py --data C:/Users/yo/Videos/Translay --videos yt_Sxd
 | `ballast.py` | Ocupa VRAM con la API del driver de CUDA (ctypes, sin torch) para que solo quede la del lab, con el mismo escritorio encima. Si el lab no alcanza, el driver desborda a memoria compartida, igual que en esa tarjeta. |
 | `vt/limits.py` | *Job Object* de Windows: tope duro de memoria residente por proceso (sin permisos de administrador) y afinidad a N hilos; el proceso de voz lo hereda. |
 | `bench.py` | El camino de la cola con una configuración (modelo, precisión, beam, traductor, voz, pasos, dispositivo). Mide velocidad (segundos de video por segundo de reloj), espera para ver en vivo, cálculo y espera de turno por etapa, voz p50/p95, carga de cada modelo, pico de VRAM, error de palabras y personas acertadas. |
-| `queue_speed.py` | La cola de la app con el comienzo de un video, con y sin el reloj de la tarjeta sostenido, en rondas que van y vuelven: segundos, voz por frase, reloj, temperatura y, con `--frames`, qué tan fluida queda una animación en pantalla. |
+| `queue_speed.py` | La cola de la app con el comienzo de un video, con y sin el reloj de la tarjeta sostenido o con cada nivel de uso de la tarjeta (`--arms 1,2,3,4,5`), en rondas que van y vuelven: segundos, voz por frase, reloj, qué parte de la tarjeta se usó, temperatura (`--cool 50` espera a que la tarjeta se enfríe antes de cada una) y, con `--frames`, qué tan fluida queda una animación en pantalla. |
 | `run.py` | Corre cada configuración en cada lab y deja un JSON por prueba y `resumen.md` en `data/labs/<corrida>/`. |
 
 ```sh

@@ -61,9 +61,20 @@ No son estimaciones: se midieron con el mismo camino que la cola, en equipos emu
 
 Cuánto del equipo puede usar Translay. Sirven para dejarle espacio a otros programas.
 
+- **Uso de la tarjeta gráfica**: cuánto trabaja una tarjeta NVIDIA, de Mínimo a Máximo. Empieza en Equilibrado. Al moverlo ves la capacidad en uso, cuánto tarda un video y la temperatura esperada.
 - **VRAM**: el perfil automático elige modelos que entren en ese límite.
 - **RAM**: tope de memoria para Translay y su proceso de voz juntos. Lo que no entra se pasa al disco (más lento, pero no se cae).
 - **Hilos de la CPU**: cuántos puede usar.
+
+| Nivel | Qué hace |
+|---|---|
+| Mínimo | Hace pausas entre cada paso, salvo en el video que estás viendo |
+| Bajo | Trabaja sin pausas, sin subir la velocidad de la tarjeta |
+| Equilibrado | Sube la velocidad y la baja al llegar a 60 °C |
+| Alto | Sube la velocidad y la baja al llegar a 65 °C |
+| Máximo | Mantiene la velocidad más alta todo el tiempo |
+
+El uso de la tarjeta gráfica aparece en Windows con una tarjeta NVIDIA dedicada. Se aplica al momento, incluso a mitad de un video.
 
 La RAM y los hilos se aplican al momento, sin reiniciar. En Windows usan un *Job Object* (el mismo mecanismo de los contenedores) y no piden permisos de administrador. En Docker se usan `--memory` y `--cpus` del contenedor.
 

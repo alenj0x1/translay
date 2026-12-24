@@ -690,7 +690,7 @@ class Processor:
                 if stop(lo, seg["start"]):
                     return False  # se saltó a otra parte: se retoma desde ahí
                 if not seg.get("translation") and tr.translates:
-                    es = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
+                    es = self.gpu.submit(self._turn(vid), ("mt",), tx, seg["text"]).result()
                     tr.set_translation(seg["id"], es, mt_name, key[3])  # si la escribiste a mano mientras tanto, queda la tuya
                     if not seg.get("translation"):
                         continue  # la frase ya no existe (se rehizo mientras se traducía)
@@ -709,7 +709,7 @@ class Processor:
             for ev in events:
                 if not isinstance(ev, Segment):
                     continue
-                es = self.gpu.submit(self.res.run, ("mt",), tx, ev.text).result() if tr.translates else None
+                es = self.gpu.submit(self._turn(vid), ("mt",), tx, ev.text).result() if tr.translates else None
                 if moved():  # cambió mientras se traducía: ni la frase ni su tramo valen
                     return
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, es, mt_name)
@@ -741,7 +741,7 @@ class Processor:
         def end_span(abort=False):
             if st._started:
                 fn = st.abort if abort else st.flush
-                handle(self.gpu.submit(self.res.run, ("asr",), fn).result())
+                handle(self.gpu.submit(self._turn(vid), ("asr",), fn).result())
             st.reset(0.0)
 
         # primero desde `start` hasta el final; después lo que quedó antes de `start`
@@ -777,7 +777,7 @@ class Processor:
                 st.feed(pos, audio[a:b])
                 pos = min(lim, b / SR)
                 if st.ready():
-                    handle(self.gpu.submit(self.res.run, ("asr",), st.step).result())
+                    handle(self.gpu.submit(self._turn(vid), ("asr",), st.step).result())
                 self.res.touch()
                 if time.time() - self._last_note > 2:
                     self._last_note = time.time()
@@ -853,6 +853,10 @@ class Processor:
                        **({"reset": True} if reset else {})})
         self.notify({"type": "library_changed"})
 
+    def _turn(self, vid: str):
+        """Cómo usa la GPU un video de la cola: con los descansos que pida Rendimiento, salvo el que se está viendo."""
+        return self.res.run if self.focus["vid"] == vid else self.res.run_queued
+
     def _dub(self, tr, vid, seg, orig_db, inflight: set, voice_end: list | None = None):
         if orig_db is not None:
             seg["orig_db"] = round(orig_db, 1)
@@ -861,7 +865,7 @@ class Processor:
         def job():
             t0 = time.perf_counter()
             try:
-                info = self.res.run(("tts",), self.dubber.synthesize, tr, seg, seg.get("orig_db"))
+                info = self._turn(vid)(("tts",), self.dubber.synthesize, tr, seg, seg.get("orig_db"))
             except Exception as e:  # una frase que falla no tumba el video: queda sin voz y se reintenta
                 print(f"[cola] voz {seg['start']:.0f}s falló: {e}", flush=True)
                 return

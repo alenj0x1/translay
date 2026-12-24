@@ -296,7 +296,7 @@ class Fitter:
 
     def _voice(self, fn, *a, **kw):
         self._wait()
-        return self.tts_exec.submit(self.res.run, ("tts",), partial(fn, *a, **kw)).result()
+        return self.tts_exec.submit(self.res.run_queued, ("tts",), partial(fn, *a, **kw)).result()
 
     def enabled(self) -> bool:
         return bool(self.prefs.values.get("dub_fit", True)) and self.dubber is not None
@@ -784,7 +784,7 @@ class Fitter:
             src = [rows[k][0]["text"] for k in part for _ in range(len(rows[k][1]) + 1)]
             tgt = [t for k in part for t in [rows[k][0]["translation"]] + rows[k][1]]
             self._wait(cancelled)
-            got = self.gpu.submit(self.res.run, ("mt",), partial(self.translator.score, src, tgt, src=tr.lang)).result()
+            got = self.gpu.submit(self.res.run_queued, ("mt",), partial(self.translator.score, src, tgt, src=tr.lang)).result()
             if not got or len(got) != len(tgt):
                 continue
             i = 0

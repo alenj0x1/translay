@@ -4,6 +4,22 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Added
+
+- You choose how hard your graphics card works, in Ajustes › Rendimiento › Uso de la tarjeta gráfica (Settings › Performance › Graphics card use). The slider goes from Mínimo (Minimum) to Máximo (Maximum), and as you move it you see how much of the card is in use, how long a video takes and the temperature to expect. It applies at once, even halfway through a video. On Windows, with a dedicated NVIDIA card.
+- Performance shows the graphics card's temperature.
+- In every settings slider, the Home and End keys jump to its lowest and highest value.
+
+### Changed
+
+- The card now works at Equilibrado (Balanced) unless you choose otherwise: it slows down on reaching 60 °C, so it runs cooler than in 1.18.7 and takes a bit longer. 4 minutes of an interview take 150 s, against 118 at Máximo and 197 before the card's speed was raised (RTX 4060).
+
+### Fixed
+
+- Letters such as g, p and q were cut off at the bottom in the dropdown lists.
+
 ## 1.18.7 · 2026-12-23
 
 ### Performance

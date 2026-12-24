@@ -210,6 +210,22 @@
 .rg:hover .rg-thumb, .rg:focus-visible .rg-thumb { transform: scale(1.12); }
 .rg.drag .rg-thumb { transform: scale(1.2); }
 .rg-val { min-width: 44px; text-align: right; font: 600 var(--fs-sm)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); }
+/* uso de la tarjeta gráfica (web/js/perf.js · gpuLevelRow): lo que implica el nivel, debajo del deslizador */
+.gpu-level .rg { min-width: 300px; }
+.gpu-level .rg-val { min-width: 84px; }
+.gl-facts { flex: 1 1 100%; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: var(--s3) var(--s5); }
+.gl-fact { display: grid; align-content: start; gap: 6px; min-width: 0; font: 600 var(--fs-md)/1.3 var(--font); font-variant-numeric: tabular-nums; }
+.gl-fact > span { display: flex; align-items: center; gap: 6px; font: 500 var(--fs-xs)/1.3 var(--font); color: var(--fg-muted); }
+.gl-fact svg { flex: none; width: 13px; height: 13px; }
+.gl-bar { height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.gl-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .2s ease-out; }
+.gl-note { flex: 1 1 100%; font: 500 var(--fs-xs)/1.4 var(--font); color: var(--fg-muted); }
+@media (max-width: 640px) {
+  .gpu-level > .set-ctl { flex: 1 1 100%; }
+  .gpu-level .rg { width: 100%; min-width: 0; }
+  .gl-facts { grid-template-columns: 1fr 1fr; }
+  .gl-fact:first-child { grid-column: 1 / -1; }
+}
 
 /* color de énfasis: cada muestra muestra cómo se ve en claro (pastel, arriba a la izquierda) y en oscuro */
 .vcolor.split { overflow: hidden; background: none; }

@@ -146,7 +146,7 @@ def test_a_job_in_progress_starts_over_instead_of_mixing_both(tmp_path):
     p = Processor.__new__(Processor)
     p.asr, p.store, p.library, p.vaults = Asr(), store, Lib(media="x", duration=20), None
     p.gpu, p.tts_exec, p.dubber, p.screen, p.notify = Now(), Now(), None, None, lambda m: None
-    p.res = type("R", (), {"run": staticmethod(lambda need, fn, *a: fn(*a)), "touch": staticmethod(lambda: None)})()
+    p.res = type("R", (), {"run_queued": staticmethod(lambda need, fn, *a: fn(*a)), "touch": staticmethod(lambda: None)})()
     p.translator = type("T", (), {"translate": staticmethod(lambda *a, **k: ""), "name_for": staticmethod(lambda c: "m")})()
     p.data, p.focus, p.current, p.careful = {"jobs": [{"id": VID, "state": "procesando"}], "paused": False}, {"vid": None, "t": 0}, VID, False
     p._last_note, p._broadcast, p.root = 0, lambda: None, tmp_path

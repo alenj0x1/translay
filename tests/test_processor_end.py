@@ -57,7 +57,7 @@ def job(tmp_path, monkeypatch):
                           store=store, screen=None, asr=None, gpu=ThreadPoolExecutor(1), _last_note=time.time(),
                           translator=NS(prepare=lambda lang: None, name_for=lambda lang: "opus",
                                         translate=lambda s, glossary=None, src="en": "auto"),
-                          res=NS(run=lambda w, f, *a: f(*a), touch=lambda: None),
+                          res=NS(run_queued=lambda w, f, *a: f(*a), touch=lambda: None),
                           notify=(sent if sent is not None else []).append, focus={"vid": None, "t": 0},
                           dubber=NS(identify=lambda *a: 1, relabel=lambda tr: [], loudness=lambda a: None, tts=NS(engine="e")),
                           _load_audio=lambda v: np.zeros(12 * 16000, np.float32), _vault=lambda v: None,

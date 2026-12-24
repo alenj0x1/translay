@@ -6,7 +6,6 @@ import os
 import re
 import threading
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
@@ -22,7 +21,7 @@ from .translate import MODELS as MT_MODELS, Translators
 from .prefs import Prefs
 from .processor import Processor
 from .exporter import Exporter
-from .resources import Resources
+from .resources import Resources, Turn
 from .vaults import Vaults
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -158,7 +157,7 @@ def _main():
     if prefs.translating:  # al solo transcribir, el traductor no se carga (se prepara al volver a traducir)
         print(f"Preparando traductor {translator.name}…", flush=True)
         translator.translate("Warm up.")
-    gpu = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gpu")  # un solo hilo usa la GPU
+    gpu = Turn("gpu")  # un solo hilo usa la GPU
     # bibliotecas (vt/vaults.py): Principal es data/; las demás, cada una en su carpeta
     vaults = Vaults(DATA)
     for vault in vaults.all():
@@ -330,7 +329,7 @@ def _main():
         tts = TTSClient(a.voice, a.device, lazy=True)  # el proceso de voz arranca al primer uso
         dubber = Dubber(tts, DATA)
         dubber.tts_params = {"num_step": prof["steps"] or 16}
-    tts_exec = ThreadPoolExecutor(max_workers=1, thread_name_prefix="tts")
+    tts_exec = Turn("tts")
     info = {"model": a.model, "device": "GPU" if a.device == "cuda" else a.device.upper(),
             "translator": translator.name, "voice": a.voice, "profile": active,
             "langs": {c: langs.name(c) for c in langs.SOURCES}}  # idiomas que se reconocen (la vista los nombra)
@@ -355,9 +354,13 @@ def _main():
     # con memoria unificada «pasar a la RAM» no libera nada: se duerme directo al cerrar la voz (2 min)
     res = Resources(asr, translator, tts, on_change=lambda st: notify({"type": "power", "state": st}),
                     idle_s=120 if unified else 45)
-    if a.device == "cuda" and not unified:
-        from . import gpuclock
+    from . import gpuclock
 
+    gpuclock.set_level(prefs.values["gpu_level"])
+    prefs.listeners.append(lambda key, value: gpuclock.set_level(value) if key == "gpu_level" else None)
+    res.rest = gpuclock.rest
+    gpu.res = tts_exec.res = res
+    if a.device == "cuda" and not unified:
         res.clock = gpuclock.hold  # reconocer, traducir y dar voz, en la cola y al ver un video
     # arranca en reposo: la preparación cargó los modelos para verificarlos; vuelven a la RAM
     asr.unload()

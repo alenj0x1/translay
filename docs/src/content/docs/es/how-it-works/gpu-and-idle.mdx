@@ -42,9 +42,17 @@ El [resumen](../summary/) toma un turno más largo: `Resources.exclusive` tiene 
 
 ## El reloj de la tarjeta
 
-Las tandas cortas por turnos no le parecen carga al driver de NVIDIA: informaba la tarjeta en reposo y dejaba una RTX 4060 a unos 1.500 MHz de sus 2.700 mientras la cola trabajaba. En una tarjeta dedicada, cada turno (reconocer, traducir y la voz) pide que el reloj no baje (`Resources.clock`, `vt/gpuclock.py`; cómo lo pide está en [la pasada final](../agent/)). El pedido se suelta 2 s después del último turno.
+Las tandas cortas por turnos no le parecen carga al driver de NVIDIA: informaba la tarjeta en reposo y dejaba una RTX 4060 a unos 1.500 MHz de sus 2.700 mientras la cola trabajaba. En una tarjeta dedicada, cada turno (reconocer, traducir y la voz) puede pedir que el reloj no baje (`Resources.clock`, `vt/gpuclock.py`; cómo lo pide está en [la pasada final](../agent/)). El pedido se suelta 2 s después del último turno.
 
-Medido con la cola de la app en 45 s de dos videos, en rondas que van y vuelven (`tools/lab/queue_speed.py`):
+Con más reloj la tarjeta también se calienta más, así que lo decide la persona con **Uso de la tarjeta gráfica** ([Rendimiento](../../guide/performance/#límites)), del 1 al 5:
+
+- **1 y 2** nunca lo piden: decide el driver. En el 1, además, la cola descansa tanto como duró cada turno (`Resources.run_queued`). Descansa sin soltar su turno y deja de descansar en cuanto alguien pide algo, así el video que estás viendo nunca espera.
+- **3 y 4** lo piden solo mientras la tarjeta está por debajo de 60 o 65 °C. Al llegar a esa temperatura se suelta el pedido, y se vuelve a hacer 3 °C más abajo. La temperatura la da el driver (NVML) una vez por segundo. Sin esa lectura no se pide nada. Es un punto para bajar la velocidad, no un límite duro: un turno largo puede pasarse unos grados.
+- **5** lo pide todo el tiempo. La protección propia de la tarjeta sigue valiendo.
+
+Un cambio rige al momento, también a mitad de un turno.
+
+Medido con el reloj siempre arriba, con la cola de la app en 45 s de dos videos, en rondas que van y vuelven (`tools/lab/queue_speed.py`):
 
 | Video | Decide el driver | Reloj arriba solo en la voz | Reloj arriba en cada turno |
 |---|---|---|---|
@@ -52,6 +60,18 @@ Medido con la cola de la app en 45 s de dos videos, en rondas que van y vuelven 
 | Sesión en vivo (2 rondas) | 29,6 s | 16,9 s | **15,4 s** |
 
 Las traducciones son las mismas. Con una animación en pantalla, antes llegaban tarde entre 2,7 y 7,4 % de sus cuadros y ahora entre 0,7 y 0,8 %, con alguien usando el equipo mientras tanto. La tarjeta se calienta más mientras trabaja: hasta 72 °C en vez de 62 °C.
+
+Y con cada nivel, en 240 s de una entrevista con el perfil Máxima calidad, partiendo de la tarjeta a 50 °C (2 a 4 corridas por nivel, con las mismas traducciones en todas):
+
+| Nivel | Tiempo | Uso de la tarjeta | Temperatura habitual | Más alta |
+|---|---|---|---|---|
+| 1 · Mínimo | 426 s | 28 % | 49 °C | 60 °C |
+| 2 · Bajo | 197 s | 49 % | 55 °C | 61 °C |
+| 3 · Equilibrado (por defecto) | 150 s | 62 % | 58 °C | 67 °C |
+| 4 · Alto | 130 s | 72 % | 63 °C | 68 °C |
+| 5 · Máximo | 118 s | 78 % | 66 °C | 72 °C |
+
+«Uso de la tarjeta» es cuánto estuvo ocupada por su reloj, frente al más alto que alcanza trabajando. Estos números (`GPU_LEVELS` en `vt/profiles.py`) son los que muestra el deslizador; el nivel 5 corresponde a la velocidad medida de cada perfil.
 
 ## Memoria unificada (DGX Spark)
 

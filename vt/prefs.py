@@ -45,6 +45,9 @@ SCHEMA = [
      "options": [[0, "Sin límite"], [1024, "1 GB"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [5120, "5 GB"], [6144, "6 GB"], [7168, "7 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"]]},
     {"key": "limit_ram_mb", "section": "_perf", "label": "RAM", "type": "choice", "default": 0,
      "options": [[0, "Sin límite"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [6144, "6 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"], [32768, "32 GB"], [49152, "48 GB"], [65536, "64 GB"]]},
+    # cuánto corre la tarjeta NVIDIA al procesar, y cuánto se calienta (vt/gpuclock.py)
+    {"key": "gpu_level", "section": "_perf", "label": "Uso de la tarjeta gráfica", "type": "range", "default": 3,
+     "min": 1, "max": 5, "step": 1},
     {"key": "models_prune", "section": "_perf", "label": "Borrar modelos que no se usan", "type": "bool", "default": False},
     {"key": "limit_threads", "section": "_perf", "label": "Hilos", "type": "choice", "default": 0,
      "options": [[0, "Sin límite"], [1, "1 hilo"], [2, "2 hilos"], [3, "3 hilos"], [4, "4 hilos"], [6, "6 hilos"], [8, "8 hilos"], [10, "10 hilos"], [12, "12 hilos"], [16, "16 hilos"], [20, "20 hilos"], [24, "24 hilos"], [32, "32 hilos"], [48, "48 hilos"], [64, "64 hilos"]]},
@@ -150,6 +153,8 @@ SCHEMA = [
 DETAILS = {
     "app_mode": ("", "Transcribir y resumir oculta la traducción y la voz. Puedes agregar o grabar videos, leer su "
                  "transcripción y generar resúmenes. Lo ya traducido se conserva."),
+    "gpu_level": ("Rendimiento", "Del 1 al 5: mínimo (con pausas), bajo, equilibrado (baja la velocidad a los 60 °C), "
+                  "alto (a los 65 °C) y máximo. A más nivel, los videos terminan antes y la tarjeta se calienta más. Solo en Windows, con una tarjeta NVIDIA dedicada."),
     "models_prune": ("Rendimiento", "Al reiniciar con otro perfil, borra los modelos que no usa. Se desactiva después de aplicarse."),
     "theme_mode": ("Tema", "Claro, oscuro o según el sistema. Cada biblioteca guarda su propio modo."),
     "accent_color": ("Tema", "El color de botones, avance y reproducción."),

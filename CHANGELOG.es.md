@@ -4,6 +4,22 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Agregado
+
+- Tú eliges cuánto trabaja tu tarjeta gráfica, en Ajustes › Rendimiento › Uso de la tarjeta gráfica. El deslizador va de Mínimo a Máximo y, al moverlo, ves qué parte de la tarjeta se usa, cuánto tarda un video y la temperatura esperada. Rige al momento, incluso a mitad de un video. En Windows, con una tarjeta NVIDIA dedicada.
+- Rendimiento muestra la temperatura de la tarjeta gráfica.
+- En todos los deslizadores de Ajustes, las teclas Inicio y Fin llevan al valor más bajo y al más alto.
+
+### Cambiado
+
+- La tarjeta ahora trabaja en Equilibrado si no eliges otra cosa: baja la velocidad al llegar a 60 °C, así que se calienta menos que en la 1.18.7 y tarda un poco más. 4 minutos de una entrevista tardan 150 s, frente a 118 en Máximo y 197 antes de que se subiera la velocidad de la tarjeta (RTX 4060).
+
+### Arreglado
+
+- En las listas desplegables se cortaban por abajo letras como la g, la p y la q.
+
 ## 1.18.7 · 2026-12-23
 
 ### Rendimiento

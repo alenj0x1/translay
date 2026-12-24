@@ -6,6 +6,7 @@ GPU), en una carpeta de datos nueva cada vez, y alterna:
   voz    sostenido solo mientras se genera la voz de cada frase (con su espera de 2 s al soltarlo)
   turnos sostenido en cada turno de la GPU, sea de reconocer, traducir o dar voz (lo que hace la app: Resources.clock)
   todo   sostenido durante el trabajo entero
+  1 a 5  el nivel de Ajustes › Rendimiento › Uso de la tarjeta gráfica, tal como lo aplica la app
 Las rondas van y vuelven (sin voz turnos · turnos voz sin …) para que el calor o la carga del equipo no favorezcan a ninguna.
 Por corrida anota los segundos, los de voz por frase, el reloj con la tarjeta ocupada (nvidia-smi) y sus motivos. El video
 original solo se lee.
@@ -32,6 +33,19 @@ sys.path.insert(0, str(ROOT))
 QUERY = "clocks.gr,utilization.gpu,clocks_event_reasons.active,memory.used,temperature.gpu"
 
 
+TOP_MHZ = 2730
+
+
+def cool(top: int, limit_s: float = 150):
+    """Espera a que la tarjeta baje de `top` °C, para que cada variante empiece igual."""
+    end = time.monotonic() + limit_s
+    while time.monotonic() < end:
+        got = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader"], capture_output=True, text=True).stdout
+        if float(got) < top:
+            return
+        time.sleep(2)
+
+
 class Smi:
     """El reloj de la tarjeta cada 0,2 s, en un archivo; siempre termina con el bloque."""
 
@@ -55,7 +69,10 @@ class Smi:
         return {"samples": len(rows), "busy_pct": round(100 * len(busy) / max(1, len(rows))),
                 "clock_busy": st.median(int(r[0]) for r in busy) if busy else None,
                 "clock_all": st.median(int(r[0]) for r in rows) if rows else None,
-                "reasons": Counter(r[2] for r in busy).most_common(2), "vram_mb": max((int(r[3]) for r in rows), default=0), "temp_max": max((float(r[4]) for r in rows), default=0)}
+                "reasons": Counter(r[2] for r in busy).most_common(2), "vram_mb": max((int(r[3]) for r in rows), default=0), "temp_max": max((float(r[4]) for r in rows), default=0),
+                # qué parte de la tarjeta se usó: ocupación × reloj, frente a su reloj más alto trabajando
+                "load_pct": round(st.mean(int(r[1]) * min(1, int(r[0]) / TOP_MHZ) for r in rows)) if rows else 0,
+                "temp_end": st.median([float(r[4]) for r in rows[-100:]] or [0]), "temps": [round(float(r[4])) for r in rows[::50]]}
 
 
 def close_browser(profile: str):
@@ -71,6 +88,7 @@ def main():
     ap.add_argument("--start", type=int, default=60)
     ap.add_argument("--rounds", type=int, default=4)
     ap.add_argument("--arms", default="sin,voz,turnos")
+    ap.add_argument("--cool", type=int, default=0, help="antes de cada variante, esperar a que la tarjeta baje de estos °C")
     ap.add_argument("--frames", action="store_true", help="con una animación en pantalla: cuántos cuadros se traban")
     ap.add_argument("--out", default="data/labs/queue_speed")
     a = ap.parse_args()
@@ -120,7 +138,9 @@ def main():
         p = Processor(data, vaults.store, vaults.library, asr, mt, dubber, res, gpu, tts_exec, lambda m: None, vaults=vaults)
         p.data["jobs"].append({"id": vid, "state": "procesando"})  # sin su trabajo en la cola se detendría enseguida
         voice_s.clear()
-        res.clock = gpuclock.hold if arm == "turnos" else nullcontext
+        gpuclock.set_level(int(arm) if arm.isdigit() else 5)
+        res.clock = gpuclock.hold if arm == "turnos" or arm.isdigit() else nullcontext
+        res.rest = gpuclock.rest
         with gpuclock.hold() if arm == "todo" else nullcontext():
             t0 = time.perf_counter()
             ok = p._process(vid, 0.0)
@@ -161,6 +181,8 @@ def main():
                 for arm in order if r % 2 == 0 else order[::-1]:
                     n += 1
                     time.sleep(4)  # el reloj anterior ya se soltó (LINGER_S)
+                    if a.cool:
+                        cool(a.cool)
                     with Smi(out / f"{n}-{arm}.smi") as smi:
                         time.sleep(0.5)
                         began = time.time()
@@ -176,7 +198,7 @@ def main():
         (out / "result.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     for media in a.media:
         mine = [x for x in rows if x["media"] == Path(media).name]
-        base = st.mean(x["wall_s"] for x in mine if x["arm"] == "sin")
+        base = st.mean(x["wall_s"] for x in mine if x["arm"] == mine[0]["arm"])  # frente a la primera variante
         for name in a.arms.split(","):
             w = [x["wall_s"] for x in mine if x["arm"] == name]
             print(f"{Path(media).name} {name:5} {st.mean(w):6.1f} s ({min(w):.1f}–{max(w):.1f}) {100 * (st.mean(w) / base - 1):+.1f} %  "

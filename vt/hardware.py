@@ -37,7 +37,7 @@ def _nvidia_smi() -> list[dict]:
     exe = shutil.which("nvidia-smi")
     if not exe:
         return []
-    q = "name,memory.total,memory.used,memory.free,driver_version,compute_cap,utilization.gpu"
+    q = "name,memory.total,memory.used,memory.free,driver_version,compute_cap,utilization.gpu,temperature.gpu"
     try:
         out = subprocess.run([exe, f"--query-gpu={q}", "--format=csv,noheader,nounits"], capture_output=True,
                              text=True, timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
@@ -50,7 +50,8 @@ def _nvidia_smi() -> list[dict]:
             continue
         num = lambda s: int(float(s)) if s.replace(".", "", 1).isdigit() else None  # noqa: E731
         gpus.append({"index": i, "name": f[0], "vram_total_mb": num(f[1]), "vram_used_mb": num(f[2]),
-                     "vram_free_mb": num(f[3]), "driver": f[4], "compute_cap": f[5], "util": num(f[6])})
+                     "vram_free_mb": num(f[3]), "driver": f[4], "compute_cap": f[5], "util": num(f[6]),
+                     "temp_c": num(f[7]) if len(f) > 7 else None})
     return gpus
 
 

@@ -18,7 +18,7 @@ import sys
 import threading
 import time
 
-from . import hardware, i18n, langs, limits, profiles
+from . import gpuclock, hardware, i18n, langs, limits, profiles
 
 KEYS = {"perf_profile": "profile", "limit_vram_mb": "vram_mb", "limit_ram_mb": "ram_mb", "limit_threads": "threads"}
 
@@ -46,6 +46,11 @@ class Perf:
     def limits(self) -> dict:
         v = self.prefs.values
         return {k2: int(v.get(k1) or 0) or None for k1, k2 in KEYS.items() if k1 != "perf_profile"}
+
+    def gpu_level(self) -> int | None:
+        """El uso elegido para la tarjeta, o None donde no se puede cambiar (vt/gpuclock.py)."""
+        g = self.hw().get("gpu")
+        return self.prefs.values.get("gpu_level") if g and not g.get("unified") and sys.platform == "win32" else None
 
     def choice(self) -> str:
         return self.prefs.values.get("perf_profile", "auto")
@@ -112,6 +117,8 @@ class Perf:
         return {"type": "perf", "hardware": hw, "effective": profiles.effective(hw, lim), "limits": lim,
                 "choice": self.choice(), "active": self.active, "wanted": self.wanted(),
                 "recommended": profiles.recommend(hw, lim), "profiles": rows, "live": live,
+                "gpu_level": self.gpu_level(),
+                "gpu_levels": {n: {**x, "top": gpuclock.LEVELS[n][0]} for n, x in profiles.GPU_LEVELS.items()},
                 "alerts": self.alerts(rows, live), "cli": self.cli, "uptime_s": round(time.time() - self.started)}
 
     # ------------------------------------------------------------------ cambios

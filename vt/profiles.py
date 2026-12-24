@@ -66,6 +66,12 @@ RAM_MB = {"calidad": 12200, "equilibrado": 10950, "ligero": 10700, "texto": 3550
 RAM_CPU_MB = {"texto": 4980, "texto-ligero": 3780}
 LOAD_S = {"calidad": 25, "equilibrado": 20, "ligero": 17, "texto": 6, "texto-ligero": 3}
 
+# Uso de la tarjeta (vt/gpuclock.py · LEVELS): velocidad frente al máximo, que es la de SPEED; qué parte de la tarjeta se
+# usa (ocupación × reloj, %) y °C habituales y más altos. Medido con la cola real en una RTX 4060 (tools/lab/queue_speed.py).
+GPU_LEVELS = {1: {"speed": 0.28, "load": 28, "temp": 49, "peak": 60}, 2: {"speed": 0.6, "load": 49, "temp": 55, "peak": 61},
+              3: {"speed": 0.79, "load": 62, "temp": 58, "peak": 67}, 4: {"speed": 0.91, "load": 72, "temp": 63, "peak": 68},
+              5: {"speed": 1.0, "load": 78, "temp": 66, "peak": 72}}
+
 STATES = {
     "bien": "Va bien",
     "limite": "Al límite",

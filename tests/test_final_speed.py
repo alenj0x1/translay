@@ -205,7 +205,7 @@ def test_versions_are_measured_in_a_few_calls_and_land_on_their_sentence():
 
     class Res:
         @staticmethod
-        def run(parts, fn, *a):
+        def run_queued(parts, fn, *a):
             return fn(*a)
 
     class VV:

@@ -178,7 +178,7 @@ function prefControl(p) {
 
 // una cantidad: deslizador propio con el valor en números. Se arrastra hasta donde uno quiera y se detiene un
 // instante en los niveles habituales (topes suaves); doble clic vuelve al valor por defecto; rueda y flechas
-// ajustan de a un paso. Se guarda al soltar.
+// ajustan de a un paso. Se guarda al soltar. Con `names`, el valor se lee en palabras y `onShow(x)` sigue cada movimiento.
 function rangeRow(p) {
   let v = prefs[p.key] ?? p.default;
   const pct = (x) => ((x - p.min) / (p.max - p.min)) * 100;
@@ -191,8 +191,10 @@ function rangeRow(p) {
   const show = (x) => {
     v = x;
     fill.style.width = thumb.style.left = `${pct(x)}%`;
-    out.textContent = `${x} ${p.unit || ""}`.trim();
+    out.textContent = p.names?.[x] ?? `${x} ${p.unit || ""}`.trim();
     box.setAttribute("aria-valuenow", x);
+    if (p.names) box.setAttribute("aria-valuetext", p.names[x]);
+    p.onShow?.(x);
   };
   const clamp = (x) => Math.min(p.max, Math.max(p.min, Math.round(x / p.step) * p.step));
   const save = () => { if (v !== prefs[p.key]) setPref(p.key, v); };
@@ -215,10 +217,10 @@ function rangeRow(p) {
   });
   box.addEventListener("dblclick", () => { show(p.default); save(); });
   box.addEventListener("keydown", (e) => {
-    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (!d) return;
+    const to = { ArrowRight: v + p.step, ArrowUp: v + p.step, ArrowLeft: v - p.step, ArrowDown: v - p.step, Home: p.min, End: p.max }[e.key];
+    if (to === undefined) return;
     e.preventDefault();
-    show(clamp(v + d * p.step));
+    show(clamp(to));
     save();
   });
   box.addEventListener("wheel", (e) => {

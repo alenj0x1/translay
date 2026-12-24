@@ -18,6 +18,7 @@ usa `idle_s = deep_s` y se duerme directo al cerrar la voz.
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 
 
@@ -26,6 +27,7 @@ DESKTOP_MB = 768
 # lo que ocupa cada modelo al cargarse en la GPU (aprox., con su pico al calcular)
 LOAD_MB = {"asr": 1800, "mt": 700, "tts": 2800}
 ROOM_WAIT_S = 30
+
 
 class FairLock:
     """Candado por orden de llegada (el de Python no garantiza turnos): el
@@ -55,6 +57,28 @@ class FairLock:
             return max(0, self._next - self._serving - 1)
 
 
+class Turn(ThreadPoolExecutor):
+    """El hilo de la GPU o el de la voz: un trabajo a la vez. Lo que pide la persona (`Resources.run`) cuenta como en
+    espera desde que entra en la fila: si la cola está descansando en este mismo hilo, deja de descansar y lo atiende."""
+
+    def __init__(self, name: str):
+        super().__init__(max_workers=1, thread_name_prefix=name)
+        self.res: "Resources | None" = None
+
+    def submit(self, fn, /, *args, **kw):
+        res = self.res
+        if res is None or fn != res.run:
+            return super().submit(fn, *args, **kw)
+        res.expect(1)
+        try:
+            job = super().submit(fn, *args, **kw)
+        except BaseException:
+            res.expect(-1)
+            raise
+        job.add_done_callback(lambda _: res.expect(-1))
+        return job
+
+
 class Resources:
     def __init__(self, asr, translator, tts=None, idle_s: float = 45, deep_s: float = 120, on_change=None):
         self.asr = asr
@@ -80,6 +104,8 @@ class Resources:
         self.make_room = lambda force=False: False
         # el reloj de la tarjeta mientras se calcula: vt/app.py lo sostiene en una NVIDIA dedicada (vt/gpuclock.py)
         self.clock = nullcontext
+        self.rest = lambda: 0.0  # y cuánto descansa la cola por segundo trabajado (gpuclock.rest)
+        self._waiting = 0  # pedidos de la persona (run) esperando la GPU: con uno, la cola no descansa
         # últimos cálculos (parte, segundos, momento): Rendimiento muestra si algo va lento (vt/perf.py)
         self.recent: deque = deque(maxlen=200)
         threading.Thread(target=self._watch, daemon=True).start()
@@ -99,6 +125,16 @@ class Resources:
                 self._busy -= 1
                 self._last = time.monotonic()
 
+    def expect(self, n: int):
+        """La persona espera (1) o ya no (-1) algo de la GPU: mientras tanto, la cola no descansa."""
+        with self._lock:
+            self._waiting += n
+
+    def run_queued(self, parts: tuple, fn, *args):
+        """Como `run`, para lo que nadie está esperando (la cola, la pasada final): después de calcular deja la GPU
+        quieta lo que pida `rest`, sin soltar el turno, salvo que la persona necesite la GPU."""
+        return self._run(parts, fn, args, rest=True)
+
     def run(self, parts: tuple, fn, *args):
         """Ejecuta `fn(*args)` con esos modelos cargados (para run_in_executor).
 
@@ -106,13 +142,24 @@ class Resources:
         sumado al de la voz desbordaba la GPU a memoria compartida (cada paso pasaba
         de 0.3 s a decenas de segundos). La GPU ya trabaja al ~97 %: turnar no le
         resta velocidad. El reloj se sostiene (self.clock): con tandas cortas y turnos, el driver no las toma por carga."""
+        return self._run(parts, fn, args)
+
+    def _run(self, parts, fn, args, rest: bool = False):
         with self.clock(), self.use(*parts):
+            if not rest:
+                self.expect(1)
             with self._compute:
+                if not rest:
+                    self.expect(-1)
                 t = time.perf_counter()
                 try:
                     return fn(*args)
                 finally:
-                    self.recent.append((parts[0] if parts else "", time.perf_counter() - t, time.time()))
+                    took = time.perf_counter() - t
+                    self.recent.append((parts[0] if parts else "", took, time.time()))
+                    end = time.perf_counter() + (min(10.0, took * self.rest()) if rest else 0)
+                    while time.perf_counter() < end and not self._waiting:
+                        time.sleep(0.02)
 
     def exclusive(self, need_mb: int, free_mb, fn, release=None, cancelled=lambda: False, wait_s: float = 20):
         """Ejecuta `fn()` con la GPU para sí (el resumen, vt/summaries.py): nada más calcula mientras
@@ -131,7 +178,9 @@ class Resources:
             return f is None or f < need_mb
 
         with self.use():
+            self.expect(1)
             with self._compute:
+                self.expect(-1)
                 was: list[str] = []
                 self._shared.clear()
                 try:  # pase lo que pase (una voz caída al dormirla), la GPU vuelve a quedar compartida al salir
