@@ -36,3 +36,7 @@
 /* real images (avatar, channel banner): they appear only once loaded, with no broken icon */
 .cbanner img, .cbadge img { opacity: 0; transition: opacity .25s; }
 .cbanner.has-img img, .cbadge.has-img img { opacity: 1; }
+
+/* texts cut with an ellipsis: room below for the tail of p, g and j, without changing their height */
+.vault-btn .btn-text, .hero h2, .shelf-head h2, #qhead h2, .card h3, .vcard-name strong, .vhero-text strong, .vmini-text strong,
+.st-row .vinfo strong { padding-bottom: .12em; margin-bottom: -.12em; }

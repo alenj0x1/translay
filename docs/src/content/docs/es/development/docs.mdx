@@ -76,7 +76,7 @@ Si trabajas con Claude Code, `CLAUDE.md` en la raíz le pide actualizar la docum
 Las capturas de `src/assets/screenshots/<idioma>/` (documentación, README y portada) siempre muestran la versión actual y el idioma de la página (`en` y `es`), en oscuro (`nombre.webp`) y en claro (`nombre-light.webp`). Se toman de una instancia de prueba con videos de dominio público, nunca de una biblioteca personal:
 
 1. Arranca Translay con su propia carpeta de datos y su puerto: `python run.py --no-browser --port 8799 --data-dir <carpeta vacía>`.
-2. Agrega videos de dominio público de la NASA y la NOAA a «Principal» (con una entrevista de varias personas, para «Personas») y crea dos bibliotecas más; deja que la cola termine.
+2. Agrega videos de dominio público de la NASA y la NOAA a «Principal» (con una entrevista de varias personas, para «Personas») y crea dos bibliotecas más, con un video en la primera; deja que la cola termine. Para la captura de la cola, deténla y agrega los videos otra vez. Antes de las de español, cambia el idioma de la app y vuelve a hacer los resúmenes.
 3. Corre `node docs/scripts/screenshots.mjs <carpeta> en dark`, `… en light` y lo mismo con `es` (con `CHROME` apuntando a un Chromium instalado) y convierte cada PNG a WebP de 2000 px de ancho (780 px para `mobile-home`).
 
 ## Publicar

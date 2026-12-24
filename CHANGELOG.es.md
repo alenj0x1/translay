@@ -27,6 +27,7 @@ Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/trans
 - Cambiar el idioma de la app actualiza todo al instante: las pistas de los campos de búsqueda y de enlaces, los botones de YouTube, el informe de diagnóstico, el nombre de la biblioteca principal y el asistente de bienvenida se quedaban en el idioma anterior.
 - La descripción corta debajo del título de un video se vuelve a escribir en el idioma de la app cuando lo cambias. Se quedaba en el idioma en que se escribió la primera vez.
 - Con la app en inglés y sin otro idioma en Traducir a, Translay descargaba y cargaba un traductor de 3 GB que nunca usaba, y podía llenar una tarjeta gráfica de 8 GB al abrirse. Ahora prepara solo los traductores que usa.
+- Letras como la p y la g salían cortadas por abajo en el nombre de la biblioteca y en algunos títulos.
 - Buscar en las transcripciones subraya lo que buscaste. Antes coloreaba otras palabras de cada frase.
 - La cola mostraba el título de otra sección después de cambiar el idioma, y el nombre del idioma en que escuchas se quedaba como estaba.
 - Algunos mensajes salían en español en cualquier idioma: un formato de archivo no admitido, una página sin permiso, un video que no se encontró y una exportación que esperaba el doblaje.

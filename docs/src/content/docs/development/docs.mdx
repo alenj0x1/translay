@@ -76,7 +76,7 @@ If you work with Claude Code, `CLAUDE.md` at the root asks it to update the docu
 The screenshots in `src/assets/screenshots/<lang>/` (docs, README and home page) always show the current version and the language of the page (`en` and `es`), in dark (`name.webp`) and light (`name-light.webp`). Take them from a test instance with public-domain videos, never from a personal library:
 
 1. Start Translay with its own data folder and port: `python run.py --no-browser --port 8799 --data-dir <empty folder>`.
-2. Add public-domain NASA and NOAA videos to "Main" (including an interview with several people, for "People") and create two more libraries; let the queue finish.
+2. Add public-domain NASA and NOAA videos to "Main" (including an interview with several people, for "People") and create two more libraries, with a video in the first one; let the queue finish. For the queue's screenshot, stop it and add the videos again. Before the Spanish ones, change the app's language and make the summaries again.
 3. Run `node docs/scripts/screenshots.mjs <folder> en dark`, `… en light` and the same with `es` (with `CHROME` pointing to an installed Chromium), then convert each PNG to WebP at 2000 px wide (780 px for `mobile-home`).
 
 ## Publish
