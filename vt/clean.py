@@ -56,13 +56,11 @@ def video(vid: str, v: dict) -> dict:
 
 
 def fetched(d, vid: str) -> dict:
-    """youtube/<id>.json: lo que se guardó de un video al bajarlo."""
+    """youtube/<id>.json y library/lk_<id>.json: lo que se guardó de un video al bajarlo. Siempre trae video y audio."""
     if not isinstance(d, dict):
         raise ValueError("datos inválidos")
     out = video(vid, d)
-    if not _route(out.get("video") or ""):
-        out.pop("video")
-    return {**out, "id": vid}
+    return {**out, "video": out["video"] if _route(out.get("video")) else "", "audio": out.get("audio") or "", "id": vid}
 
 
 def library(data: dict) -> dict:

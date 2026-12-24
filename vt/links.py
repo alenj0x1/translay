@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import jsonio
+from . import clean, jsonio
 from .clean import FF_IN
 
 MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",
@@ -72,7 +72,7 @@ class Links:
             data = jsonio.parse(meta.read_text(encoding="utf-8"))
             if not media.exists():
                 data.update(video="", audio_only=True)
-            return data
+            return clean.fetched(data, vid)
 
         title = p["name"]
         if not media.exists():

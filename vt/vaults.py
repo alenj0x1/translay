@@ -113,6 +113,19 @@ class Vault:
         with self._lock:
             jsonio.write_json(self.meta_path, {**{k: v for k, v in self.meta.items() if self.main or k != "access"}, "id": self.id})
 
+    def forget_folder_access(self):
+        """Quita de su carpeta el acceso que dejó una versión anterior (con el hash de la contraseña), también del .bak."""
+        if self.main:
+            return
+        for f in (self.meta_path, self.meta_path.with_name("vault.json.bak")):
+            try:
+                if b'"access"' in f.read_bytes():
+                    self.save_meta()
+                    self.save_meta()  # el .bak es siempre la versión anterior
+                    return
+            except FileNotFoundError:
+                pass
+
     def download(self, vid: str, progress=None, session: str = "ninguna", audio_only: bool = False,
                  careful: bool = False) -> dict:
         """Baja un video de YouTube o de un enlace compartido (vt/links.py) a esta biblioteca."""
@@ -222,13 +235,14 @@ class Vaults:
         self._vaults: dict[str, Vault] = {MAIN: Vault(MAIN, data, self.cookies, main=True)}
         # las que no se pudieron abrir (un disco desconectado, un archivo tomado) siguen en la lista guardada
         self._unopened: list[dict] = []
-        self._gone = {x for x in saved["gone"] if isinstance(x, str)} if isinstance(saved.get("gone"), list) else set()
+        gone = saved.get("gone")  # las que se quitaron: id → su carpeta
+        self._gone = {k: str(p) for k, p in gone.items()} if isinstance(gone, dict) else {}
         self._arriving: list[str] = []  # bibliotecas a las que se está moviendo algo: no se quitan mientras tanto
         for e in saved["list"]:
             if isinstance(e, dict) and e.get("id") != MAIN and _ID.match(str(e.get("id", ""))):
                 try:
-                    # {}: privada. Solo la lista de una versión anterior toma, una vez, el acceso de la carpeta
-                    acc = (e.get("access") or {}) if saved.get("v") else None
+                    # solo la lista de una versión anterior toma, una vez, el acceso de la carpeta
+                    acc = (e.get("access") or _closed()) if saved.get("v") else None
                     self._vaults[e["id"]] = Vault(e["id"], Path(e["path"]), self.cookies, access=acc)
                 except Exception as ex:  # noqa: BLE001  un disco desconectado, o una carpeta con algo raro: las demás abren
                     self._vaults.pop(e["id"], None)
@@ -247,21 +261,20 @@ class Vaults:
                 Trash(v.root, main=v.main).purge(older_than_days=KEEP_DAYS)
             except Exception as ex:  # noqa: BLE001  la limpieza nunca impide abrir la app
                 print(f"[papelera] {v.name}: {type(ex).__name__}: {ex}", flush=True)
-        if not saved.get("v") and saved["list"]:  # de una versión anterior: el acceso pasa de cada carpeta a este equipo
-            self._save()
+        try:
+            if not saved.get("v") and saved["list"]:  # de una versión anterior: el acceso pasa de cada carpeta a este equipo
+                self._save()
             for v in self._vaults.values():
-                if not v.main and v.meta.get("access"):
-                    try:
-                        v.save_meta()
-                    except OSError as ex:  # quedó una copia en su carpeta, que ya no se usa
-                        print(f"[bibliotecas] {v.name}: {type(ex).__name__}: {ex}", flush=True)
+                v.forget_folder_access()  # recién ahora: ya está guardado aquí
+        except OSError as ex:  # disco lleno, archivo tomado: la app abre igual y el próximo arranque lo termina
+            print(f"[bibliotecas] acceso: {type(ex).__name__}: {ex}", flush=True)
 
     def _save(self):
         with self._lock:
             out = {"v": 2, "list": [{"id": v.id, "path": str(v.root), "access": v.meta.get("access") or {}}
                                     for v in self._vaults.values() if not v.main]
                    + [e for e in self._unopened if e["id"] not in self._vaults],
-                   "last": self.last, "gone": sorted(self._gone)}
+                   "last": self.last, "gone": self._gone}
             jsonio.write_json(self.path, out, backup=False)
 
     @property
@@ -350,7 +363,9 @@ class Vaults:
             vid = away["id"] if away else meta.get("id") if _ID.match(str(meta.get("id", ""))) and meta.get("id") != MAIN else ""
             base = vid or re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-")[:24] or "biblioteca"
             vid, n = base, 2
-            while vid in self._vaults or any(e["id"] == vid for e in self._unopened if e is not away):
+            # el de una que se quitó, solo si es ella: en otra carpeta, sus claves de API abrirían algo ajeno
+            while (vid in self._vaults or any(e["id"] == vid for e in self._unopened if e is not away)
+                   or (vid in self._gone and not access and Path(self._gone[vid]) != root)):
                 vid, n = f"{base}-{n}", n + 1
             v = Vault(vid, root, self.cookies, access=access or _closed())
             # un video ya presente en otra biblioteca queda donde estaba
@@ -359,6 +374,9 @@ class Vaults:
                 v.library.remove_many(dup)
             v.save_meta()
             self._vaults[vid] = v
+            self._gone.pop(vid, None)
+            if away:
+                self._unopened.remove(away)  # si no, volvería a la lista al quitarla
             self._save()
             return v
 
@@ -389,7 +407,7 @@ class Vaults:
             if self._vaults[vid].store.away() or vid in self._arriving:
                 raise ValueError(i18n.t("Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento."))
             v = self._vaults.pop(vid)
-            self._gone.add(vid)
+            self._gone[vid] = str(v.root)
             if self.last == vid:
                 self.last = MAIN
             self._save()

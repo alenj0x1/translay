@@ -13,7 +13,7 @@ The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/trans
 - A guest with import permission can't replace the file of a video that already has one, rename it when opening it or add to your collections. Nor can they continue or start again a screen recording of yours.
 - A guest who can only view could leave a video with an impossible position, and the library stopped loading for everyone. Those values are ignored, and a library that already has one opens again.
 - A library folder made by someone else can no longer make Translay read, move or delete files outside it. Its trash could name any folder of the computer, and that folder was deleted the next time the app opened. Everything such a folder brings is now checked when it is opened, and a file posing as a video can't make the app open others.
-- A library you open with "Abrir carpeta" comes in private: the folder no longer decides who can see it. It is kept on your computer, so two computers that share a folder each choose theirs.
+- A library you open with "Abrir carpeta" comes in private: the folder no longer decides who can see it. It is kept on your computer, so two computers that share a folder each choose theirs. The first time you open this version your libraries keep the access they had, except one whose disk is away or whose folder another computer already updated: those come in private.
 - A new library with the name of one you removed no longer inherits its API keys or sessions.
 - A web address could make Windows connect to a shared folder on another computer, even from a page open in the browser and without signing in. Those addresses are now refused before touching the disk.
 

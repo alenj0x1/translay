@@ -242,7 +242,29 @@ def test_a_library_whose_disk_is_away_keeps_its_place_and_its_access(tmp_path):
     (tmp_path / "gift").unlink()
     (tmp_path / "lejos").rename(root)
     assert vs.open_folder(str(root)).id == "fotos" and visitor(vs, tmp_path) == {"fotos": "ver"}
-    assert {x.id for x in Vaults(tmp_path / "data").all()} == {"principal", "fotos", "fotos-2"}
+    vs = Vaults(tmp_path / "data")
+    assert {x.id for x in vs.all()} == {"principal", "fotos", "fotos-2"}
+
+
+def test_a_removed_library_does_not_come_back(tmp_path):
+    root = gift(tmp_path, id="fotos")
+    vs = Vaults(tmp_path / "data")
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(vs.open_folder(str(root)).id, "publica", "importar")
+    root.rename(tmp_path / "lejos")
+    (tmp_path / "gift").write_text("")
+    vs = Vaults(tmp_path / "data")
+    (tmp_path / "gift").unlink()
+    (tmp_path / "lejos").rename(root)
+    vs.remove(vs.open_folder(str(root)).id)  # su disco volvió, se abrió a mano y se quitó
+    vs = Vaults(tmp_path / "data")
+    assert [v.id for v in vs.all()] == ["principal"] and visitor(vs, tmp_path) == {}
+    other = tmp_path / "otra"
+    other.mkdir()
+    (other / "library.json").write_text('{"videos": {}}')
+    (other / "vault.json").write_text('{"id": "fotos"}')
+    assert vs.open_folder(str(other)).id == "fotos-2"  # una clave de API de «fotos» no la abre
+    back = vs.open_folder(str(root))
+    assert back.id == "fotos" and back.meta["access"]["mode"] == "privada"
 
 
 def test_a_new_library_does_not_inherit_the_id_of_a_removed_one(tmp_path):
@@ -269,6 +291,64 @@ def test_a_library_from_an_earlier_version_keeps_its_access(tmp_path):
     assert json.loads(f.read_text("utf-8"))["list"][0]["access"]["mode"] == "publica"
     assert "access" not in json.loads((v.root / "vault.json").read_text("utf-8"))  # ya no está en la carpeta
     assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
+
+
+def old_list(tmp_path, access):
+    """La lista y la carpeta como las dejaba la 1.18.5."""
+    vs = Vaults(tmp_path / "data")
+    v = vs.create("B", str(tmp_path / "B"))
+    for name in ("vault.json", "vault.json.bak"):
+        (v.root / name).write_text(json.dumps({"id": v.id, "name": "B", "access": access}), "utf-8")
+    f = tmp_path / "data" / "libraries.json"
+    f.write_text(json.dumps({"list": [{"id": v.id, "path": str(v.root)}], "last": "principal"}), "utf-8")
+    return v.root
+
+
+def test_the_password_leaves_the_folder_and_its_copy(tmp_path):
+    root = old_list(tmp_path, {"mode": "clave", "perm": "ver", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
+    assert Vaults(tmp_path / "data").get("b").meta["access"]["pw"]["hash"] == "h"
+    assert not [f.name for f in root.glob("vault.json*") if "access" in f.read_text("utf-8")]
+    assert Vaults(tmp_path / "data").get("b").meta["access"]["pv"] == 2
+
+
+def test_the_app_opens_with_a_full_disk_after_the_update(tmp_path, monkeypatch):
+    root = old_list(tmp_path, {"mode": "publica", "perm": "ver", "pv": 1})
+    real = jsonio.write_json
+
+    def full(path, *a, **k):
+        if Path(path).name == "libraries.json":
+            raise OSError("disco lleno")
+        return real(path, *a, **k)
+    with monkeypatch.context() as m:
+        m.setattr(jsonio, "write_json", full)
+        assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "ver"}
+        assert "access" in (root / "vault.json").read_text("utf-8")  # todavía no se quita de donde estaba
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "ver"}
+    assert "access" not in (root / "vault.json").read_text("utf-8")
+
+
+def test_a_session_of_before_does_not_match_a_new_password(tmp_path):
+    root = old_list(tmp_path, {"mode": "clave", "perm": "ver", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
+    root.rename(tmp_path / "lejos")
+    root.write_text("")
+    Vaults(tmp_path / "data")  # se actualiza con su disco desconectado
+    root.unlink()
+    (tmp_path / "lejos").rename(root)
+    vs = Vaults(tmp_path / "data")
+    assert vs.get("b").meta["access"]["mode"] == "privada"
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access("b", "clave", "ver", "otra-clave")
+    assert vs.get("b").meta["access"]["pv"] > 1000
+
+
+def test_a_shared_link_from_another_site_is_checked(tmp_path):
+    from vt.links import Links, parse
+    url = "https://www.dropbox.com/scl/fi/abc123def/charla.mp4?rlkey=x"
+    p = parse(url)
+    for ext in (p["ext"], "m4a"):
+        (tmp_path / f"{p['id']}.{ext}").write_bytes(b"x")
+    (tmp_path / f"{p['id']}.json").write_text(json.dumps({"title": "x", "video": "http://1.2.3.4/x", "audio": "//e/x", "thumb": "http://1.2.3.4/x"}))
+    got = Links(tmp_path).fetch(p["id"], url)
+    assert got["video"] == got["audio"] == "" and "thumb" not in got
 
 
 def test_a_library_from_the_trash_keeps_its_access(tmp_path):
