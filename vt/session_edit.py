@@ -54,7 +54,6 @@ class EditMixin:
                 await self._takes_and_play(tr, seg, m)
             return
         tr.set_translation(seg["id"], text, "manual")
-        seg["manual"] = True
         self._drop_takes(tr, seg)  # las tomas eran del texto anterior
         await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
         items = [{"id": seg["id"], "translation": text}]

@@ -279,12 +279,19 @@ class Transcript:
         return [s for s in self.segments if s.get("tr_model") != tr_model and not s.get("manual")]
 
     def set_translation(self, seg_id: int, translation: str | None, tr_model: str) -> bool:
-        for s in self.segments:
-            if s["id"] == seg_id:
-                s["translation"], s["tr_model"] = translation, tr_model
-                s.pop("fit", None)  # el acortado (vt/fit.py) y la revisión (vt/revise.py) eran de la traducción anterior
-                s.pop("rev", None)
-                return True
+        """Guarda la traducción de la frase. tr_model "manual": la corrigió la persona. Una automática nunca pisa una
+        corregida a mano (False): el lote pudo pedirse antes de la corrección y responder después."""
+        with self._lock:
+            for s in self.segments:
+                if s["id"] == seg_id:
+                    if s.get("manual") and tr_model != "manual":
+                        return False
+                    s["translation"], s["tr_model"] = translation, tr_model
+                    if tr_model == "manual":
+                        s["manual"] = True
+                    s.pop("fit", None)  # el acortado (vt/fit.py) y la revisión (vt/revise.py) eran de la traducción anterior
+                    s.pop("rev", None)
+                    return True
         return False
 
     def add_covered(self, a: float, b: float):

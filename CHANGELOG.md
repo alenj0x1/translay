@@ -4,6 +4,12 @@ All notable changes to Translay. The format follows [Keep a Changelog](https://k
 
 The same entries in Spanish: [CHANGELOG.es.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.es.md). Changes waiting for the next version sit under **Unreleased** at the top (this section only exists while there are some, and the docs site doesn't show it); `scripts/release.py` turns it into the new version.
 
+## Unreleased
+
+### Fixed
+
+- A translation corrected by hand is no longer lost. If you corrected a sentence while the app was translating it again (a video opened after changing the translator, or a glossary being applied), the automatic translation arrived later and replaced yours.
+
 ## 1.18.3 · 2026-12-23
 
 ### Performance

@@ -62,12 +62,12 @@ class DubMixin:
         tx = partial(self.translator.translate_many, glossary=self._gl(tr), src=tr.lang)
         while self.tr is tr and (todo := tr.stale(name)[:16]):
             outs = await loop.run_in_executor(self.gpu, self.res.run, ("mt",), tx, [s["text"] for s in todo])
-            for seg, es in zip(todo, outs):
-                tr.set_translation(seg["id"], es, name)
+            # las que corregiste mientras se traducía el lote quedan como las dejaste
+            done = [(s, es) for s, es in zip(todo, outs) if tr.set_translation(s["id"], es, name)]
             tr.save()
             await self.ws.send_json({"type": "translations",
                                      "items": [{"id": s["id"], "translation": es}
-                                               for s, es in zip(todo, outs)]})
+                                               for s, es in done]})
 
     # ---------------------------------------------------------------- doblaje
     def _queue_dub(self, prio: int, tr: Transcript, seg: dict, orig_db: float | None):

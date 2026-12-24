@@ -675,10 +675,10 @@ class Processor:
                 if stop(lo, seg["start"]):
                     return False  # se saltó a otra parte: se retoma desde ahí
                 if not seg.get("translation") and tr.translates:
-                    seg["translation"] = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
-                    seg["tr_model"] = mt_name
-                    seg.pop("fit", None)
-                    seg.pop("rev", None)
+                    es = self.gpu.submit(self.res.run, ("mt",), tx, seg["text"]).result()
+                    tr.set_translation(seg["id"], es, mt_name)  # si la escribiste a mano mientras tanto, queda la tuya
+                    if not seg.get("translation"):
+                        continue  # la frase ya no existe (se rehizo mientras se traducía)
                     self._bg(vid, {"type": "translations", "items": [{"id": seg["id"], "translation": seg["translation"]}]})
                 if needs_dub(seg):
                     while sum(not f.done() for f in dubs) > MAX_PENDING_DUBS:

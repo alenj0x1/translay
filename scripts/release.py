@@ -5,7 +5,8 @@
     python scripts/release.py --next           # sugiere el número según los commits
 
 Pasos:
-  1. Revisa que el árbol esté limpio y que «Unreleased» (CHANGELOG.md) y «Sin publicar»
+  1. Revisa que el árbol esté limpio, que la pasada completa de tests/e2e/run.py haya aprobado este commit
+     (tests/e2e/.record.json) y que «Unreleased» (CHANGELOG.md) y «Sin publicar»
      (CHANGELOG.es.md) tengan algo.
   2. Cambia la versión en vt/__init__.py, docs/package.json y la app de escritorio
      (desktop/package.json, Cargo.toml, Cargo.lock y tauri.conf.json).
@@ -35,6 +36,18 @@ CARGO_LOCK = ROOT / "desktop" / "src-tauri" / "Cargo.lock"
 def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True,
                           encoding="utf-8").stdout.strip()
+
+
+def e2e_missing(record: Path, head: str) -> str:
+    """Por qué este commit no se puede liberar todavía: la pasada completa de e2e no lo aprobó ("" si sí)."""
+    try:
+        done = json.loads(record.read_text(encoding="utf-8")).get("commit")
+    except (OSError, ValueError):
+        done = None
+    if done == head:
+        return ""
+    return (f"La última pasada completa de e2e aprobada es de {done[:7] if done else 'ningún commit'}, no de {head[:7]}: "
+            "corre python tests/e2e/run.py y libera cuando pase.")
 
 
 def current() -> str:
@@ -75,6 +88,10 @@ def main() -> int:
         ap.error("indica la versión como x.y.z (o usa --next)")
     if git("status", "--porcelain"):
         sys.exit("Hay cambios sin commit: guárdalos antes de liberar.")
+    if why := e2e_missing(ROOT / "tests" / "e2e" / ".record.json", git("rev-parse", "HEAD")):
+        if not a.dry_run:
+            sys.exit(why)
+        print(f"Aviso: {why}\n")
     if a.version in git("tag", "--list", f"v{a.version}"):
         sys.exit(f"La etiqueta v{a.version} ya existe.")
 

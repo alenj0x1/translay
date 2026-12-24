@@ -34,7 +34,7 @@ Translay usa [versionado semántico](https://semver.org/lang/es/): `mayor.menor.
    python scripts/release.py 1.1.0
    ```
 
-   Cambia la versión, convierte «Unreleased» y «Sin publicar» en `## 1.1.0 · <fecha>` en los dos changelogs (sin dejar una sección vacía encima; la documentación solo muestra versiones publicadas), hace el commit `chore(release): v1.1.0` y la etiqueta anotada `v1.1.0` con las notas.
+   Rechaza un commit que la pasada completa de punta a punta no aprobó (`python tests/e2e/run.py` lo anota en `tests/e2e/.record.json`). Después cambia la versión, convierte «Unreleased» y «Sin publicar» en `## 1.1.0 · <fecha>` en los dos changelogs (sin dejar una sección vacía encima; la documentación solo muestra versiones publicadas), hace el commit `chore(release): v1.1.0` y la etiqueta anotada `v1.1.0` con las notas.
 
 4. Publica:
 
