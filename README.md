@@ -1,11 +1,11 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/translay-logo-oscuro.png">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/translay-logo-dark.png">
     <img src="assets/translay-logo.png" alt="Translay" height="48">
   </picture>
 </h1>
 
-English | [Español](README.es.md)
+English | [Español](README.es.md) <!-- language-guard: ok -->
 
 Translate and dub videos between English, Spanish and Portuguese, and from Italian, Japanese and Korean, **in each person's own voice**, on your own machine and with your own GPU. Paste a YouTube link (or open a file) and watch it in your language: subtitles, an aligned transcript with the original and the translation, and a cloned voice synced to the picture. Or only transcribe it, in any language. Nothing leaves your machine except the YouTube downloads.
 
@@ -17,8 +17,8 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 **[Download for Windows](https://github.com/alenj0x1/translay/releases/latest)** · [Documentation](https://translay.alenj.dev/) · [Changelog](CHANGELOG.md)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/capturas/reproductor-claro.webp">
-  <img src="docs/src/assets/capturas/reproductor.webp" alt="Translay: a video dubbed into Spanish with subtitles and the aligned transcript">
+  <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/screenshots/en/player-light.webp">
+  <img src="docs/src/assets/screenshots/en/player.webp" alt="Translay: a video dubbed into Spanish with subtitles and the aligned transcript">
 </picture>
 
 ## Contents
@@ -36,10 +36,10 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 
 ### Translation and dubbing
 
-- **Two modes** (Ajustes › Uso, Settings › Use): **Traducir y doblar** (Translate and dub), or **Transcribir y resumir** (Transcribe and summarize) to record or upload classes and meetings and use their transcript and summaries, with nothing about translation or voice (those models aren't loaded either).
+- **Two modes** (Settings › Usage): **Translate and dub**, or **Transcribe and summarize** to record or upload classes and meetings and use their transcript and summaries, with nothing about translation or voice (those models aren't loaded either).
 - **Recognition** with Whisper large-v3-turbo in streaming mode: the video is processed while you watch, starting from your playback position, and if you skip ahead, processing skips with you.
-- **Languages**: English, Portuguese, Italian, Japanese, Korean and Spanish, **detected automatically** from the first seconds of speech. Any video can be **only transcribed**, in its own language, and a preference decides which language is only transcribed when detected (Spanish by default). One **language** choice sets the interface, the translation and the voice, the agent and the summaries (the system's by default), and «Translate a» can set the translation apart.
-- **Translation** with a translator per language pair, chosen in the lab: Opus-MT big for English → Spanish, itc-itc for Portuguese ↔ Spanish (as good as MADLAD-3B and ten times faster) and Italian → Spanish and Portuguese, tc-big for English → Portuguese and tc-bible for Spanish, Portuguese and Italian → English, MADLAD-400 3B (Apache-2.0) for Japanese, Korean and the rest. Each video keeps its translation and voice per language. Custom layers for **Latin American Spanish**: it splits sentences, rewrites idioms before translating («call it a day», «pisou na bola») and fixes Peninsular Spanish («vídeo» → «video», «ordenador» → «computadora», «vosotros» → «ustedes»).
+- **Languages**: English, Portuguese, Italian, Japanese, Korean and Spanish, **detected automatically** from the first seconds of speech. Any video can be **only transcribed**, in its own language, and a preference decides which language is only transcribed when detected (Spanish by default). One **language** choice sets the interface, the translation and the voice, the agent and the summaries (the system's by default), and "Translate to" can set the translation apart.
+- **Translation** with a translator per language pair, chosen in the lab: Opus-MT big for English → Spanish, itc-itc for Portuguese ↔ Spanish (as good as MADLAD-3B and ten times faster) and Italian → Spanish and Portuguese, tc-big for English → Portuguese and tc-bible for Spanish, Portuguese and Italian → English, MADLAD-400 3B (Apache-2.0) for Japanese, Korean and the rest. Each video keeps its translation and voice per language. Custom layers for **Latin American Spanish**: it splits sentences, rewrites idioms before translating ("call it a day", "pisou na bola") and fixes Peninsular Spanish ("vídeo" → "video", "ordenador" → "computadora", "vosotros" → "ustedes").
 - **Who is speaking**: custom diarization (WeSpeaker voiceprint in ONNX + online clustering). 97.6% of sentences assigned to the right person across 12 test videos with 2 to 4 people, with and without noise.
 - **Dubbing in each person's voice**: OmniVoice clones their voice from their best sentences (up to 8 s, cleaned with DeepFilterNet if noisy). Each sentence fits its slot (duration requested from the engine with WSOLA as a fallback, without changing pitch) and plays at the same volume as the original.
 - **In sync**: median offset of 0.08 s between voice and picture.
@@ -52,9 +52,9 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 - **Expanded** view (Spanish subtitle below, the original's above) or **split** view (original and translated side by side).
 - **ES / EN** (or PT…) to switch from the Spanish voice to the original; the original stays in the background under the voice at the volume you choose.
 - Speed from 0.75× to 2× without changing pitch, fullscreen, keyboard shortcuts.
-- **«Preparando NN %» / «Listo para reproducir»** (Preparing NN% / Ready to play) indicator, computed from the real dubbing speed; it can pause by itself until there is voice ahead and resume on its own.
+- **"Preparing NN %" / "Ready to play"** indicator, computed from the real dubbing speed; it can pause by itself until there is voice ahead and resume on its own.
 - **Aligned transcript** (original | Spanish) showing who speaks each sentence, per-sentence **comments** (marked on the progress bar) and click to jump.
-- **Fix a sentence** right in the transcript (double-click): the new translation is kept even if the glossary or the translator changes, and **Rehacer voz** (Redo voice) dubs it in three takes to choose from.
+- **Fix a sentence** right in the transcript (double-click): the new translation is kept even if the glossary or the translator changes, and **Redo voice** dubs it in three takes to choose from.
 - **Chapters** on the progress line, taken from the summary, with the current one next to the time.
 - **Summary** of what the video was about, with all its important points and their minute (click to jump), made on your computer with Qwen3 (4B, 1.7B or 0.6B, chosen for your hardware); on demand or for every video.
 - **People**: name each one, choose their voice (their own, another person's from the video, or a **saved person** from the library) and listen to their reference.
@@ -65,20 +65,20 @@ Translate and dub videos between English, Spanish and Portuguese, and from Itali
 - **YouTube**: videos, `shorts/`, `live/`, playlists (imported as a collection and updated when you paste them again), several links mixed with text, or a **CSV with thousands of links**. Paste a link anywhere on the page.
 - **Files from your machine**: videos and audio, by dragging them onto the page.
 - **Record the screen**: a tab, a window or the whole screen. On Windows 11 a window brings only its app's sound (on Windows 10 the other apps can be muted while it records). A recording is never lost: if the page or the app closes, the server puts together what it received.
-- **One «Agregar» (Add) button** that learns what you use most in this browser (paste a link, upload files, record the screen or paste several links); its ▾ always shows every way to add.
-- Add **straight into a collection or category**, **«Solo descargar»** (Download only; doesn't use the GPU) or **«Solo el audio»** (Audio only; faster, and the video is downloaded later if needed).
-- **A single server-side queue** that survives reloading or closing the tab: first the video you are watching, then prioritized items, then the rest. Pause, **«Priorizar»** (Prioritize), and a dedicated screen with states (Descargando, Procesando, En cola, Con error, Listos… — Downloading, Processing, Queued, Failed, Done).
+- **One "Add" button** that learns what you use most in this browser (paste a link, upload files, record the screen or paste several links); its ▾ always shows every way to add.
+- Add **straight into a collection or category**, **Download only** (doesn't use the GPU) or **Audio only** (faster, and the video is downloaded later if needed).
+- **A single server-side queue** that survives reloading or closing the tab: first the video you are watching, then prioritized items, then the rest. Pause, **Prioritize**, and a dedicated screen with states (Downloading, Processing, Queued, With errors, Done…).
 - **Careful downloads**: one at a time, spaced out, in order or at random; if YouTube asks you to verify you're not a bot, it pauses for 20 min without flagging errors and continues in careful mode. Connect your YouTube account once (its own browser profile, encrypted cookies, renewed automatically), or use `cookies.txt` or the installed browser.
 - **Browser notifications** when a download, a video, the queue or an export finishes.
 
 ### Library
 
-- **Home page** with **«Seguir viendo»** (Continue watching) and a row per collection; custom and automatic **collections** (Recientes, Todos, one per channel and per YouTube category — Recent, All) with each channel's real avatar and banner.
-- **Multiple libraries**, each in its own folder (another drive, for example), with its own videos, collections, glossary, people, theme and import settings. **«Mover a…»** (Move to…) moves the files; **«Abrir carpeta»** (Open folder) adds an existing library.
+- **Home page** with **Continue watching** and a row per collection; custom and automatic **collections** (Recent, All, one per channel and per YouTube category) with each channel's real avatar and banner.
+- **Multiple libraries**, each in its own folder (another drive, for example), with its own videos, collections, glossary, people, theme and import settings. **Move to…** moves the files; **Open folder** adds an existing library.
 - **Search** videos by title or channel, collections and channels by name, and everything that is said (original, translation and comments, ignoring accents), in separate groups.
 - **Glossary** per library: terms that are not translated or are always translated the same way; when you change it, what is already done is re-translated and the voice is redone.
 - **Multi-select** to open, process, export, move or delete; context menu everywhere.
-- **Videos already processed**: **«Mejorar doblaje»** (Improve dubbing) gives them the final pass without processing them again, and **«Volver a transcribir»** (Transcribe again) redoes one from its audio, keeping your comments, corrections, names and voices.
+- **Videos already processed**: **Improve dubbing** gives them the final pass without processing them again, and **Transcribe again** redoes one from its audio, keeping your comments, corrections, names and voices.
 - **30-day trash**: deleting videos, or emptying or deleting a library, can be undone right away or restored later, with their translations, voices, downloads and collections. Emptying and deleting a library require typing its name.
 - Banners and badges with a **dot field** in its own color per collection and library; light and dark mode (per library); phone-friendly interface.
 
@@ -107,17 +107,17 @@ From the player, a card, an entire collection or a selection. On your computer i
 
 ## Performance: what hardware you need
 
-Translay adapts to your machine. On startup it detects the NVIDIA GPU (with `nvidia-smi`), VRAM, RAM and CPU, and picks the most complete **profile** that can be watched live. Everything is shown and changed in **Ajustes › Rendimiento** (Settings › Performance). On machines with unified memory, such as NVIDIA DGX Spark, GPU memory is the system RAM ([details](https://translay.alenj.dev/how-it-works/gpu-and-idle/#unified-memory-dgx-spark)).
+Translay adapts to your machine. On startup it detects the NVIDIA GPU (with `nvidia-smi`), VRAM, RAM and CPU, and picks the most complete **profile** that can be watched live. Everything is shown and changed in **Settings › Performance**. On machines with unified memory, such as NVIDIA DGX Spark, GPU memory is the system RAM ([details](https://translay.alenj.dev/how-it-works/gpu-and-idle/#unified-memory-dgx-spark)).
 
 ### Profiles
 
 | Profile | Recognition | Translator | Voice | Peak VRAM | Committed RAM | For |
 |---|---|---|---|---|---|---|
-| **Máxima calidad** (Maximum quality) | large-v3-turbo fp16, beam 5 | opus-big | Cloned, 16 steps | ~4.6 GB | ~12 GB | 8 GB GPU or more |
-| **Equilibrado** (Balanced) | large-v3-turbo int8 | opus-big int8 | Cloned, 8 steps | ~3.5 GB | ~11 GB | 6 GB GPU |
-| **Ligero** (Light) | small int8, beam 3 | opus-base int8 | Cloned, 8 steps | ~3.3 GB | ~10.7 GB | 4 GB GPU |
-| **Solo subtítulos** (Subtitles only) | large-v3-turbo int8 | opus-big | No voice | ~1.9 GB | ~3.5 GB | 2 GB GPU |
-| **Subtítulos ligeros** (Light subtitles) | small int8, beam 3 | opus-base int8 | No voice | ~0.6 GB | ~2.2 GB | No GPU |
+| **Maximum quality** | large-v3-turbo fp16, beam 5 | opus-big | Cloned, 16 steps | ~4.6 GB | ~12 GB | 8 GB GPU or more |
+| **Balanced** | large-v3-turbo int8 | opus-big int8 | Cloned, 8 steps | ~3.5 GB | ~11 GB | 6 GB GPU |
+| **Light** | small int8, beam 3 | opus-base int8 | Cloned, 8 steps | ~3.3 GB | ~10.7 GB | 4 GB GPU |
+| **Subtitles only** | large-v3-turbo int8 | opus-big | No voice | ~1.9 GB | ~3.5 GB | 2 GB GPU |
+| **Light subtitles** | small int8, beam 3 | opus-base int8 | No voice | ~0.6 GB | ~2.2 GB | No GPU |
 
 The translator shown is the one for English; Portuguese and Italian use Opus-MT itc-itc in every profile and only one translator is on the GPU at a time. The light profiles (Whisper `small`) lose more accuracy in Portuguese than in English.
 
@@ -153,7 +153,7 @@ Performance explains why something is slow and what to do: the chosen profile is
 
 ### Memory and idle
 
-The models occupy the GPU only while something is being processed. Measured on an 8 GB RTX 4060 with "Máxima calidad":
+The models occupy the GPU only while something is being processed. Measured on an 8 GB RTX 4060 with "Maximum quality":
 
 | Situation | VRAM |
 |---|---|
@@ -179,11 +179,11 @@ The details (VAD, streaming local agreement, anti-hallucination rules, voice ref
 
 | | |
 |---|---|
-| ![Home page of a library](docs/src/assets/capturas/inicio.webp) | ![The Libraries screen: the open library featured with its character pattern and the others as cards](docs/src/assets/capturas/bibliotecas.webp) |
-| ![A YouTube channel's collection](docs/src/assets/capturas/coleccion.webp) | ![Split view: original and translated](docs/src/assets/capturas/dividido.webp) |
-| ![The video's people with their voice](docs/src/assets/capturas/personas.webp) | ![Queue with states and downloads](docs/src/assets/capturas/cola.webp) |
-| ![Adding several links](docs/src/assets/capturas/importar.webp) | ![Exporting video, audio and subtitles](docs/src/assets/capturas/exportar.webp) |
-| ![Search across transcripts](docs/src/assets/capturas/busqueda.webp) | ![Light mode](docs/src/assets/capturas/inicio-claro.webp) |
+| ![Home page of a library](docs/src/assets/screenshots/en/home.webp) | ![The Libraries screen: the open library featured with its character pattern and the others as cards](docs/src/assets/screenshots/en/libraries.webp) |
+| ![A YouTube channel's collection](docs/src/assets/screenshots/en/collection.webp) | ![Split view: original and translated](docs/src/assets/screenshots/en/split.webp) |
+| ![The video's people with their voice](docs/src/assets/screenshots/en/people.webp) | ![Queue with states and downloads](docs/src/assets/screenshots/en/queue.webp) |
+| ![Adding several links](docs/src/assets/screenshots/en/import.webp) | ![Exporting video, audio and subtitles](docs/src/assets/screenshots/en/export.webp) |
+| ![Search across transcripts](docs/src/assets/screenshots/en/search.webp) | ![Light mode](docs/src/assets/screenshots/en/home-light.webp) |
 
 Screenshots from a test instance with public-domain videos from NASA and NOAA.
 
@@ -192,7 +192,7 @@ Screenshots from a test instance with public-domain videos from NASA and NOAA.
 ### Windows: the desktop app
 
 1. Download `Translay_<version>_x64-setup.exe` from the [latest release](https://github.com/alenj0x1/translay/releases/latest) and open it.
-2. Open **Translay**, choose where to store your library and click **Instalar** (Install).
+2. Open **Translay**, choose where to store your library and click **Install**.
 
 The app ships with Python, ffmpeg, Node.js and uv, and installs the rest by itself (about 7.5 GB, plus 6 GB of models the first time it opens; the Portuguese and Italian translator, about 0.8 GB, is downloaded the first time a Portuguese or Italian video is translated, and the Japanese and Korean one, MADLAD-400 3B, about 3 GB, with the first Japanese or Korean video). Details: [Installation](https://translay.alenj.dev/getting-started/install/).
 
@@ -207,7 +207,7 @@ The app ships with Python, ffmpeg, Node.js and uv, and installs the rest by itse
 
 ```sh
 git clone https://github.com/alenj0x1/translay.git && cd translay
-cp .env.example .env          # y cambia TRANSLAY_OWNER_PASSWORD
+cp .env.example .env          # and change TRANSLAY_OWNER_PASSWORD
 docker compose up -d --build
 ```
 
@@ -259,7 +259,7 @@ npm --prefix desktop ci && npm --prefix desktop run build   # installer (Node.js
 ```
 
 - Commits use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) in English, with a body that details every change: `feat(queue): prioritize from the card`. See [CONTRIBUTING.md](CONTRIBUTING.md).
-- Every change updates its documentation page (in English and Spanish) and "Unreleased" / «Sin publicar» in both changelogs.
+- Every change updates its documentation page (in English and Spanish) and the "Unreleased" section of both changelogs.
 - Versions with `python scripts/release.py X.Y.Z` ([Releases](https://translay.alenj.dev/development/releases/)).
 - Measurement: `tools/eval_pipeline.py` (recognition and who speaks), `tools/eval_translation.py`, `tools/eval_tts.py` and the hardware labs in `tools/lab/` (`TRANSLAY_EMULATE` emulates a smaller machine). See [Testing and evaluation](https://translay.alenj.dev/development/testing/).
 

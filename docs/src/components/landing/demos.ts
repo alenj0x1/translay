@@ -1,7 +1,7 @@
-// La portada en movimiento: el fondo de caracteres de toda la página (un viaje del logo al fondo del mar), las escenas
-// chicas (la estación en órbita del reproductor, la lechuga de la diapositiva) y cada demostración. Usa lo que la app
-// deja como globales en la página (Landing.astro las incrusta desde web/js): SCENES, sceneRenderer y scenePalette
-// (scenes.js), wordmark (brand.js), starSvg, STAR_PARTS y STAR_DEFAULT (star.js) y asciiField (vaults.js).
+// The landing page in motion: the character background of the whole page (a journey from the logo to the seabed), the
+// small scenes (the station in orbit of the player, the lettuce of the slide) and each demo. It uses what the app
+// leaves as globals on the page (Landing.astro embeds them from web/js): SCENES, sceneRenderer and scenePalette
+// (scenes.js), wordmark (brand.js), starSvg, STAR_PARTS and STAR_DEFAULT (star.js) and asciiField (vaults.js).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const SCENES: Record<string, (u: number, v: number, t: number, cell: number, A: number) => [number, number] | number[]>;
 declare function sceneRenderer(ctx: CanvasRenderingContext2D, make: (w: number, h: number) => HTMLCanvasElement): any;
@@ -20,24 +20,24 @@ const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const fract = (x: number) => x - Math.floor(x);
 const hash = (a: number, b: number) => fract(Math.sin(a * 127.1 + b * 311.7) * 43758.5);
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-// algo se mueve solo mientras se ve (y nunca con «reducir movimiento»)
+// something moves only while it is in view (and never with «reduce motion»)
 const seen = new WeakMap<Element, boolean>();
 const io = new IntersectionObserver((es) => es.forEach((e) => seen.set(e.target, e.isIntersecting)), { rootMargin: "80px" });
 const watch = (el: Element) => { io.observe(el); return () => !!seen.get(el) && !document.hidden; };
 const copyText = async (text: string, label?: Element | null, done = D.t.copied) => {
-  try { await navigator.clipboard.writeText(text); } catch { /* sin portapapeles */ }
+  try { await navigator.clipboard.writeText(text); } catch { /* no clipboard */ }
   if (!label) return;
   const before = label.textContent;
   label.textContent = done;
   setTimeout(() => (label.textContent = before), 1400);
 };
 
-// ------------------------------------------------------------ tema, encabezado y menú
+// ------------------------------------------------------------ theme, header and menu
 function setTheme(next: string) {
   root.classList.add("theme-switch");
   root.dataset.theme = next;
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-switch")));
-  try { localStorage.setItem("starlight-theme", next); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem("starlight-theme", next); } catch { /* no storage */ }
   $$<HTMLButtonElement>("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === next));
   agentPaint();
 }
@@ -51,9 +51,9 @@ menu.addEventListener("click", () => { const o = nav.classList.toggle("open"); m
 $$("#nav-links a").forEach((a) => a.addEventListener("click", closeMenu));
 document.addEventListener("pointerdown", (e) => { if (nav.classList.contains("open") && !nav.contains(e.target as Node)) closeMenu(); }, true);
 
-// ------------------------------------------------------------ escenas propias de la portada
-// la estación en órbita (el «video» del reproductor): estrellas que titilan, un planeta con su borde de atmósfera
-// y continentes, y la estación con sus paneles cruzando despacio
+// ------------------------------------------------------------ the landing page's own scenes
+// the station in orbit (the player's «video»): twinkling stars, a planet with its atmosphere edge
+// and continents, and the station with its panels crossing slowly
 SCENES.orbita = (u, v, t) => {
   const px = u - 1.6, py = v - 1.78, d = Math.hypot(px, py);
   if (d < 1.02) {
@@ -70,7 +70,7 @@ SCENES.orbita = (u, v, t) => {
   if (h > .975) return [.25 + .35 * (.5 + .5 * Math.sin(t * 2 + h * 80)), h > .995 ? 2 : 0];
   return [0, 0];
 };
-// la lechuga de la diapositiva: hojas que se mecen sobre su maceta
+// the lettuce of the slide: leaves swaying over their pot
 SCENES.lechuga = (u, v, t) => {
   const cx = 1.6, sway = Math.sin(t * .9) * .015;
   if (v > .72 && v < .98 && Math.abs(u - cx) < .32 - (v - .72) * .3) return [v < .76 ? .45 : .75, 0];
@@ -82,14 +82,14 @@ SCENES.lechuga = (u, v, t) => {
   }
   return [0, 0];
 };
-// el viaje (web/js/scenes.js › JOURNEY): del logo a la Luna y la Tierra, entre las nubes hasta el atardecer y, bajo el
-// mar, del arrecife al naufragio en el fondo, justo en el pie; aquí lo mueve el scroll
+// the journey (web/js/scenes.js › JOURNEY): from the logo to the Moon and the Earth, through the clouds to the sunset
+// and, under the sea, from the reef to the shipwreck at the bottom, right at the footer; here the scroll moves it
 declare const JOURNEY: [string, number][];
 declare function journeyAt(depth: number, u: number, v: number, t: number, cell: number, A: number): [number, number];
-const SEA = JOURNEY.findIndex(([n]) => n === "mar");
+const SEA = JOURNEY.findIndex(([n]) => n === "seabed");
 let depth = 0;
 let bgOverride: string | null = null;
-SCENES.viaje = (u, v, t, cell, A) => journeyAt(depth, u, v, t, cell, A);
+SCENES.trip = (u, v, t, cell, A) => journeyAt(depth, u, v, t, cell, A);
 
 type Live = { cv: HTMLCanvasElement; r: any; name: string; w: number; h: number; on: () => boolean };
 const lives: Live[] = [];
@@ -118,7 +118,7 @@ function repaint() {
   for (const l of lives) l.r.palette(p.colors, p.fade);
 }
 
-// la profundidad: cuánto se bajó por la página; bajo el agua, un medidor en metros
+// the depth: how far down the page; under water, a gauge in meters
 const gauge = $("#depth");
 function onDepth() {
   const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
@@ -131,7 +131,7 @@ addEventListener("scroll", onDepth, { passive: true }); addEventListener("resize
 
 let bg: Live | null = null;
 document.fonts.load('12px "JetBrains Mono"').finally(() => {
-  bg = mount($<HTMLCanvasElement>("#bg"), "viaje", true);
+  bg = mount($<HTMLCanvasElement>("#bg"), "trip", true);
   $$<HTMLCanvasElement>("canvas.mini-scene").forEach((cv) => mount(cv, cv.dataset.scene || "orbita"));
   palKey = JSON.stringify(scenePalette());
   onDepth();
@@ -139,7 +139,7 @@ document.fonts.load('12px "JetBrains Mono"').finally(() => {
   let last = 0;
   const loop = (ms: number) => {
     requestAnimationFrame(loop);
-    if (ms - last < 110) return;  // ~9 cuadros por segundo: las escenas son lentas
+    if (ms - last < 110) return;  // ~9 frames per second: the scenes are slow
     last = ms;
     for (const l of lives) if (l.on()) l.r.frame(reduce ? 4 : ms / 1000);
   };
@@ -147,8 +147,8 @@ document.fonts.load('12px "JetBrains Mono"').finally(() => {
   else requestAnimationFrame(loop);
 });
 
-// el velo: el fondo se apaga detrás de cada bloque de contenido (nada de texto sobre caracteres) y se ve entero en
-// los espacios entre secciones, como ventanas al paisaje mientras se baja
+// the veil: the background dims behind each content block (no text over characters) and shows in full in
+// the gaps between sections, like windows onto the landscape while scrolling down
 const veilEls = $$("main .sec > .wrap, .hero-in, .hero-shot, .stats-sec .wrap, .foot-in, .foot-legal");
 let veilRaf = 0;
 function veil() {
@@ -170,7 +170,7 @@ addEventListener("scroll", askVeil, { passive: true }); addEventListener("resize
 new MutationObserver(askVeil).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
 veil();
 
-// ------------------------------------------------------------ 1 · el reproductor de muestra
+// ------------------------------------------------------------ 1 · the sample player
 const P = D.player;
 const lines: any[] = D.lines;
 const pl = $("#pl");
@@ -188,7 +188,7 @@ function plRender() {
   $("#pl-tr").textContent = l ? l[plang] : "";
   $("#pl-who").style.background = l ? `var(--who-${l.who})` : "transparent";
   pl.classList.toggle("talking", !!l && playing);
-  // la frase y su espacio: la doblada dura lo mismo que la original (habla mientras suena)
+  // the sentence and its space: the dubbed one lasts as long as the original (it speaks while it sounds)
   if (l) {
     const n = Math.max(6, Math.round((l.end - l.t) * 5));
     const k = playing ? Math.floor(now * 6) : 0;
@@ -205,7 +205,7 @@ function plRender() {
   if (on && list.offsetParent) list.scrollTo({ top: on.offsetTop - list.offsetTop - 12, behavior: reduce ? "auto" : "smooth" });
 }
 const langBtn = $("#pl-lang-btn"), langMenu = $("#pl-lang-menu");
-// el idioma: su nombre y una flechita; al tocarlo, los idiomas se despliegan ahí mismo en la barra (como en la app)
+// the language: its name and a small arrow; on click, the languages unfold right there in the bar (as in the app)
 const langOpen = (on: boolean) => { langMenu.hidden = !on; langBtn.setAttribute("aria-expanded", String(on)); };
 langBtn.addEventListener("click", () => langOpen(true));
 document.addEventListener("click", (e) => { if (!langMenu.hidden && !(e.target as Element).closest("#pl-lang")) langOpen(false); });
@@ -221,7 +221,7 @@ $$("[data-plang]").forEach((b) => b.addEventListener("click", () => plLang(b.dat
 const playBtn = $("#pl-play");
 const setPlaying = (on: boolean) => { playing = on; pl.classList.toggle("paused", !on); playBtn.setAttribute("aria-label", on ? P.pause : P.play); plRender(); };
 playBtn.addEventListener("click", () => setPlaying(!playing));
-// la velocidad: un clic pasa a la siguiente y la rueda sube o baja; el número rueda como un odómetro
+// the speed: a click goes to the next one and the wheel goes up or down; the number rolls like an odometer
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 let speedAt = 1;
 const speedBtn = $("#pl-speed");
@@ -253,21 +253,21 @@ $$<HTMLButtonElement>("[data-ptab]").forEach((b) => b.addEventListener("click", 
   $$("[data-ptab]").forEach((x) => x.classList.toggle("on", x === b));
   $$<HTMLElement>("[data-ppane]").forEach((p) => (p.hidden = p.dataset.ppane !== b.dataset.ptab));
 }));
-// los siguientes: miniaturas hechas con el patrón de caracteres de la app, cada una en su color
+// up next: thumbnails made with the app's character pattern, each in its color
 document.fonts.load('10px "JetBrains Mono"').finally(() => {
   $$<HTMLElement>("[data-next]").forEach((pre) => (pre.textContent = asciiField(`next:${pre.dataset.next}`, 24, 8)));
 });
-// personas: el nombre se cambia ahí mismo y se ve en toda la transcripción; la voz se elige con sus píldoras
+// people: the name is changed right there and shows across the whole transcript; the voice is picked with its pills
 $$<HTMLElement>("[data-person]").forEach((n) => n.addEventListener("input", () => {
   const w = Number(n.dataset.person);
   const name = n.textContent?.trim() || P.people[w];
   $$(`[data-who-name="${w}"]`).forEach((x) => (x.textContent = name));
   $(`[data-avatar="${w}"]`).textContent = name[0].toUpperCase();
-  // la otra persona elige «la de {nombre}»: también se renombra
+  // the other person picks «{nombre}'s»: it is renamed too
   const other = $(`[data-voice="${1 - w}:1"]`);
   if (other) other.textContent = P.voices[1].replace("{name}", name);
 }));
-// la referencia de cada persona: sus barras (siempre las mismas) y, al escucharla, un avance que las recorre
+// each person's reference: its bars (always the same) and, while listening, a progress that sweeps through them
 $$<HTMLElement>("[data-ref]").forEach((r) => {
   [...r.children].forEach((b, j) => (b as HTMLElement).style.setProperty("--h", `${22 + hash(Number(r.dataset.ref) + 7, j) * 78}%`));
 });
@@ -303,7 +303,7 @@ setInterval(() => {
   plRender();
 }, 100);
 
-// ------------------------------------------------------------ 2 · el texto del video
+// ------------------------------------------------------------ 2 · the text in the video
 const S = D.screen;
 const slide = $("#slide");
 const box = $("#st-box");
@@ -324,8 +324,8 @@ function stShow(el: HTMLElement, x?: number, y?: number) {
   slide.classList.add("ring");
   box.hidden = false;
   $$<HTMLElement>("[data-st-open]", box).forEach((b) => (b.hidden = el.dataset.kind !== "link"));
-  // la píldora sale donde está el mouse (justo debajo del puntero, o arriba si abajo no cabe), siempre dentro del video;
-  // sin mouse (teclado), debajo del texto
+  // the pill appears where the mouse is (just below the pointer, or above if it doesn't fit below), always inside the video;
+  // without a mouse (keyboard), below the text
   const px = x ?? r.left, py = y ?? r.bottom - 4, bw = box.offsetWidth, bh = box.offsetHeight, gap = 14;
   let top = py - s.top + gap;
   if (top + bh > s.height - 8) top = py - s.top - gap - bh;
@@ -348,13 +348,13 @@ box.addEventListener("click", (e) => {
   if (act === "ask") agentAsk(stCur.dataset.kind === "code" || stCur.dataset.kind === "comment" ? 1 : 0, true);
 });
 
-// ------------------------------------------------------------ 3 · Lumi: la conversación y el creador de la estrella
+// ------------------------------------------------------------ 3 · Lumi: the conversation and the star creator
 const A = D.agent;
 let look: Record<string, string> = { ...STAR_DEFAULT };
 let starColor = "";
 const STAR_COLORS = ["", "#f3c25a", "#e4572e", "#29bf12", "#00a5cf", "#e84f9b", "#8d6e63"];
 declare function mixHex(hex: string, other: string, w: number): string;
-// el color «del tema», como en la app: el de énfasis, en pastel en claro (tokens.css › --accent)
+// the «theme» color, as in the app: the accent one, pastel in light mode (tokens.css › --accent)
 const colorNow = () => {
   if (starColor) return starColor;
   const base = root.style.getPropertyValue("--accent-base").trim() || "#7d5ba6";
@@ -363,8 +363,8 @@ const colorNow = () => {
 let mood = "";
 declare function starSwap(stage: Element, svg: SVGSVGElement): void;
 let lookKey = "";
-// la estrella grande del creador, como en la app: al cambiar algo, la actual sale por un lado y la nueva entra por el
-// opuesto con un rebote (star.js › starSwap); al tocarla salta con corazones; sola, pasa por sus gestos
+// the creator's big star, as in the app: when something changes, the current one leaves on one side and the new one
+// enters from the opposite one with a bounce (star.js › starSwap); on click it jumps with hearts; alone, it runs its gestures
 const mkStage = $("#mk-star");
 const mkCurrent = () => mkStage.querySelector<SVGSVGElement>(".agent-star:not(.leaving)");
 mkStage.addEventListener("click", () => {
@@ -396,7 +396,7 @@ function agentPaint() {
   $("#pl-lumi-star").replaceChildren(starSvg(look, c));
   $("#st-star").replaceChildren(starSvg(look, c));
   $("#ag-big").replaceChildren(starSvg(look, c, mood));
-  // las muestras se actualizan en su lugar (como refresh() en la app): las filas no se rearman ni saltan
+  // the samples update in place (like refresh() in the app): the rows are not rebuilt and don't jump
   for (const [k, buttons] of Object.entries(partBtns)) {
     for (const b of buttons) {
       const on = look[k] === b.dataset.v;
@@ -407,14 +407,14 @@ function agentPaint() {
   }
   $$<HTMLElement>("#mk-colors .swatch").forEach((b) => b.classList.toggle("on", b.dataset.c === starColor));
 }
-// como starThumb en la app: de cerca, y en ojos, boca y mejillas sin el accesorio (puede tapar la cara)
+// like starThumb in the app: close up, and for eyes, mouth and cheeks without the accessory (it can cover the face)
 function thumbOf(k: string, v: string, c: string) {
   const face = ["eyes", "mouth", "cheeks"].includes(k);
-  const svg = starSvg({ ...look, [k]: v, ...(face ? { acc: "ninguno" } : {}) }, c);
+  const svg = starSvg({ ...look, [k]: v, ...(face ? { acc: "none" } : {}) }, c);
   svg.setAttribute("viewBox", "4 1 72 70");
   return svg;
 }
-// el carrusel de la app (web/js/ui.js › carousel): de a 4, flechas pegadas a la tira, deshabilitadas con una sola página
+// the app's carousel (web/js/ui.js › carousel): 4 at a time, arrows against the strip, disabled with a single page
 const CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6 -6"/></svg>';
 function carousel(items: HTMLElement[], per = 4) {
   const track = document.createElement("div"); track.className = "carousel-track"; track.append(...items);
@@ -463,7 +463,7 @@ const msgs = $("#ag-msgs");
 let busy = false;
 function agentAsk(i: number, scroll = false) {
   if (busy) return;
-  if (scroll) $("#agente").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  if (scroll) $("#agent").scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   busy = true;
   const [q, a, moments] = A.chips[i];
   $("#ag-body").classList.add("chatting");
@@ -486,7 +486,7 @@ function agentAsk(i: number, scroll = false) {
         const m = document.createElement("button"); m.type = "button"; m.className = "moment";
         m.innerHTML = `<span class="t">▶ ${fmt(t)}</span>`;
         m.append(document.createTextNode(label));
-        m.addEventListener("click", () => { now = t + .05; setPlaying(true); plRender(); $("#doblaje").scrollIntoView({ behavior: reduce ? "auto" : "smooth" }); });
+        m.addEventListener("click", () => { now = t + .05; setPlaying(true); plRender(); $("#dubbing").scrollIntoView({ behavior: reduce ? "auto" : "smooth" }); });
         row.append(m);
       }
       ab.append(row);
@@ -498,7 +498,7 @@ function agentAsk(i: number, scroll = false) {
 $$<HTMLButtonElement>("[data-chip]").forEach((b) => b.addEventListener("click", () => agentAsk(Number(b.dataset.chip), !!b.dataset.jump)));
 agentPaint();
 
-// ------------------------------------------------------------ 4 · bibliotecas con su patrón
+// ------------------------------------------------------------ 4 · libraries with their pattern
 const L = D.libs;
 let libSel = 0;
 const seeds = L.list.map((l: any[], i: number) => `${i}:${l[0]}`);
@@ -520,7 +520,7 @@ function libPaint() {
 $$<HTMLButtonElement>("[data-lib]").forEach((b) => b.addEventListener("click", () => { libSel = Number(b.dataset.lib); libPaint(); }));
 $("#lib-shuffle").addEventListener("click", () => { seeds[libSel] = `${libSel}:${Math.random().toString(36).slice(2, 8)}`; libPaint(); });
 document.fonts.load('11px "JetBrains Mono"').finally(() => { cw = charBox(); libPaint(); new ResizeObserver(() => libPaint()).observe($("#lib-hero")); });
-// la búsqueda se escribe sola y encuentra la frase en los dos idiomas
+// the search types itself and finds the sentence in both languages
 const sq = $("#sq"), hits = $("#hits");
 const sqOn = watch(sq);
 let sqStep = 0;
@@ -533,14 +533,14 @@ setInterval(() => {
   hits.classList.toggle("on", k === n);
 }, 160);
 
-// ------------------------------------------------------------ 5 · agregar, la cola y exportar
+// ------------------------------------------------------------ 5 · add, the queue and export
 const F = D.flow;
 type Job = { st: number; title: string; pct: number };
 let jobs: Job[] = F.jobs.map(([, title]: string[], i: number) => ({ st: i, title, pct: [42, 78, 0][i] }));
 const jobsEl = $("#jobs");
 const flowOn = watch(jobsEl);
-// cada trabajo conserva su fila: solo cambian el número, el estado y la barra (nada se redibuja ni parpadea); una
-// fila nueva entra una sola vez con su animación
+// each job keeps its row: only the number, the status and the bar change (nothing is redrawn or blinks); a
+// new row comes in only once with its animation
 const jobRows = new WeakMap<Job, HTMLLIElement>();
 function jobsPaint() {
   const rows = jobs.map((j) => {
@@ -573,7 +573,7 @@ setInterval(() => {
   if (pj) { pj.pct += 2.2; if (pj.pct >= 100) { pj.st = 3; } }
   if (!jobs.some((j) => j.st === 0)) { const q = jobs.find((j) => j.st === 2); if (q) q.st = 0; }
   jobs = jobs.filter((j) => !(j.st === 3 && Math.random() < .04));
-  // cada tanto, alguien pega un enlace y se agrega a la cola
+  // now and then, someone pastes a link and it joins the queue
   addT++;
   if (addT > 22 && addT <= 22 + LINK.length / 3) { addIn.textContent = LINK.slice(0, (addT - 22) * 3); addIn.classList.add("typed"); }
   if (addT === 32) { $("#add-go").classList.add("press"); }
@@ -595,7 +595,7 @@ const expCount = () => {
 $$<HTMLButtonElement>(".exp-card .pill-opt").forEach((b) => b.addEventListener("click", () => { b.classList.toggle("on"); expCount(); }));
 expCount();
 
-// ------------------------------------------------------------ cómo funciona: la frase pasa por cada etapa
+// ------------------------------------------------------------ how it works: the sentence goes through each stage
 const pipe = $("#pipe");
 const pipeOn = watch(pipe);
 let stage = 0;
@@ -605,12 +605,12 @@ setInterval(() => { if (pipeOn() && !reduce) { stage = (stage + 1) % 5; paintPip
 const wave = $("[data-wave]");
 setInterval(() => { if (pipeOn()) wave.textContent = barsFor(3, 10, reduce ? 0 : Math.floor(performance.now() / 140)); }, 140);
 
-// ------------------------------------------------------------ hazlo tuyo: el fondo de esta página, el color y el modo
+// ------------------------------------------------------------ make it yours: this page's background, color and mode
 $$<HTMLButtonElement>("[data-scene-pick]").forEach((b) => b.addEventListener("click", () => {
   $$("[data-scene-pick]").forEach((x) => x.classList.toggle("on", x === b));
   const id = b.dataset.scenePick!;
-  bgOverride = id === "viaje" ? null : id;
-  if (bg) bg.r.scene(bgOverride || "viaje");
+  bgOverride = id === "trip" ? null : id;
+  if (bg) bg.r.scene(bgOverride || "trip");
   onDepth();
 }));
 const syncAccent = () => {
@@ -619,14 +619,14 @@ const syncAccent = () => {
 };
 $$<HTMLButtonElement>("[data-accent]").forEach((b) => b.addEventListener("click", () => {
   root.style.setProperty("--accent-base", b.dataset.accent!);
-  try { localStorage.setItem("lp-accent", b.dataset.accent!); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem("lp-accent", b.dataset.accent!); } catch { /* no storage */ }
   syncAccent(); agentPaint();
 }));
 syncAccent();
 $$<HTMLButtonElement>("[data-mode]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.mode!)));
 $$<HTMLButtonElement>("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === root.dataset.theme));
 
-// ------------------------------------------------------------ capturas, rendimiento, instalar y la captura del héroe
+// ------------------------------------------------------------ screenshots, performance, install and the hero capture
 $$<HTMLButtonElement>("[data-tour]").forEach((b) => b.addEventListener("click", () => {
   $$("[data-tour]").forEach((x) => x.classList.toggle("on", x === b));
   $$("[data-tour-pane]").forEach((p) => p.classList.toggle("on", p.dataset.tourPane === b.dataset.tour));

@@ -1,21 +1,21 @@
-"""Modelos de lenguaje locales con llama.cpp (`llama-server`), para el agente de cada video (vt/agent.py).
+"""Local language models with llama.cpp (`llama-server`), for each video's agent (vt/agent.py).
 
-Un solo motor para todos los equipos: llama.cpp (MIT) con
-  cpu      CPU (AVX2), cualquier equipo
-  vulkan   GPU por Vulkan: integradas Intel y AMD, y también NVIDIA (sin instalar CUDA)
-  cuda     NVIDIA con CUDA 12.4 (más grande: el laboratorio dice si vale la pena frente a Vulkan)
-Cada build se baja de las releases oficiales con la versión fija, se verifica su SHA-256 y se descomprime
-en <datos>/runtime/llama/<versión>/<build>/. No pide permisos de administrador.
-Esos builds son de Windows. En Linux (y en la imagen de Docker) se usa un llama-server ya instalado:
-TRANSLAY_LLAMA_SERVER (la ruta al binario; la imagen trae uno compilado con CUDA) o el del PATH.
+A single engine for every computer: llama.cpp (MIT) with
+  cpu      CPU (AVX2), any computer
+  vulkan   GPU through Vulkan: Intel and AMD integrated graphics, and also NVIDIA (without installing CUDA)
+  cuda     NVIDIA with CUDA 12.4 (bigger: the lab says whether it is worth it compared with Vulkan)
+Each build is downloaded from the official releases at a pinned version, its SHA-256 is verified and it is
+unpacked into <data>/runtime/llama/<version>/<build>/. It needs no administrator rights.
+Those builds are for Windows. On Linux (and in the Docker image) an already installed llama-server is used:
+TRANSLAY_LLAMA_SERVER (the path to the binary; the image ships one built with CUDA) or the one on PATH.
 
-Los modelos (GGUF) salen de Hugging Face con la revisión fija (MODELS). El servidor escucha solo en
-127.0.0.1, en un puerto libre, y se cierra con la app (o al quedar sin uso).
+The models (GGUF) come from Hugging Face at a pinned revision (MODELS). The server listens only on
+127.0.0.1, on a free port, and closes with the app (or when left unused).
 
-  ensure(build, root)            el llama-server de ese build (lo baja si falta, o el ya instalado)
-  model_file(key)                el GGUF del modelo (lo baja si falta)
-  Server(...).start() / chat()   levantar el modelo y conversar (con streaming y tiempos)
-  devices(exe)                   las GPU que ve un build (para elegir integrada o dedicada)
+  ensure(build, root)            the llama-server of that build (downloads it if missing, or the installed one)
+  model_file(key)                the model's GGUF (downloads it if missing)
+  Server(...).start() / chat()   bring the model up and chat (with streaming and timings)
+  devices(exe)                   the GPUs a build sees (to choose integrated or dedicated)
 """
 
 from __future__ import annotations
@@ -37,9 +37,11 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import i18n
+
 RELEASE = "b12383"
 _BASE = f"https://github.com/ggml-org/llama.cpp/releases/download/{RELEASE}/"
-# build → [(archivo, bytes, sha256)]; cuda lleva además sus bibliotecas (cudart)
+# build → [(file, bytes, sha256)]; cuda also carries its libraries (cudart)
 BUILDS = {
     "cpu": [(f"llama-{RELEASE}-bin-win-cpu-x64.zip", 25_124_601,
              "ad5bf0d826ea1f39aaf9721b7e26fde9be0bef5d9b69b9ba88c2d083b9a3bca7")],
@@ -59,12 +61,12 @@ class Model:
     repo: str
     rev: str
     file: str
-    gb: float          # lo que pesa el archivo
+    gb: float          # what the file weighs
     license: str
     note: str = ""
 
 
-# candidatos (el laboratorio tools/lab/agent.py decide cuáles quedan y para qué equipo)
+# candidates (the lab tools/lab/agent.py decides which stay and for which computer)
 MODELS = {m.key: m for m in [
     Model("lfm2.5-350m", "LFM2.5 350M", "LiquidAI/LFM2.5-350M-GGUF", "657e078c94", "LFM2.5-350M-Q4_K_M.gguf", 0.23, "LFM Open 1.0"),
     Model("qwen3-0.6b", "Qwen3 0.6B", "Qwen/Qwen3-0.6B-GGUF", "23749fefcc", "Qwen3-0.6B-Q8_0.gguf", 0.64, "Apache-2.0"),
@@ -87,7 +89,7 @@ MODELS = {m.key: m for m in [
 ]}
 
 
-# ------------------------------------------------------------------ binarios
+# ------------------------------------------------------------------ binaries
 def build_dir(root: Path, build: str) -> Path:
     return Path(root) / "runtime" / "llama" / RELEASE / build
 
@@ -106,13 +108,13 @@ def _download(url: str, dest: Path, size: int, sha: str, progress=None):
                 progress(done, size)
     if h.hexdigest() != sha:
         tmp.unlink(missing_ok=True)
-        raise RuntimeError(f"{dest.name}: la descarga no coincide con la verificada (SHA-256)")
+        raise RuntimeError(i18n.t("{file}: the download doesn't match the verified one (SHA-256)", file=dest.name))
     tmp.replace(dest)
 
 
 def installed() -> Path | None:
-    """Un llama-server ya instalado: TRANSLAY_LLAMA_SERVER o, fuera de Windows, el del PATH.
-    Sirve para cualquier build (el mismo binario corre en la GPU con -ngl o en la CPU sin capas)."""
+    """An already installed llama-server: TRANSLAY_LLAMA_SERVER or, outside Windows, the one on PATH.
+    It works for any build (the same binary runs on the GPU with -ngl or on the CPU with no layers)."""
     fixed = os.environ.get("TRANSLAY_LLAMA_SERVER", "").strip()
     if fixed:
         return Path(fixed)
@@ -122,15 +124,19 @@ def installed() -> Path | None:
     return None
 
 
+class LoadFailed(RuntimeError):
+    """llama-server closed while loading the model: almost always, not enough memory."""
+
+
 def ensure(build: str, root: Path, progress=None) -> Path:
-    """El llama-server de ese build, listo para usar: el ya instalado (installed()) o, en Windows, el
-    llama-server.exe oficial (se baja y verifica la primera vez)."""
+    """That build's llama-server, ready to use: the installed one (installed()) or, on Windows, the
+    official llama-server.exe (downloaded and verified the first time)."""
     own = installed()
     if own:
         return own
     if sys.platform != "win32":
-        raise RuntimeError("no hay llama-server: instala llama.cpp o define TRANSLAY_LLAMA_SERVER "
-                           "(las releases que baja Translay son solo para Windows)")
+        raise RuntimeError(i18n.t("there is no llama-server: install llama.cpp or set TRANSLAY_LLAMA_SERVER (the "
+                                  "releases Translay downloads are Windows only)"))
     d = build_dir(root, build)
     exe = d / "llama-server.exe"
     if exe.exists():
@@ -143,15 +149,15 @@ def ensure(build: str, root: Path, progress=None) -> Path:
             z = work / name
             _download(_BASE + name, z, size, sha, progress)
             with zipfile.ZipFile(z) as zf:
-                for m in zf.namelist():  # nada fuera de la carpeta
+                for m in zf.namelist():  # nothing outside the folder
                     if m.startswith(("/", "\\")) or ".." in Path(m).parts:
-                        raise RuntimeError(f"{name}: ruta inválida en el zip")
+                        raise RuntimeError(f"{name}: invalid path in the zip")
                 zf.extractall(work)
             z.unlink()
-        # algunos zips traen una carpeta adentro: los binarios quedan arriba
+        # some zips carry a folder inside: the binaries are moved to the top
         inner = next(work.rglob("llama-server.exe"), None)
         if inner is None:
-            raise RuntimeError("el zip no trae llama-server.exe")
+            raise RuntimeError("the zip has no llama-server.exe")
         if inner.parent != work:
             for p in inner.parent.iterdir():
                 shutil.move(str(p), work / p.name)
@@ -164,7 +170,7 @@ def ensure(build: str, root: Path, progress=None) -> Path:
 
 
 def devices(exe: Path) -> list[dict]:
-    """Las GPU que ve un build: [{id, name, mb}] (`llama-server --list-devices`)."""
+    """The GPUs a build sees: [{id, name, mb}] (`llama-server --list-devices`)."""
     try:
         out = subprocess.run([str(exe), "--list-devices"], capture_output=True, text=True, timeout=60,
                              creationflags=_NO_WINDOW).stdout + ""
@@ -173,7 +179,7 @@ def devices(exe: Path) -> list[dict]:
     import re
 
     found = []
-    # «Vulkan0: NVIDIA GeForce RTX 4060 (7956 MiB, 7188 MiB free)»; la integrada informa la memoria compartida
+    # "Vulkan0: NVIDIA GeForce RTX 4060 (7956 MiB, 7188 MiB free)"; integrated graphics report the shared memory
     for m in re.finditer(r"^\s*(\w+\d+):\s*(.+?)\s*\((\d+) MiB,\s*(\d+) MiB free\)", out, re.M):
         name = m.group(2)
         found.append({"id": m.group(1), "name": name, "mb": int(m.group(3)), "free_mb": int(m.group(4)),
@@ -182,7 +188,7 @@ def devices(exe: Path) -> list[dict]:
     return found
 
 
-# ------------------------------------------------------------------ modelos
+# ------------------------------------------------------------------ models
 def model_file(key: str, download: bool = True, tqdm_class=None) -> Path | None:
     from huggingface_hub import hf_hub_download
 
@@ -196,7 +202,7 @@ def model_file(key: str, download: bool = True, tqdm_class=None) -> Path | None:
         return None
 
 
-# ------------------------------------------------------------------ servidor
+# ------------------------------------------------------------------ server
 _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
@@ -215,7 +221,7 @@ class _PMC(ctypes.Structure):
 
 
 def proc_memory(p: subprocess.Popen) -> dict:
-    """Memoria del proceso por su propio handle: {ram_mb, peak_mb, commit_mb} (Windows)."""
+    """The process's memory through its own handle: {ram_mb, peak_mb, commit_mb} (Windows)."""
     if sys.platform != "win32":
         return {}
     c = _PMC()
@@ -227,8 +233,8 @@ def proc_memory(p: subprocess.Popen) -> dict:
 
 
 def _bind(proc: subprocess.Popen):
-    """Ata el llama-server a este proceso: si Translay se cierra de golpe (sin atexit), Windows lo cierra
-    también y el modelo no queda ocupando memoria (un Job Object propio con KILL_ON_JOB_CLOSE)."""
+    """Ties llama-server to this process: if Translay closes abruptly (no atexit), Windows closes it
+    too and the model does not stay holding memory (its own Job Object with KILL_ON_JOB_CLOSE)."""
     if sys.platform != "win32":
         return None
     try:
@@ -236,12 +242,12 @@ def _bind(proc: subprocess.Popen):
         job = Job(kill_on_close=True)
         job.add(proc)
         return job
-    except Exception:  # sin job el servidor igual funciona; stop() y atexit lo cierran
+    except Exception:  # without a job the server works anyway; stop() and atexit close it
         return None
 
 
 class Server:
-    """Un llama-server con un modelo. gpu_layers 0 = solo CPU; device elige la GPU de Vulkan/CUDA."""
+    """A llama-server with a model. gpu_layers 0 = CPU only; device picks the Vulkan/CUDA GPU."""
 
     def __init__(self, exe: Path, model: Path, ctx: int = 8192, threads: int = 0, gpu_layers: int = 0,
                  device: str | None = None, kv: str = "q8_0", fa: str = "on", extra: list[str] | None = None, log: Path | None = None,
@@ -249,9 +255,9 @@ class Server:
         self.exe, self.model, self.ctx, self.threads = Path(exe), Path(model), ctx, threads
         self.gpu_layers, self.device, self.kv, self.extra, self.log = gpu_layers, device, kv, extra or [], log
         self.fa = fa
-        # pedidos que atiende a la vez (tandas continuas de llama.cpp); con más de uno comparten el contexto (-kvu)
+        # requests served at once (llama.cpp's continuous batching); with more than one they share the context (-kvu)
         self.slots = max(1, int(slots))
-        self.low_priority = low_priority  # en la CPU: cede los núcleos a lo que la persona está usando
+        self.low_priority = low_priority  # on the CPU: yields the cores to what the person is using
         self.port = 0
         self.proc: subprocess.Popen | None = None
         self.load_s = 0.0
@@ -281,7 +287,7 @@ class Server:
             ctypes.windll.kernel32.SetPriorityClass(int(self.proc._handle), 0x4000)  # BELOW_NORMAL_PRIORITY_CLASS
         while time.perf_counter() - t0 < timeout:
             if self.proc.poll() is not None:
-                raise RuntimeError(f"llama-server terminó al cargar (código {self.proc.returncode})")
+                raise LoadFailed(i18n.t("llama-server exited while loading (code {code})", code=self.proc.returncode))
             try:
                 with urllib.request.urlopen(self.url + "/health", timeout=2) as r:
                     if json.loads(r.read()).get("status") == "ok":
@@ -291,7 +297,7 @@ class Server:
                 pass
             time.sleep(0.25)
         self.stop()
-        raise TimeoutError("el modelo no terminó de cargar")
+        raise TimeoutError(i18n.t("the model didn't finish loading"))
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -307,7 +313,7 @@ class Server:
 
     def chat(self, messages: list[dict], max_tokens: int = 512, temperature: float = 0.3, on_text=None,
              stop_flag=None, **params) -> dict:
-        """Conversa (streaming). on_text(trozo) recibe el texto a medida que sale. Devuelve
+        """Chats (streaming). on_text(chunk) receives the text as it comes out. Returns
         {text, ttft_s, total_s, prompt_n, prompt_ms, gen_n, gen_tps, cached_n}."""
         body = {"messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": True,
                 "cache_prompt": True, "timings_per_token": False, **params}
@@ -315,9 +321,9 @@ class Server:
         ttft = None
         text, timings = [], {}
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=1800)
-        # detener: mientras lee el video (lo más largo) no sale ningún trozo, y en Windows cerrar la conexión no
-        # despierta una lectura en curso; por eso lee un hilo aparte y aquí se espera con pausas cortas: al
-        # detener se suelta al instante, se cierra la conexión y llama-server, al verla cerrada, deja la tarea
+        # stopping: while it reads the video (the longest part) no chunk comes out, and on Windows closing the connection
+        # does not wake a read in progress; so a separate thread reads and here we wait with short pauses: on stop it is
+        # released at once, the connection is closed and llama-server, on seeing it closed, drops the task
         lines: queue.Queue = queue.Queue()
         stopped = False
 
@@ -327,13 +333,13 @@ class Server:
                              headers={"Content-Type": "application/json"})
                 r = conn.getresponse()
                 if r.status != 200:
-                    raise RuntimeError(f"llama-server respondió {r.status}: {r.read(300).decode('utf-8', 'replace')}")
+                    raise RuntimeError(f"llama-server answered {r.status}: {r.read(300).decode('utf-8', 'replace')}")
                 for raw in r:
                     lines.put(raw)
                 lines.put(None)
             except BaseException as e:  # noqa: BLE001
                 lines.put(e)
-        threading.Thread(target=read, daemon=True, name="llm-leer").start()
+        threading.Thread(target=read, daemon=True, name="llm-read").start()
         try:
             while True:
                 try:
@@ -388,7 +394,7 @@ class Server:
 
 
 def _cli():
-    """python -m vt.llm devices|get <build> --root D  (pruebas a mano)"""
+    """python -m vt.llm devices|get <build> --root D  (manual testing)"""
     import argparse
 
     ap = argparse.ArgumentParser()

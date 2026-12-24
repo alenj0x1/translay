@@ -1,6 +1,6 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/translay-logo-oscuro.png">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/translay-logo-dark.png">
     <img src="assets/translay-logo.png" alt="Translay" height="48">
   </picture>
 </h1>
@@ -17,8 +17,8 @@ Traduce y dobla videos entre inglés, español y portugués, y desde el italiano
 **[Descargar para Windows](https://github.com/alenj0x1/translay/releases/latest)** · [Documentación](https://translay.alenj.dev/es/) · [Cambios](CHANGELOG.es.md)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/capturas/reproductor-claro.webp">
-  <img src="docs/src/assets/capturas/reproductor.webp" alt="Translay: video doblado al español con subtítulos y la transcripción alineada">
+  <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/screenshots/es/player-light.webp">
+  <img src="docs/src/assets/screenshots/es/player.webp" alt="Translay: video doblado al español con subtítulos y la transcripción alineada">
 </picture>
 
 ## Contenido
@@ -179,11 +179,11 @@ El detalle (VAD, acuerdo local del streaming, reglas contra alucinaciones, refer
 
 | | |
 |---|---|
-| ![Portada de una biblioteca](docs/src/assets/capturas/inicio.webp) | ![La pantalla de Bibliotecas: la abierta destacada con su patrón de caracteres y las demás en tarjetas](docs/src/assets/capturas/bibliotecas.webp) |
-| ![Colección de un canal de YouTube](docs/src/assets/capturas/coleccion.webp) | ![Vista dividida: original y traducido](docs/src/assets/capturas/dividido.webp) |
-| ![Personas del video con su voz](docs/src/assets/capturas/personas.webp) | ![Cola con estados y descargas](docs/src/assets/capturas/cola.webp) |
-| ![Agregar varios enlaces](docs/src/assets/capturas/importar.webp) | ![Exportar video, audio y subtítulos](docs/src/assets/capturas/exportar.webp) |
-| ![Búsqueda en las transcripciones](docs/src/assets/capturas/busqueda.webp) | ![Modo claro](docs/src/assets/capturas/inicio-claro.webp) |
+| ![Portada de una biblioteca](docs/src/assets/screenshots/es/home.webp) | ![La pantalla de Bibliotecas: la abierta destacada con su patrón de caracteres y las demás en tarjetas](docs/src/assets/screenshots/es/libraries.webp) |
+| ![Colección de un canal de YouTube](docs/src/assets/screenshots/es/collection.webp) | ![Vista dividida: original y traducido](docs/src/assets/screenshots/es/split.webp) |
+| ![Personas del video con su voz](docs/src/assets/screenshots/es/people.webp) | ![Cola con estados y descargas](docs/src/assets/screenshots/es/queue.webp) |
+| ![Agregar varios enlaces](docs/src/assets/screenshots/es/import.webp) | ![Exportar video, audio y subtítulos](docs/src/assets/screenshots/es/export.webp) |
+| ![Búsqueda en las transcripciones](docs/src/assets/screenshots/es/search.webp) | ![Modo claro](docs/src/assets/screenshots/es/home-light.webp) |
 
 Capturas de una instancia de prueba con videos de dominio público de la NASA y la NOAA.
 

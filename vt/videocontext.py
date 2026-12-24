@@ -1,19 +1,19 @@
-"""Todo lo que se sabe de un video, para un agente: lo que se dice y lo que se ve.
+"""Everything known about a video, for an agent: what is said and what is seen.
 
-  elements(screen)        lo escrito en el video que conviene tener a mano: código, comandos, enlaces,
-                          correos, cuentas y comentarios del código, sin repetidos, con su minuto
-  markdown(...)           un documento para pegar en un agente (o dárselo al de Translay): datos del video,
-                          hasta dónde lo vio la persona, resumen, transcripción con hora y persona,
-                          traducción, elementos de la pantalla y comentarios
+  elements(screen)        what's written in the video that's worth having at hand: code, commands, links,
+                          emails, accounts and code comments, without repeats, with their minute
+  markdown(...)           a document to paste into an agent (or give to Translay's): video data,
+                          how far the person watched, summary, transcript with time and person,
+                          translation, on-screen elements and comments
 
-Las horas van como [m:ss] (o [h:mm:ss]) para que el agente pueda citar el momento exacto.
+Times go as [m:ss] (or [h:mm:ss]) so the agent can cite the exact moment.
 """
 
 from __future__ import annotations
 
 ELEMENT_KINDS = ("code", "command", "link", "email", "handle", "comment")
-# textos del documento en cada idioma: «en» para los modelos (entienden mejor las instrucciones en inglés y
-# responden en el idioma que se les pide); «es» y «pt» para quien lo copia o lo pide por la API
+# the document's texts in each language: «en» for models (they understand instructions in English better and
+# answer in the language they're asked for); «es» and «pt» for whoever copies it or requests it through the API
 TEXT = {
     "en": {"code": "Code", "command": "Command", "link": "Link", "email": "Email", "handle": "Account",
            "comment": "Code comment", "channel": "Channel", "url": "Link", "duration": "Duration", "lang": "Language",
@@ -40,7 +40,7 @@ TEXT = {
            "note": "Nota da pessoa", "screen": "Na tela",
            "screen_intro": "O que está escrito no vídeo (código, comandos, links…), com o momento em que aparece."},
 }
-LABEL = TEXT["es"]  # compatibilidad
+LABEL = TEXT["es"]  # compatibility
 
 
 def stamp(t: float) -> str:
@@ -53,9 +53,9 @@ def _norm(s: str) -> str:
 
 
 def elements(screen: dict | None) -> list[dict]:
-    """Elementos del texto en pantalla (vt/screentext.py): uno por texto distinto, con la primera vez que
-    aparece y cuántas veces volvió. Un bloque que es el comienzo de otro más completo (se escribía en vivo)
-    queda solo en su versión completa."""
+    """Elements of the on-screen text (vt/screentext.py): one per distinct text, with the first time it
+    appears and how many times it came back. A block that's the start of a more complete one (it was being typed live)
+    remains only in its complete version."""
     items = [it for it in (screen or {}).get("items", []) if it.get("kind") in ELEMENT_KINDS]
     items.sort(key=lambda it: it["start"])
     out: list[dict] = []
@@ -69,7 +69,7 @@ def elements(screen: dict | None) -> list[dict]:
             e["times"].append(round(it["start"], 2))
             e["end"] = max(e["end"], it["end"])
             continue
-        # se escribía en vivo: el anterior era el comienzo de este
+        # it was being typed live: the previous one was the beginning of this one
         prev = next((e for e in reversed(out[-6:]) if e["kind"] == it["kind"] and key.startswith(_norm(e["text"]))
                      and it["start"] - e["end"] < 30), None)
         if prev:
@@ -86,8 +86,8 @@ def elements(screen: dict | None) -> list[dict]:
 
 def markdown(info: dict, tr, screen: dict | None = None, position: float | None = None,
              with_translation: bool = True, ui: str = "en") -> str:
-    """info: los datos de la biblioteca (title, url, channel, duration). tr: la transcripción (vt/store.py).
-    ui: idioma de los textos del documento («en» para los modelos)."""
+    """info: the library's data (title, url, channel, duration). tr: the transcript (vt/store.py).
+    ui: language of the document's texts («en» for models)."""
     from . import langs
 
     L = TEXT.get(ui, TEXT["en"])

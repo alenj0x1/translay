@@ -1,42 +1,44 @@
-"""Lab: ¿qué tan bien queda el doblaje? Seis números sobre los mismos diálogos, para comparar cambios.
+"""Lab: how good is the dubbing? Six numbers over the same dialogues, to compare changes.
 
-Dos pasos, para medir cada cambio rápido:
+Two steps, to measure each change quickly:
 
-  producir   el pipeline del servidor sobre cada muestra (tools/dub_file.py › produce: reconoce, traduce,
-             identifica a cada persona y dobla) y la pista que se exporta, mezclada como vt/exporter.py
-             (original bajo cada frase con rampas de 120 ms, cada frase sin pisar la anterior). Lento: queda
-             guardado en data/labs/dub_quality/<variante>/<muestra>/ y no se repite si ya está.
-  medir      sobre lo guardado, segundos.
+  produce    the server's pipeline over each sample (tools/dub_file.py › produce: recognizes, translates, identifies
+             each person and dubs) and the track that gets exported, mixed like vt/exporter.py (original under each
+             sentence with 120 ms ramps, each sentence without overlapping the previous one). Slow: it is saved in
+             data/labs/dub_quality/<variant>/<sample>/ and is not repeated if it is already there.
+  measure    over what was saved, seconds.
 
-Lo que se mide (por frase, y su mediana por muestra):
+What is measured (per sentence, and its median per sample):
 
-  cer        errores de la voz: Whisper (español) vuelve a transcribir cada frase doblada y se compara con el
-             texto pedido, letra por letra (sin mayúsculas, puntuación ni espacios). Lo que más se nota: una
-             palabra mal dicha o inventada.
-  wer        lo mismo, palabra por palabra.
-  sim        parecido de la voz: coseno de huellas WeSpeaker entre la frase doblada y la misma frase original
-             de esa persona (la medida interna de Translay; los papers usan WavLM-ECAPA, otra escala).
-  id         % de frases dobladas que se parecen más a su persona que a las demás del video.
-  mos        naturalidad (UTMOS22, 1–5), si su modelo está en data/labs/models/ (--utmos lo explica). Es un
-             modelo entrenado con voces en inglés: sirve para comparar variantes, no como nota absoluta.
-  tono       entonación: correlación del contorno de tono (semitonos sobre la mediana de la frase) entre el
-             original y el doblaje, ambos llevados a 40 puntos a lo largo de la frase.
-  energia    lo mismo con el volumen (dB por trama de 20 ms).
-  desfase    cuánto después de su momento empieza la frase doblada en la pista (porque la anterior aún suena).
-  desborde   % de frases que siguen sonando más de 0,5 s después de terminada la original.
-  compresion cuánto se aceleró la voz para entrar en su lugar (1,00 = nada).
-  voz_orig   cuánto de la voz original se oye bajo el doblaje, en dB respecto de la voz doblada, dentro de los tramos
-             doblados (más bajo = mejor). Se mide proyectando lo que suena aparte del doblaje sobre el habla limpia de
-             la muestra (samples/<diálogo>.mp4: las muestras con ruido son ese habla más el ruido, en la misma línea).
-  fondo      a qué nivel queda el fondo (música, ambiente) en esos tramos, en dB respecto del original (0 = intacto).
-             Solo en muestras con ruido o música (<diálogo>_music10…).
+  cer        voice errors: Whisper (Spanish) transcribes each dubbed sentence again and it is compared with the
+             requested text, letter by letter (ignoring capitals, punctuation and spaces). What is most noticeable: a
+             word said wrong or made up.
+  wer        the same, word by word.
+  sim        voice similarity: cosine of WeSpeaker voiceprints between the dubbed sentence and the same original
+             sentence of that person (Translay's internal measure; papers use WavLM-ECAPA, another scale).
+  id         % of dubbed sentences that sound more like their own person than like the others in the video.
+  mos        naturalness (UTMOS22, 1–5), if its model is in data/labs/models/ (--utmos explains it). It is a model
+             trained on English voices: it serves to compare variants, not as an absolute score.
+  pitch      intonation: correlation of the pitch contour (semitones over the sentence's median) between the
+             original and the dubbing, both brought to 40 points along the sentence.
+  energy     the same with the volume (dB per 20 ms frame).
+  offset     how long after its moment the dubbed sentence starts on the track (because the previous one is still
+             playing).
+  overflow   % of sentences that keep playing more than 0.5 s after the original one has ended.
+  speedup    how much the voice was sped up to fit in its place (1.00 = not at all).
+  orig_voice how much of the original voice is heard under the dubbing, in dB relative to the dubbed voice, within the
+             dubbed stretches (lower = better). Measured by projecting what plays apart from the dubbing onto the
+             clean speech of the sample (samples/<dialogue>.mp4: the noisy samples are that speech plus the noise,
+             on the same line).
+  background at what level the background (music, ambience) stays in those stretches, in dB relative to the original
+             (0 = untouched). Only in samples with noise or music (<dialogue>_music10…).
 
-    python tools/lab/dub_quality.py                         # variante «base», tres diálogos
+    python tools/lab/dub_quality.py                         # «base» variant, three dialogues
     python tools/lab/dub_quality.py --samples podcast_music10 --variant base
     python tools/lab/dub_quality.py --only-measure --label base
 
-Variantes: VARIANTS (datos); cada una cambia algo del doblaje y se compara contra «base» en el mismo
-material. Las pistas quedan para escucharlas (<muestra>.es.wav).
+Variants: VARIANTS (data); each one changes something about the dubbing and is compared against «base» on the same
+material. The tracks are kept to listen to them (<sample>.es.wav).
 """
 
 import argparse
@@ -66,20 +68,21 @@ OMNI_PY = Path(os.environ.get("TRANSLAY_VENVS") or ROOT / ".venvs") / "omnivoice
 SR = 16000
 MIX_SR = 48000
 SAMPLES = ["podcast", "panel", "friends"]
-# cada variante: lo que cambia en el doblaje (las claves las entiende produce_variant)
-MIX_ONLY = {"separate", "duck"}  # opciones que solo cambian la mezcla (reusan las frases de «base»)
+# each variant: what changes in the dubbing (produce_variant understands the keys)
+MIX_ONLY = {"separate", "duck"}  # options that only change the mix (they reuse the «base» sentences)
 VARIANTS = {
-    "base": {},  # como hoy: el original bajo cada frase
+    "base": {},  # as today: the original under each sentence
     "sep-cdx23": {"separate": "cdx23"},
-    "ref-frase": {"ref": "frase"},  # cada frase (2,5 s o más) se clona con su propio audio original: lleva su entonación  # el fondo separado (sin voz) entero, sin bajarlo (tools/lab/separate.py)
+    "ref-sentence": {"ref": "sentence"},  # each sentence (2.5 s or more) is cloned with its own original audio: it carries its intonation
+    # the separated background (without voice) whole, without lowering it (tools/lab/separate.py)
 }
 
 
-# ------------------------------------------------------------------ producir
+# ------------------------------------------------------------------ produce
 
 def mix_like_export(orig: np.ndarray, clips: list[tuple[float, np.ndarray]], duck: float, sr: int):
-    """La pista doblada como la arma vt/exporter.py › _mix: cada frase en su momento sin pisar la anterior y
-    el original bajo cada una (rampas de 120 ms). Devuelve (pista, [(inicio, fin) colocados en segundos])."""
+    """The dubbed track as vt/exporter.py › _mix builds it: each sentence at its time without overlapping the previous
+    one and the original under each one (120 ms ramps). Returns (track, [(start, end) as placed, in seconds])."""
     placed, prev_end, out = [], 0, orig.astype(np.float32).copy()
     starts = []
     for start, x in clips:
@@ -103,71 +106,71 @@ def mix_like_export(orig: np.ndarray, clips: list[tuple[float, np.ndarray]], duc
 
 
 def produce_variant(sample: str, variant: str, opts: dict, models: dict) -> Path:
-    """Dobla la muestra (variante «base») o, en una variante que solo cambia la mezcla (MIX_ONLY), toma exactamente
-    las mismas frases dobladas de «base» y vuelve a mezclar: así la comparación cambia una sola cosa."""
+    """Dubs the sample («base» variant) or, in a variant that only changes the mix (MIX_ONLY), takes exactly the same
+    dubbed sentences from «base» and mixes again: this way the comparison changes a single thing."""
     from tools.dub_file import produce
     from vt.exporter import DUCK_LEVELS
 
     media = ROOT / "samples" / f"{sample}.mp4"
     out = OUT / variant / sample
-    done = out / "frases.json"
+    done = out / "sentences.json"
     if done.exists():
         return out
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     if set(opts) <= MIX_ONLY and opts:
         base = produce_variant(sample, "base", VARIANTS["base"], models)
-        meta = json.loads((base / "frases.json").read_text(encoding="utf-8"))
-        for f in meta["frases"]:
+        meta = json.loads((base / "sentences.json").read_text(encoding="utf-8"))
+        for f in meta["sentences"]:
             shutil.copyfile(base / f["en"], out / f["en"])
             shutil.copyfile(base / f["dub"], out / f["dub"])
-        frases, secs, redone, duration = meta["frases"], meta["seconds"], meta["redone"], meta["duration"]
+        sentences, secs, redone, duration = meta["sentences"], meta["seconds"], meta["redone"], meta["duration"]
     else:
-        work = out / "datos"
+        work = out / "data"
         work.mkdir()
         t0 = time.perf_counter()
         rows, tr, audio16, redo = produce(media, opts.get("voice", "omnivoice"), work, log=lambda *_: None,
-                                          ref=opts.get("ref", "persona"), **models)
+                                          ref=opts.get("ref", "speaker"), **models)
         secs, redone, duration = time.perf_counter() - t0, len(redo), len(audio16) / SR
-        frases = []
+        sentences = []
         for i, (seg_audio, seg, info) in enumerate(rows):
             orig_wav = out / f"{i:03d}.en.wav"
             write_wav(orig_wav, seg_audio.audio, SR)
             y, ysr = read_wav(work / "audio" / info["file"])
             write_wav(out / f"{i:03d}.es.wav", y, ysr)
-            frases.append({"i": i, "start": seg_audio.start, "end": seg_audio.end, "text": seg_audio.text,
+            sentences.append({"i": i, "start": seg_audio.start, "end": seg_audio.end, "text": seg_audio.text,
                            "es": seg["translation"], "speaker": seg["speaker"], "rate": info["rate"], "gpu": info["gpu"],
                            "en": orig_wav.name, "dub": f"{i:03d}.es.wav"})
-        shutil.rmtree(work, ignore_errors=True)  # lo pesado del pipeline ya está copiado
+        shutil.rmtree(work, ignore_errors=True)  # the heavy part of the pipeline is already copied
     clips = []
-    for f in frases:
+    for f in sentences:
         y, ysr = read_wav(out / f["dub"])
         clips.append((f["start"], resample(y.astype(np.float32), ysr, MIX_SR)))
     orig = decode(media, MIX_SR)
-    duck, sep = DUCK_LEVELS["bajo"], None
+    duck, sep = DUCK_LEVELS["low"], None
     if opts.get("separate"):
-        bg_dir = out / "separado"
+        bg_dir = out / "separated"
         r = subprocess.run([str(OMNI_PY), str(Path(__file__).with_name("separate.py")), "--model", opts["separate"], str(media),
                             str(bg_dir)], capture_output=True, text=True, encoding="utf-8")
         if r.returncode != 0:
-            raise RuntimeError(f"la separación falló: {r.stderr.strip()[-400:]}")
+            raise RuntimeError(f"separation failed: {r.stderr.strip()[-400:]}")
         sep = json.loads(r.stdout.strip().splitlines()[-1])
-        bg = decode(bg_dir / "fondo.wav", MIX_SR)[: len(orig)]
+        bg = decode(bg_dir / "background.wav", MIX_SR)[: len(orig)]
         orig = np.pad(bg, (0, len(orig) - len(bg)))
-        duck = opts.get("duck", 1.0)  # el fondo ya no trae voz: queda entero salvo que la variante diga otra cosa
-    bed, _ = mix_like_export(orig, [(st, np.zeros_like(x)) for st, x in clips], duck, MIX_SR)  # lo que suena aparte
-    write_wav(out / "fondo_en_mezcla.wav", bed, MIX_SR)
+        duck = opts.get("duck", 1.0)  # the background no longer carries voice: it stays whole unless the variant says otherwise
+    bed, _ = mix_like_export(orig, [(st, np.zeros_like(x)) for st, x in clips], duck, MIX_SR)  # what plays apart
+    write_wav(out / "background_in_mix.wav", bed, MIX_SR)
     track, placed = mix_like_export(orig, clips, duck, MIX_SR)
-    for f, (a, b) in zip(frases, placed):
+    for f, (a, b) in zip(sentences, placed):
         f["placed_start"], f["placed_end"] = round(a, 3), round(b, 3)
     write_wav(out / f"{sample}.es.wav", track, MIX_SR)
     done.write_text(json.dumps({"sample": sample, "variant": variant, "opts": opts, "seconds": round(secs, 1), "separation": sep,
-                                "duration": round(duration, 1), "redone": redone, "frases": frases},
+                                "duration": round(duration, 1), "redone": redone, "sentences": sentences},
                                ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 
-# ------------------------------------------------------------------ medir
+# ------------------------------------------------------------------ measure
 
 def norm_text(s: str) -> str:
     s = unicodedata.normalize("NFC", s.lower())
@@ -185,8 +188,8 @@ def edits(a, b) -> int:
 
 
 def contour(x: np.ndarray, sr: int, kind: str, n: int = 40) -> np.ndarray | None:
-    """Contorno de la frase llevado a n puntos: tono en semitonos sobre su mediana, o energía en dB."""
-    if kind == "tono":
+    """The sentence's contour brought to n points: pitch in semitones over its median, or energy in dB."""
+    if kind == "pitch":
         f = f0_track(x, sr)
         voiced = f > 0
         if voiced.sum() < 8:
@@ -201,7 +204,7 @@ def contour(x: np.ndarray, sr: int, kind: str, n: int = 40) -> np.ndarray | None
             return None
         e = np.array([np.sqrt(np.mean(x[i * hop:(i + 1) * hop] ** 2) + 1e-10) for i in range(frames)])
         c = 20 * np.log10(e)
-        keep = c > c.max() - 40  # sin el silencio del principio y el final
+        keep = c > c.max() - 40  # without the silence at the start and the end
         c = c[np.argmax(keep): len(keep) - np.argmax(keep[::-1])]
     if len(c) < 8:
         return None
@@ -221,28 +224,28 @@ def utmos(paths: list[Path]) -> dict[str, float]:
     r = subprocess.run([str(OMNI_PY), str(script), str(UTMOS_FILE), *map(str, paths)], capture_output=True, text=True,
                        encoding="utf-8")
     if r.returncode != 0:
-        print(f"  UTMOS falló: {r.stderr.strip()[-300:]}", flush=True)
+        print(f"  UTMOS failed: {r.stderr.strip()[-300:]}", flush=True)
         return {}
     return json.loads(r.stdout)
 
 
 def measure(out: Path, asr, emb) -> dict:
-    meta = json.loads((out / "frases.json").read_text(encoding="utf-8"))
-    frases = meta["frases"]
-    # huellas de voz: cada frase original y cada doblada
+    meta = json.loads((out / "sentences.json").read_text(encoding="utf-8"))
+    sentences = meta["sentences"]
+    # voiceprints: each original sentence and each dubbed one
     en_emb, es_emb = {}, {}
-    for f in frases:
+    for f in sentences:
         x, sr = read_wav(out / f["en"])
         y, ysr = read_wav(out / f["dub"])
         en_emb[f["i"]] = emb.embed(resample(x.astype(np.float32), sr, SR))
         es_emb[f["i"]] = emb.embed(resample(y.astype(np.float32), ysr, SR))
     by_spk = {}
-    for f in frases:
+    for f in sentences:
         if en_emb[f["i"]] is not None:
             by_spk.setdefault(f["speaker"], []).append(en_emb[f["i"]])
     centers = {k: np.mean(v, axis=0) for k, v in by_spk.items()}
-    mos = utmos([out / f["dub"] for f in frases])
-    for f in frases:
+    mos = utmos([out / f["dub"] for f in sentences])
+    for f in sentences:
         y, ysr = read_wav(out / f["dub"])
         y16 = resample(y.astype(np.float32), ysr, SR)
         x, sr = read_wav(out / f["en"])
@@ -257,34 +260,34 @@ def measure(out: Path, asr, emb) -> dict:
         if b is not None and len(centers) > 1:
             sims = {k: float(np.dot(b, c) / (np.linalg.norm(b) * np.linalg.norm(c))) for k, c in centers.items()}
             f["id"] = max(sims, key=sims.get) == f["speaker"]
-        f["tono"] = corr(contour(x16, SR, "tono"), contour(y16, SR, "tono"))
-        f["energia"] = corr(contour(x16, SR, "energia"), contour(y16, SR, "energia"))
-        f["desfase"] = round(f["placed_start"] - f["start"], 3)
-        f["desborde"] = (f["placed_end"] - f["end"]) > 0.5
+        f["pitch"] = corr(contour(x16, SR, "pitch"), contour(y16, SR, "pitch"))
+        f["energy"] = corr(contour(x16, SR, "energy"), contour(y16, SR, "energy"))
+        f["offset"] = round(f["placed_start"] - f["start"], 3)
+        f["overflow"] = (f["placed_end"] - f["end"]) > 0.5
         f["mos"] = mos.get(str(out / f["dub"]))
-    (out / "medidas.json").write_text(json.dumps(frases, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "measures.json").write_text(json.dumps(sentences, ensure_ascii=False, indent=1), encoding="utf-8")
 
     def med(k):
-        v = [f[k] for f in frases if f.get(k) is not None]
+        v = [f[k] for f in sentences if f.get(k) is not None]
         return round(float(np.median(v)), 3) if v else None
 
-    ids = [f["id"] for f in frases if "id" in f]
+    ids = [f["id"] for f in sentences if "id" in f]
     leak, bed = leak_and_bed(out, meta)
-    return {"muestra": meta["sample"], "variante": meta["variant"], "frases": len(frases), "cer": med("cer"),
-            "cer_media": round(float(np.mean([f["cer"] for f in frases])), 3), "wer": med("wer"), "sim": med("sim"),
-            "id": round(sum(ids) / len(ids), 3) if ids else None, "mos": med("mos"), "tono": med("tono"),
-            "energia": med("energia"), "desfase": med("desfase"),
-            "desborde": round(sum(f["desborde"] for f in frases) / len(frases), 3), "compresion": med("rate"),
-            "rtf_voz": round(sum(f["gpu"] for f in frases) / meta["duration"], 3), "voz_orig": leak, "fondo": bed,
+    return {"sample": meta["sample"], "variant": meta["variant"], "sentences": len(sentences), "cer": med("cer"),
+            "cer_mean": round(float(np.mean([f["cer"] for f in sentences])), 3), "wer": med("wer"), "sim": med("sim"),
+            "id": round(sum(ids) / len(ids), 3) if ids else None, "mos": med("mos"), "pitch": med("pitch"),
+            "energy": med("energy"), "offset": med("offset"),
+            "overflow": round(sum(f["overflow"] for f in sentences) / len(sentences), 3), "speedup": med("rate"),
+            "voice_rtf": round(sum(f["gpu"] for f in sentences) / meta["duration"], 3), "orig_voice": leak, "background": bed,
             "sep_rtf": (meta.get("separation") or {}).get("rtf")}
 
 
 def leak_and_bed(out: Path, meta: dict) -> tuple[float | None, float | None]:
-    """voz_orig y fondo (ver arriba), dentro de los tramos doblados. None si la muestra no tiene habla limpia."""
+    """orig_voice and background (see above), within the dubbed stretches. None if the sample has no clean speech."""
     sample = meta["sample"]
     clean_name = sample.split("_")[0]
     clean_p = ROOT / "samples" / f"{clean_name}.mp4"
-    bed_p = out / "fondo_en_mezcla.wav"
+    bed_p = out / "background_in_mix.wav"
     if not clean_p.exists() or not bed_p.exists():
         return None, None
     speech = decode(clean_p, MIX_SR)
@@ -294,7 +297,7 @@ def leak_and_bed(out: Path, meta: dict) -> tuple[float | None, float | None]:
     speech, orig, bed = speech[:n], orig[:n], bed[:n]
     mask = np.zeros(n, bool)
     dub_energy = []
-    for f in meta["frases"]:
+    for f in meta["sentences"]:
         a, b = int(f["placed_start"] * MIX_SR), min(n, int(f["placed_end"] * MIX_SR))
         mask[a:b] = True
         y, ysr = read_wav(out / f["dub"])
@@ -302,18 +305,18 @@ def leak_and_bed(out: Path, meta: dict) -> tuple[float | None, float | None]:
     if not mask.any():
         return None, None
     s, r = speech[mask], bed[mask]
-    alpha = float(np.dot(r, s) / (np.dot(s, s) + 1e-12))  # cuánto del habla original sigue en lo que suena aparte
+    alpha = float(np.dot(r, s) / (np.dot(s, s) + 1e-12))  # how much of the original speech is still in what plays apart
     leak = 20 * np.log10(abs(alpha) * np.sqrt(np.mean(s ** 2)) / np.sqrt(np.mean(dub_energy)) + 1e-9)
-    noise = (orig - speech)[mask]  # el fondo de la muestra (ruido o música)
-    fondo = None
+    noise = (orig - speech)[mask]  # the sample's background (noise or music)
+    bed_db = None
     if np.mean(noise ** 2) > 1e-6 * np.mean(s ** 2) and clean_name != sample:
         beta = float(np.dot(r, noise) / (np.dot(noise, noise) + 1e-12))
-        fondo = round(20 * np.log10(abs(beta) + 1e-9), 1)
-    return round(float(leak), 1), fondo
+        bed_db = round(20 * np.log10(abs(beta) + 1e-9), 1)
+    return round(float(leak), 1), bed_db
 
 
 def asr_text(asr, audio: np.ndarray) -> str:
-    """Whisper en español sobre una frase completa (sin streaming)."""
+    """Whisper in Spanish over a whole sentence (no streaming)."""
     segs, _ = asr.model.transcribe(audio, language="es", beam_size=5, vad_filter=False, condition_on_previous_text=False)
     return " ".join(s.text.strip() for s in segs)
 
@@ -332,19 +335,19 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--samples", nargs="+", default=SAMPLES + [f"{x}_music10" for x in SAMPLES])
     ap.add_argument("--variant", nargs="+", default=["base"], choices=list(VARIANTS))
-    ap.add_argument("--only-measure", action="store_true", help="no producir: medir lo ya guardado")
-    ap.add_argument("--label", default="", help="nombre del resumen (data/labs/dub_quality/resumen-<label>.json)")
-    ap.add_argument("--utmos", action="store_true", help="dice cómo tener el modelo de naturalidad y sale")
+    ap.add_argument("--only-measure", action="store_true", help="do not produce: measure what is already saved")
+    ap.add_argument("--label", default="", help="name of the summary (data/labs/dub_quality/summary-<label>.json)")
+    ap.add_argument("--utmos", action="store_true", help="says how to get the naturalness model and exits")
     a = ap.parse_args()
     if a.utmos:
-        print(f"UTMOS22 (Apache-2.0, 411 MB): {UTMOS_URL}\n  guardarlo en {UTMOS_FILE}")
+        print(f"UTMOS22 (Apache-2.0, 411 MB): {UTMOS_URL}\n  save it to {UTMOS_FILE}")
         return
     busy = gpu_busy()
     if busy is not None and busy > 20:
-        sys.exit(f"la gráfica está ocupada ({busy} %): espera a que se libere para medir")
+        sys.exit(f"the graphics card is busy ({busy} %): wait for it to be free to measure")
     missing = [s for s in a.samples if not (ROOT / "samples" / f"{s}.mp4").exists()]
     if missing:
-        sys.exit(f"faltan muestras: {missing} (tools/make_dialogue.py las genera)")
+        sys.exit(f"missing samples: {missing} (tools/make_dialogue.py generates them)")
 
     from vt.asr import WhisperASR
     from vt.speakers import SpeakerEmbedder
@@ -360,10 +363,10 @@ def main():
         try:
             for v in a.variant:
                 for s in a.samples:
-                    print(f"producir {v}/{s}", flush=True)
+                    print(f"produce {v}/{s}", flush=True)
                     produce_variant(s, v, VARIANTS[v], models)
         finally:
-            models.pop("tts").close()  # la voz deja la gráfica libre para medir
+            models.pop("tts").close()  # the voice leaves the graphics card free for measuring
             models.pop("mt").unload()
     asr.warmup()
     emb = SpeakerEmbedder()
@@ -371,22 +374,22 @@ def main():
     for v in a.variant:
         for s in a.samples:
             out = OUT / v / s
-            if not (out / "frases.json").exists():
-                print(f"  sin producir: {v}/{s}")
+            if not (out / "sentences.json").exists():
+                print(f"  not produced: {v}/{s}")
                 continue
             r = measure(out, asr, emb)
             rows.append(r)
             print(json.dumps(r, ensure_ascii=False), flush=True)
     if not UTMOS_FILE.exists():
-        print("(sin naturalidad: falta el modelo UTMOS; --utmos dice cómo tenerlo)")
-    summary = OUT / f"resumen-{a.label or time.strftime('%Y%m%d-%H%M%S')}.json"
+        print("(no naturalness: the UTMOS model is missing; --utmos says how to get it)")
+    summary = OUT / f"summary-{a.label or time.strftime('%Y%m%d-%H%M%S')}.json"
     summary.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    cols = ["frases", "cer", "wer", "sim", "id", "mos", "tono", "energia", "desfase", "desborde", "compresion", "rtf_voz",
-            "voz_orig", "fondo", "sep_rtf"]
-    print("\n" + "variante/muestra".ljust(24) + "".join(c.rjust(11) for c in cols))
+    cols = ["sentences", "cer", "wer", "sim", "id", "mos", "pitch", "energy", "offset", "overflow", "speedup", "voice_rtf",
+            "orig_voice", "background", "sep_rtf"]
+    print("\n" + "variant/sample".ljust(24) + "".join(c.rjust(11) for c in cols))
     for r in rows:
-        print(f"{r['variante']}/{r['muestra']}".ljust(24) + "".join(str(r.get(c, "")).rjust(11) for c in cols))
-    print(f"resumen: {summary}")
+        print(f"{r['variant']}/{r['sample']}".ljust(24) + "".join(str(r.get(c, "")).rjust(11) for c in cols))
+    print(f"summary: {summary}")
 
 
 if __name__ == "__main__":

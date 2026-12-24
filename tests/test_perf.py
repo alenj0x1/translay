@@ -1,4 +1,5 @@
-"""«En vivo», el estado y los avisos de cada perfil según el uso elegido para la tarjeta (vt/profiles.py, vt/perf.py)."""
+""""Live", the state and the notices of each profile according to the chosen use of the card (vt/profiles.py,
+vt/perf.py)."""
 
 import sys
 from pathlib import Path
@@ -32,19 +33,19 @@ def make(monkeypatch):
 
 
 def test_live_follows_the_card_level():
-    top, low = rows(pc(4), 5)["ligero"], rows(pc(4), 2)["ligero"]
-    assert top["live"] and top["state"] == "limite" and top["wait_s"]
-    assert not low["live"] and low["state"] == "forzado" and low["wait_s"] is None
-    assert low["speed"] == top["speed"] and low["minutes_per_10"] == top["minutes_per_10"]  # la interfaz les aplica el nivel
+    top, low = rows(pc(4), 5)["light"], rows(pc(4), 2)["light"]
+    assert top["live"] and top["state"] == "limit" and top["wait_s"]
+    assert not low["live"] and low["state"] == "strained" and low["wait_s"] is None
+    assert low["speed"] == top["speed"] and low["minutes_per_10"] == top["minutes_per_10"]  # the interface applies the level
 
 
 def test_starting_live_takes_longer_with_less_card():
-    a, b = rows(pc(8), 5)["calidad"], rows(pc(8), 2)["calidad"]
+    a, b = rows(pc(8), 5)["quality"], rows(pc(8), 2)["quality"]
     assert a["live"] and b["live"] and b["wait_s"] > a["wait_s"] and b["live_speed"] < a["live_speed"]
 
 
 def test_minimum_does_not_pause_the_video_being_watched():
-    assert rows(pc(8), 1)["calidad"]["live_speed"] == rows(pc(8), 2)["calidad"]["live_speed"]
+    assert rows(pc(8), 1)["quality"]["live_speed"] == rows(pc(8), 2)["quality"]["live_speed"]
 
 
 def test_level_does_not_count_where_it_cannot_be_chosen(monkeypatch):
@@ -60,16 +61,16 @@ def test_level_does_not_count_where_it_cannot_be_chosen(monkeypatch):
 
 def test_lowering_the_card_keeps_the_automatic_profile(make):
     for level in profiles.GPU_LEVELS:
-        assert make(pc(4), level, "ligero").wanted() == "ligero"
+        assert make(pc(4), level, "light").wanted() == "light"
 
 
 def test_warns_which_level_is_enough_to_watch_live(make):
-    msg = make(pc(4), 2, "ligero").public()
+    msg = make(pc(4), 2, "light").public()
     texts = [a["text"] for a in msg["alerts"]]
     assert any("Bajo" in x and "Súbelo a Equilibrado" in x and "0.78" in x for x in texts), texts
-    assert not any("ver en vivo" in a["text"] for a in make(pc(4), 3, "ligero").public()["alerts"])
+    assert not any("ver en vivo" in a["text"] for a in make(pc(4), 3, "light").public()["alerts"])
 
 
 def test_suggests_another_profile_when_no_level_is_enough(make):
-    texts = [a["text"] for a in make(pc(4), 2, "calidad", "calidad").public()["alerts"]]
-    assert any("Prueba con «Solo subtítulos»" in x for x in texts), texts  # lo que se ve en vivo con ese nivel
+    texts = [a["text"] for a in make(pc(4), 2, "quality", "quality").public()["alerts"]]
+    assert any("Prueba con «Solo subtítulos»" in x for x in texts), texts  # what is seen live with that level

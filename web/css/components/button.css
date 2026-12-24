@@ -1,14 +1,14 @@
 /* =====================================================================
-   Botón
-   .btn                 secundario: relleno suave, píldora (por defecto, alto --h-md)
-     .sm / .xs          alto --h-sm / --h-xs
-     .dark              principal (uno por zona)
-     .ghost             sin relleno
-     .danger            destructivo
-     .on                activo (conmutador)
-     .icon              solo ícono (cuadrado)
-     .dl                se llena con --p (avance de descarga)
-   .ic                  botón redondo con ícono (reproductor)
+   Button
+   .btn                 secondary: soft fill, pill (default, height --h-md)
+     .sm / .xs          height --h-sm / --h-xs
+     .dark              primary (one per area)
+     .ghost             no fill
+     .danger            destructive
+     .on                active (toggle)
+     .icon              icon only (square)
+     .dl                fills with --p (download progress)
+   .ic                  round button with an icon (player)
    ===================================================================== */
 
 .btn {
@@ -52,11 +52,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* número junto al nombre (Cola 8): sin círculo */
+/* number next to the name (Queue 8): no circle */
 .btn .count { font: 600 var(--fs-xs)/1 var(--font); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 .btn.dark .count { color: inherit; opacity: .7; }
 
-/* --------------------------------------------------------- redondo con ícono */
+/* --------------------------------------------------------- round with an icon */
 .ic {
   flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 0; border-radius: 50%; background: var(--surface-2); color: var(--fg); cursor: pointer;
@@ -66,9 +66,9 @@
 .ic.sm { width: var(--h-xs); height: var(--h-xs); }
 .ic svg { width: 16px; height: 16px; }
 
-/* fila de acciones: botones separados, del ancho de su contenido */
+/* row of actions: separate buttons, as wide as their content */
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .contents { display: contents; }
 
-/* botón dividido: acción principal + flecha con más opciones */
+/* split button: main action + arrow with more options */
 

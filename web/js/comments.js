@@ -1,9 +1,9 @@
 "use strict";
-// Comentarios por frase, cuadros para confirmar o escribir, cerrar el video, los huecos de la transcripción,
-// la frase activa y la barra de tiempo con lo ya procesado.
-// Comparte el ámbito global con app.js (se carga justo después).
+// Per-sentence comments, dialogs to confirm or type, closing the video, the gaps in the transcript,
+// the active sentence and the time bar with what has been processed.
+// Shares the global scope with app.js (loaded right after it).
 
-/* ------------------------------------------------------------ comentarios por frase */
+/* ------------------------------------------------------------ per-sentence comments */
 function renderNotes(segId, notes) {
   const box = document.createElement("div");
   box.className = "notes";
@@ -15,12 +15,12 @@ function renderNotes(segId, notes) {
     text.textContent = c.text;
     const meta = document.createElement("small");
     const when = new Date((c.updated || c.created) * 1000);
-    meta.textContent = `${when.toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} ${when.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}${c.updated ? " · " + t("editado") : ""}`;
+    meta.textContent = `${when.toLocaleDateString(LOCALE, { day: "numeric", month: "short" })} ${when.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}${c.updated ? " · " + t("edited") : ""}`;
     const acts = document.createElement("span");
     acts.className = "nacts";
-    acts.append(noteBtn(t("Editar"), "pencil", () => { state.editing = { seg: segId, id: c.id, draft: c.text }; renderTranscript(); focusEditor(); }),
-      noteBtn(t("Eliminar"), "trash", async () => {
-        if (await confirmDlg(t("¿Eliminar este comentario?"), "", t("Eliminar"))) {
+    acts.append(noteBtn(t("Edit"), "pencil", () => { state.editing = { seg: segId, id: c.id, draft: c.text }; renderTranscript(); focusEditor(); }),
+      noteBtn(t("Delete"), "trash", async () => {
+        if (await confirmDlg(t("Delete this comment?"), "", t("Delete"))) {
           send({ type: "comment_delete", video: state.videoId, seg: segId, id: c.id });
         }
       }));
@@ -40,9 +40,9 @@ function noteEditor() {
   const ta = el("textarea", { class: "area text" });
   ta.rows = 3;
   ta.maxLength = 4000;
-  ta.placeholder = t("Comentario");
+  ta.placeholder = t("Comment");
   ta.value = ed.draft;
-  // crece con el texto (sin tirador para cambiar el alto)
+  // grows with the text (no handle to change the height)
   const grow = () => { ta.style.height = "auto"; ta.style.height = `${ta.scrollHeight + 2}px`; };
   ta.addEventListener("input", () => { ed.draft = ta.value; grow(); });
   requestAnimationFrame(grow);
@@ -52,8 +52,8 @@ function noteEditor() {
   });
   const acts = document.createElement("div");
   acts.className = "cacts";
-  const cancel = btn(t("Cancelar"), { variant: "ghost", size: "xs", onClick: () => { state.editing = null; renderTranscript(); } });
-  const save = btn(t("Guardar"), { variant: "dark", size: "xs", type: "submit", icon: "check" });
+  const cancel = btn(t("Cancel"), { variant: "ghost", size: "xs", onClick: () => { state.editing = null; renderTranscript(); } });
+  const save = btn(t("Save"), { variant: "dark", size: "xs", type: "submit", icon: "check" });
   acts.append(cancel, save);
   form.append(ta, acts);
   form.addEventListener("submit", (e) => {
@@ -75,8 +75,8 @@ function focusEditor() {
   ta.closest("li").scrollIntoView({ block: "nearest" });
 }
 
-// diálogo de confirmación con el estilo de la página
-// typeToConfirm: hay que escribir ese texto (p. ej. el nombre de la biblioteca) para poder aceptar
+// confirmation dialog in the page's style
+// typeToConfirm: that text (e.g. the library's name) has to be typed to be able to accept
 function confirmDlg(title, text, okLabel, typeToConfirm = "") {
   const dlg = $("#confirm-dlg");
   const ok = $("#confirm-ok");
@@ -88,7 +88,7 @@ function confirmDlg(title, text, okLabel, typeToConfirm = "") {
   input.value = "";
   input.placeholder = typeToConfirm;
   $("#confirm-type").hidden = !typeToConfirm;
-  $("#confirm-type").textContent = typeToConfirm ? t("Escribe «{text}» para confirmar", { text: typeToConfirm }) : "";
+  $("#confirm-type").textContent = typeToConfirm ? t("Type “{text}” to confirm", { text: typeToConfirm }) : "";
   ok.disabled = !!typeToConfirm;
   input.oninput = () => { ok.disabled = input.value.trim() !== typeToConfirm; };
   dlg.returnValue = "";
@@ -97,11 +97,11 @@ function confirmDlg(title, text, okLabel, typeToConfirm = "") {
   return new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok"), { once: true }));
 }
 
-// «Escuchar» una voz: el mismo botón la pausa; una sola suena a la vez
+// "Listen" to a voice: the same button pauses it; only one plays at a time
 let previewAudio = null;
 function previewBtn(url, title) {
-  const b = btn(t("Escuchar"), { icon: "speaker", size: "xs", variant: "ghost", title });
-  const done = () => { setBtn(b, t("Escuchar"), "speaker"); b.classList.remove("on"); };
+  const b = btn(t("Listen"), { icon: "speaker", size: "xs", variant: "ghost", title });
+  const done = () => { setBtn(b, t("Listen"), "speaker"); b.classList.remove("on"); };
   b.addEventListener("click", () => {
     if (previewAudio?.btn === b && !previewAudio.paused) { previewAudio.pause(); return; }
     previewAudio?.pause();
@@ -109,13 +109,13 @@ function previewBtn(url, title) {
     a.btn = b;
     a.addEventListener("pause", done);
     a.addEventListener("ended", done);
-    a.play().then(() => { setBtn(b, t("Pausar"), "pause"); b.classList.add("on"); }).catch(done);
+    a.play().then(() => { setBtn(b, t("Pause"), "pause"); b.classList.add("on"); }).catch(done);
     previewAudio = a;
   });
   return b;
 }
 
-// pide un texto (nombre de una colección…); null si se cancela
+// asks for a text (a collection's name…); null if canceled
 function promptDlg(title, value, okLabel) {
   const dlg = $("#prompt-dlg");
   const input = $("#prompt-input");
@@ -128,7 +128,7 @@ function promptDlg(title, value, okLabel) {
   return new Promise((resolve) => dlg.addEventListener("close", () => resolve(dlg.returnValue === "ok" && input.value.trim() ? input.value.trim() : null), { once: true }));
 }
 
-// el video abierto se eliminó (desde esta u otra pestaña)
+// the open video was deleted (from this or another tab)
 function closeVideo() {
   vEn.pause();
   stopDub();
@@ -144,13 +144,13 @@ function closeVideo() {
   vEn.load();
   document.title = "Translay";
   renderTranscript();
-  lib.mini = false;  // si sonaba en miniatura, la miniatura se va con él
+  lib.mini = false;  // if it was playing in the mini player, the mini player goes with it
   document.body.classList.remove("mini");
   if (currentView() === "player") setView("library");
 }
 
-const MIN_GAP = 4;  // segundos: lo más corto se ve como una pausa, no como un hueco
-// [inicio, fin] de lo que aún no se transcribió, sobre la duración del video
+const MIN_GAP = 4;  // seconds: anything shorter looks like a pause, not a gap
+// [start, end] of what hasn't been transcribed yet, over the video's duration
 function transcriptGaps() {
   const dur = vEn.duration || lib.videos[state.videoId]?.duration || 0;
   if (!dur) return [];
@@ -165,34 +165,34 @@ function transcriptGaps() {
 }
 const gapSig = (gaps) => gaps.map(([a, b]) => `${Math.round(a)}-${Math.round(b)}`).join(",");
 
-// ¿se está transcribiendo justo esta parte? (lo que se reproduce, en vivo o en la cola)
+// is exactly this part being transcribed? (what is playing, live or in the queue)
 function gapBusy(a, b) {
   const t = vEn.currentTime;
   if (t < a - 1 || t >= b) return false;
   const job = typeof lib !== "undefined" ? lib.queue?.jobs?.find((j) => j.id === state.videoId) : null;
-  return state.sending || (state.ahead && feeder.inSpan) || job?.state === "procesando";
+  return state.sending || (state.ahead && feeder.inSpan) || job?.state === "processing";
 }
-const gapText = (a, b) => (gapBusy(a, b) ? t("Transcribiendo esta parte") : t("Aún sin transcribir"));
+const gapText = (a, b) => (gapBusy(a, b) ? t("Transcribing this part") : t("Not transcribed yet"));
 
 function gapItem([a, b]) {
-  const li = el("li", { class: "gap" + (gapBusy(a, b) ? " busy" : ""), title: t("Ir a esta parte") });
+  const li = el("li", { class: "gap" + (gapBusy(a, b) ? " busy" : ""), title: t("Go to this part") });
   li.dataset.start = a;
   li.dataset.end = b;
   li.append(el("div", { class: "cell" }, el("time", { text: `${fmt(a)} – ${fmt(b)}` }),
     el("p", {}, el("strong", { text: gapText(a, b) }),
-      el("span", { text: t("Se transcribe al reproducir esta parte.") }))));
+      el("span", { text: t("It is transcribed when this part plays.") }))));
   return li;
 }
 
 function renderActive(force) {
   const t = vEn.currentTime;
-  for (const li of $("#transcript").querySelectorAll("li.gap")) {  // «transcribiendo» sigue al punto de reproducción
+  for (const li of $("#transcript").querySelectorAll("li.gap")) {  // "transcribing" follows the playback point
     const txt = gapText(+li.dataset.start, +li.dataset.end);
     const strong = li.querySelector("strong");
     if (strong.textContent !== txt) strong.textContent = txt;
     li.classList.toggle("busy", gapBusy(+li.dataset.start, +li.dataset.end));
   }
-  // lo escrito en el video (código, comandos, enlaces): se marca mientras está en pantalla
+  // what is written in the video (code, commands, links): marked while it is on screen
   for (const li of $("#transcript").querySelectorAll("li.el-row")) {
     li.classList.toggle("now", +li.dataset.start <= t + 0.15 && t < +li.dataset.end + 0.5);
   }
@@ -217,7 +217,7 @@ function renderActive(force) {
 $("#transcript").addEventListener("click", (e) => {
   const li = e.target.closest("li[data-start]");
   if (!li || e.target.closest(".notes, .seditor")) return;
-  if (e.target.closest(".cbtn")) {  // comentar esta frase
+  if (e.target.closest(".cbtn")) {  // comment on this sentence
     state.editing = { seg: Number(li.dataset.id), id: null, draft: "" };
     renderTranscript();
     focusEditor();
@@ -241,10 +241,10 @@ function paintRanges(box, ranges, d) {
 
 function renderTimeline() {
   const d = vEn.duration;
-  // controles: tramos reconocidos y frases ya dobladas (o traducidas, sin voz)
+  // controls: recognized stretches and sentences already dubbed (or translated, without voice)
   paintRanges($("#t-cov"), state.covered, d);
   paintRanges($("#t-dub"), state.segments.filter(segDone).map((s) => [s.start, s.end]), d);
-  // comentarios: una marca pequeña sobre la línea de avance (al pasar el mouse se lee)
+  // comments: a small mark above the progress line (readable on mouse hover)
   const marks = $("#t-notes");
   marks.replaceChildren();
   if (d && isFinite(d)) {
@@ -258,7 +258,7 @@ function renderTimeline() {
       marks.append(i);
     }
   }
-  // vista dividida: bajo el video en español, las frases traducidas
+  // split view: below the Spanish video, the translated sentences
   const tl = $("#tl-es");
   paintRanges(tl, state.segments.filter((s) => s.translation).map((s) => [s.start, s.end]), d);
   if (d && isFinite(d)) tl.append(Object.assign(document.createElement("i"), { className: "head" }));
@@ -266,8 +266,8 @@ function renderTimeline() {
   renderHead();
 }
 
-// capítulos del resumen (vt/digest.py): la línea de avance se parte en tramos con un hueco
-// entre ellos; con menos de dos capítulos (o sin resumen) la línea queda entera
+// summary chapters (vt/digest.py): the progress line is split into stretches with a gap
+// between them; with fewer than two chapters (or no summary) the line stays whole
 function videoChapters(d = vEn.duration) {
   if (!d || !isFinite(d)) return [];
   const chs = (state.summary?.chapters || []).filter((c) => c.title && c.t >= 0 && c.t < d - 1).sort((a, b) => a.t - b.t);
@@ -279,7 +279,7 @@ function chapterAt(sec, chs = videoChapters()) {
   return now;
 }
 function paintChapters(d) {
-  // una sola máscara para el fondo, lo procesado y el avance: huecos de 2 px en cada inicio de capítulo
+  // a single mask for the background, what is processed and the progress: 2 px gaps at each chapter start
   const track = $("#track");
   const cuts = videoChapters(d).slice(1).map((c) => (c.t / d) * 100);
   if (!cuts.length) { track.style.removeProperty("--ch-mask"); track.classList.remove("chapters"); return; }
@@ -294,7 +294,7 @@ function renderHead() {
   const t = vEn.currentTime;
   const ch = chapterAt(t, videoChapters(d));
   $("#c-time").replaceChildren(fmt(t), el("small", { text: ` / ${d && isFinite(d) ? fmt(d) : "0:00"}` }));
-  const chip = $("#c-chap");  // el capítulo que se está viendo, junto al tiempo
+  const chip = $("#c-chap");  // the chapter being watched, next to the time
   chip.hidden = !ch;
   if (ch && chip.textContent !== ch.title) { chip.textContent = ch.title; chip.title = ch.title; }
   if (!d || !isFinite(d)) return;
@@ -306,5 +306,5 @@ function renderHead() {
 
 vEn.addEventListener("loadedmetadata", renderTimeline);
 
-// después de cargar todos los scripts: los primeros mensajes del servidor ya encuentran quién los atiende
+// after loading all the scripts: the server's first messages already find someone to handle them
 window.addEventListener("DOMContentLoaded", connect);

@@ -1,10 +1,10 @@
-"""Lab del resumen: cada modelo candidato sobre transcripciones reales.
+"""Summary lab: each candidate model on real transcripts.
 
-Mide tiempo, pico de VRAM (nvidia-smi) o de RAM (en la CPU), cuántos puntos salen por
-minuto de video, si el texto quedó en español y si los minutos son de frases reales.
-Guarda cada resumen en data/labs/summary/out/<modelo>/<video>.json para leerlo a mano.
+Measures time, peak VRAM (nvidia-smi) or RAM (on the CPU), how many points come out per minute of video, whether the
+text came out in Spanish and whether the timestamps are those of real sentences.
+Saves each summary in data/labs/summary/out/<model>/<video>.json to read it by hand.
 
-    python tools/lab/summary.py                       # todos los modelos en la GPU
+    python tools/lab/summary.py                       # all models on the GPU
     python tools/lab/summary.py --device cpu --models qwen3-1.7b qwen3-0.6b
 """
 
@@ -24,8 +24,8 @@ sys.path.insert(0, str(ROOT))
 from vt import summarize  # noqa: E402
 
 LAB = ROOT / "data" / "labs" / "summary"
-# videos del lab: clase del MIT (43 min, inglés), TED (14 min, inglés), comedia (12 min, portugués),
-# charla (16 min, español) y uno corto (4 min, inglés)
+# lab videos: MIT class (43 min, English), TED (14 min, English), comedy (12 min, Portuguese),
+# talk (16 min, Spanish) and a short one (4 min, English)
 VIDEOS = [
     (LAB / "nykOeWgQcHM.json", "1. What is Computation? (MIT 6.0001)"),
     (LAB / "arj7oStGLkU.json", "Inside the Mind of a Master Procrastinator | Tim Urban | TED"),

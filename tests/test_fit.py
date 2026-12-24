@@ -1,4 +1,4 @@
-"""Doblaje a tiempo: sílabas, qué frases se acortan y cómo se elige la versión (vt/syllables.py, vt/fit.py)."""
+"""Timed dubbing: syllables, which sentences get shortened and how the version is chosen (vt/syllables.py, vt/fit.py)."""
 
 from vt import fit
 from vt.syllables import count
@@ -7,7 +7,7 @@ from vt.syllables import count
 def test_syllables_spanish():
     assert count("Enseguida vuelvo.") == 6
     assert count("día") == 2 and count("leer") == 2 and count("ciudad") == 2 and count("país") == 2
-    assert count("guitarra que") == 4  # la u de «gui» y «que» no suena
+    assert count("guitarra que") == 4  # the u in «gui» and «que» is silent
     assert count("hoy y mañana") == 5
     assert count("Entonces, ¿qué podemos hacer para facilitar las cosas?") == 18
 
@@ -24,16 +24,16 @@ def _seg(**dub):
 
 def test_tight_only_when_it_did_not_fit():
     assert fit.tight(_seg(natural=3.0, slot=2.0))
-    assert not fit.tight(_seg(natural=2.1, slot=2.0))           # cabe (casi a su ritmo)
-    assert not fit.tight(_seg(slot=2.0))                        # voz de antes: sin ritmo natural
+    assert not fit.tight(_seg(natural=2.1, slot=2.0))           # fits (almost at its own pace)
+    assert not fit.tight(_seg(slot=2.0))                        # a voice from before: no natural pace
     s = _seg(natural=3.0, slot=2.0)
-    s["manual"] = True                                          # corregida a mano: nunca se reescribe
+    s["manual"] = True                                          # fixed by hand: never rewritten
     assert not fit.tight(s)
     s = _seg(natural=3.0, slot=2.0)
-    s["fit"] = {"draft": "hola que tal"}                        # ya acortada
+    s["fit"] = {"draft": "hola que tal"}                        # already shortened
     assert not fit.tight(s)
     s = _seg(natural=3.0, slot=2.0)
-    s["translation"] = "otra"                                   # la voz es de otro texto
+    s["translation"] = "otra"                                   # the voice is from another text
     assert not fit.tight(s)
 
 
@@ -46,8 +46,8 @@ def test_keeps_names_numbers_and_code():
     src = "Run npm install and wait 30 seconds for React to load."
     draft = "Ejecuta npm install y espera 30 segundos a que cargue React."
     assert fit.keeps(src, draft, "Corre npm install y espera 30 segundos a React.")
-    assert not fit.keeps(src, draft, "Instala todo y espera medio minuto a React.")   # perdió «npm», «30»
-    assert not fit.keeps(src, draft, "Corre npm install y espera 30 segundos.")       # perdió «React»
+    assert not fit.keeps(src, draft, "Instala todo y espera medio minuto a React.")   # lost "npm", "30"
+    assert not fit.keeps(src, draft, "Corre npm install y espera 30 segundos.")       # lost "React"
 
 
 def test_choose_most_faithful_that_fits():
@@ -61,11 +61,11 @@ def test_choose_most_faithful_that_fits():
 
 def test_choose_rejects_unfaithful_and_useless():
     draft = "Entonces, ¿qué podemos hacer para facilitar las cosas?"
-    # ninguna cabe; la única más corta que mejora de verdad tiene otro sentido
+    # none fits; the only shorter one that really improves has another meaning
     assert fit.choose(draft, ["Me gusta el helado."], [1.0], [-3.8], draft_secs=2.6, slot=0.9) is None
-    # ninguna cabe y la más corta apenas mejora (menos de 10 %): se queda el borrador
+    # none fits and the shortest barely improves (less than 10%): the draft stays
     assert fit.choose(draft, ["¿Qué podemos hacer para facilitar todo?"], [2.5], [-1.0], draft_secs=2.6, slot=1.0) is None
-    # ninguna cabe aunque una ahorra bastante: el sentido va primero, se queda la completa
+    # none fits although one saves quite a lot: meaning comes first, the full one stays
     assert fit.choose(draft, ["¿Cómo lo facilitamos?"], [1.6], [-1.9], draft_secs=2.6, slot=1.0) is None
 
 
@@ -77,7 +77,7 @@ def test_prompt_puts_instruction_last_with_target():
 
 
 def test_choose_without_fit_keeps_meaning():
-    # «So it's near at hand»: «Ya está.» es más corta pero cambia el sentido; la fiel que cabe gana
+    # "So it's near at hand": «Ya está.» is shorter but changes the meaning; the faithful one that fits wins
     text, _ = fit.choose("Así que está cerca.", ["Está cerca.", "Ya está.", "Está aquí."], [1.02, 0.9, 0.98],
                          [-0.96, -2.3, -2.2], draft_secs=1.8, slot=1.04)
     assert text == "Está cerca."
@@ -86,7 +86,7 @@ def test_choose_without_fit_keeps_meaning():
 def test_choose_keeps_the_meaning_over_the_time():
     draft = "Los humanos no estaban leyendo el código en absoluto."
     src = "The humans were not reading the code at all."
-    # la que cabe perdió demasiado sentido frente al borrador (-0,5): se queda la traducción completa
+    # the one that fits lost too much meaning against the draft (-0.5): the full translation stays
     assert fit.choose(draft, ["Leían el código."], [1.0], [-2.0], draft_secs=2.4, slot=1.2, src=src,
                       draft_score=-0.5) is None
 
@@ -94,13 +94,13 @@ def test_choose_keeps_the_meaning_over_the_time():
 def test_choose_prefers_a_version_that_fills_its_slot():
     draft = "Y entonces, básicamente, lo que hicimos fue reescribir todo el servidor desde cero."
     cands = ["Reescribimos el servidor.", "Básicamente reescribimos todo el servidor desde cero."]
-    # la corta es un poco más fiel según el traductor, pero deja medio espacio en silencio
+    # the short one is a bit more faithful according to the translator, but leaves half the slot silent
     text, _ = fit.choose(draft, cands, [1.1, 2.3], [-1.0, -1.2], draft_secs=3.4, slot=2.5, draft_score=-0.6)
     assert text == cands[1]
 
 
 def test_shortened_version_is_checked_for_every_idea():
-    """El puntaje del traductor no ve una idea entera que falta: el modelo confirma antes de usar la versión corta."""
+    """The translator's score doesn't see a whole missing idea: the model confirms before using the short version."""
     msgs = fit.verify_prompt("It's still under patent so we can't tell you much, but it's called TFAT.",
                              "Todavía está bajo patente, así que no podemos decir mucho, pero se llama TFAT.",
                              "Tiene patente; se llama TFAT.", "es")

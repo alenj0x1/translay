@@ -1,9 +1,9 @@
-# UI Automation de la app de escritorio para tests/e2e/desktop.py (solo lectura: busca, no hace clic).
-#   pwsh -File uia.ps1 windows <pid>          ventanas de primer nivel del proceso: hwnd, visible, rectángulo, título
-#   pwsh -File uia.ps1 find <pid> <id|nombre> el elemento con ese AutomationId (o ese nombre) en la ventana principal:
-#                                             su rectángulo en píxeles de pantalla, o nada
-#   pwsh -File uia.ps1 names <pid>            los nombres de los botones de la ventana principal
-# Salida: JSON en una línea. Una lectura que falla (el árbol se está rehaciendo) da [] / null, no un error.
+# UI Automation of the desktop app for tests/e2e/desktop.py (read-only: it searches, it doesn't click).
+#   pwsh -File uia.ps1 windows <pid>          the process's top-level windows: hwnd, visible, rectangle, title
+#   pwsh -File uia.ps1 find <pid> <id|name>   the element with that AutomationId (or that name) in the main window:
+#                                             its rectangle in screen pixels, or nothing
+#   pwsh -File uia.ps1 names <pid>            the names of the main window's buttons
+# Output: JSON on one line. A read that fails (the tree is being rebuilt) gives [] / null, not an error.
 param([string]$Mode, [int]$ProcessId, [string]$Target = "")
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -14,7 +14,7 @@ function Get-Tops([int]$procId) {
 }
 
 function Get-Main([int]$procId) {
-  # la ventana principal: la visible más grande (la franja de subtítulos es baja y ancha)
+  # the main window: the largest visible one (the subtitle strip is short and wide)
   $best = $null; $area = 0
   foreach ($w in (Get-Tops $procId)) {
     $r = $w.Current.BoundingRectangle

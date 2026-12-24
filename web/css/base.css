@@ -1,12 +1,12 @@
 /* =====================================================================
-   Base: reset, página, texto e íconos. Sin componentes.
+   Base: reset, page, text and icons. No components.
    ===================================================================== */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 [hidden] { display: none !important; }
 
-/* el fondo va en html: así la escena de fondo (#scene-layer, z-index -1) queda entre él y el contenido */
+/* the background goes on html: that way the background scene (#scene-layer, z-index -1) sits between it and the content */
 html { background: var(--bg); }
 body {
   color: var(--fg);
@@ -20,7 +20,7 @@ img { display: block; }
 h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 a { color: inherit; }
 
-/* sin barras de scroll: el contenido se desvanece en el borde por donde sigue (web/js/home.js) */
+/* no scrollbars: the content fades out at the edge where it continues (web/js/home.js) */
 * { scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .fades-y {
@@ -32,22 +32,22 @@ a { color: inherit; }
   mask-image: linear-gradient(to right, transparent 0, #000 var(--fl, 0px), #000 calc(100% - var(--fr, 0px)), transparent 100%);
 }
 
-/* texto secundario pequeño (en oración, nunca en mayúsculas) */
+/* small secondary text (in sentence case, never all caps) */
 .label { font: 600 var(--fs-xs)/1.35 var(--font); color: var(--fg-muted); }
 
-/* al cambiar entre claro y oscuro, todo cambia de una vez (web/js/theme.js) */
+/* when switching between light and dark, everything changes at once (web/js/theme.js) */
 html.theme-switch *, html.theme-switch *::before, html.theme-switch *::after { transition: none !important; }
 
-/* foco visible solo con teclado */
+/* visible focus only with the keyboard */
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 :focus:not(:focus-visible) { outline: none; }
 
-/* íconos (web/js/ui.js): trazo con el color del texto; las partes .solid van rellenas */
+/* icons (web/js/ui.js): stroke in the text color; the .solid parts are filled */
 svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 svg .solid { fill: currentColor; stroke: none; }
-/* el texto seleccionado toma el color del tema (pastel en claro, más intenso en oscuro) */
+/* selected text takes the theme color (pastel in light mode, stronger in dark) */
 ::selection { background: color-mix(in srgb, var(--accent) 45%, transparent); color: inherit; }
 [data-theme="dark"] ::selection { background: color-mix(in srgb, var(--accent) 50%, transparent); color: #fff; }
 
-/* solo para lectores de pantalla */
+/* for screen readers only */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

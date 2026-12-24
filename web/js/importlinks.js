@@ -1,15 +1,15 @@
 "use strict";
-// Agregar varios enlaces a la vez y una lista .csv con miles de enlaces.
-// Comparte el ámbito global con app.js (se carga justo después).
+// Add several links at once and a .csv list with thousands of links.
+// Shares the global scope with app.js (loaded right after it).
 
-/* ------------------------------------------------------------ varios enlaces */
-// enlaces de YouTube y de Dropbox (vt/links.py)
+/* ------------------------------------------------------------ several links */
+// YouTube and Dropbox links (vt/links.py)
 function ytLinks(text) {
   const found = text.match(/(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com|youtu\.be)\/[^\s,;"'<>]+/gi) || [];
   const dbx = text.match(/(?:https?:\/\/)?(?:www\.)?dropbox\.com\/[^\s,;"'<>]+/gi) || [];
   return [...new Set([...found, ...dbx])];
 }
-// Dropbox: solo enlaces a un archivo de video o audio (no a una carpeta)
+// Dropbox: only links to a video or audio file (not to a folder)
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|avi|ts|flv|wmv|3gp|mpg|mpeg|mp3|m4a|wav|ogg|opus|flac|aac)$/i;
 function classify(url) {
   const dbx = url.match(/dropbox\.com(\/[^?#\s]+)/i);
@@ -21,10 +21,10 @@ function classify(url) {
   if (list && !/^(RD|UL)/.test(list)) return { kind: "playlist", key: list };
   return null;
 }
-/* ------------------------------------------------------------ importar desde .csv */
+/* ------------------------------------------------------------ import from .csv */
 const isCsv = (f) => /\.csv$/i.test(f.name) || f.type === "text/csv";
 
-// CSV con comillas y separador , ; o tabulación (el que más aparezca en la primera línea)
+// CSV with quotes and separator , ; or tab (whichever appears most in the first line)
 function parseCsv(text) {
   const first = text.split(/\r?\n/, 1)[0] || "";
   const sep = [",", ";", "\t"].sort((a, b) => first.split(b).length - first.split(a).length)[0];
@@ -47,7 +47,7 @@ function parseCsv(text) {
   return rows;
 }
 
-// enlaces de cualquier celda; IDs sueltos solo si una columna se llama id / video_id / youtube_id
+// links from any cell; bare IDs only if a column is named id / video_id / youtube_id
 function linksFromCsv(text) {
   const rows = parseCsv(text.replace(/^﻿/, ""));
   const links = new Set(ytLinks(text));
@@ -56,7 +56,7 @@ function linksFromCsv(text) {
   for (const r of rows.slice(1)) {
     for (const i of idCols) {
       const v = (r[i] || "").trim();
-      // un id real mezcla letras, números o guiones; una palabra común («Engineering») no cuenta
+      // a real id mixes letters, digits or hyphens; a common word ("Engineering") doesn't count
       if (/^[\w-]{11}$/.test(v) && !/^[A-Za-z][a-z]+$/.test(v)) links.add(`https://youtu.be/${v}`);
     }
   }
@@ -65,7 +65,7 @@ function linksFromCsv(text) {
 
 async function importCsvFile(file, append = false) {
   const links = linksFromCsv(await file.text());
-  if (!links.length) { toast(t("«{name}» no tiene enlaces de YouTube ni de Dropbox.", { name: file.name }), "warn"); return; }
+  if (!links.length) { toast(t("“{name}” has no YouTube or Dropbox links.", { name: file.name }), "warn"); return; }
   if (append && $("#multi-dlg").open) {
     const prev = $("#multi-text").value.trim();
     $("#multi-text").value = (prev ? prev + "\n" : "") + links.join("\n");
@@ -92,31 +92,32 @@ function updateMulti() {
   const parts = [];
   if (nv) parts.push(nv === 1 ? t("1 video") : t("{n} videos", { n: nv }));
   if (np) parts.push(np === 1 ? t("1 playlist") : t("{n} playlists", { n: np }));
-  if (known) parts.push(known === 1 ? t("1 ya está en la biblioteca") : t("{n} ya están en la biblioteca", { n: known }));
-  $("#multi-sum").textContent = cap(parts.join(" · ")) || t("Sin enlaces de YouTube ni de Dropbox");
+  if (known) parts.push(known === 1 ? t("1 is already in the library") : t("{n} are already in the library", { n: known }));
+  $("#multi-sum").textContent = cap(parts.join(" · ")) || t("No YouTube or Dropbox links");
   $("#multi-go").disabled = !items.length;
 }
-// target: id de la colección o categoría donde se guarda lo importado (desde su cabecera)
+// target: id of the collection or category where what is imported is saved (from its header)
 function openMulti(text = "", target = "") {
   $("#multi-text").value = text;
   const sel = $("#multi-coll");
-  sel.replaceChildren(new Option(t("Sin colección"), ""));
-  const own = lib.collections.filter((x) => x.kind === "propia");
+  sel.replaceChildren(new Option(t("No collection"), ""));
+  const own = lib.collections.filter((x) => x.kind === "own");
   if (own.length) {
-    const g = el("optgroup", { label: t("Colecciones") });
+    const g = el("optgroup", { label: t("Collections") });
     for (const c of own) g.append(new Option(c.name, c.id));
     sel.append(g);
   }
-  // las categorías de YouTube (web/js/patterns.js) y las que ya existan
-  const cats = [...new Set([...Object.keys(CATEGORY_ICON), ...lib.collections.filter((x) => x.kind === "categoría").map((c) => c.name)])]
-    .sort((a, b) => a.localeCompare(b, LOCALE));
-  const g = el("optgroup", { label: t("Categorías") });
-  for (const n of cats) g.append(new Option(n, "cat-" + slugify(n)));
+  // the YouTube categories (web/js/patterns.js) and the existing ones
+  const cats = Object.entries({ ...Object.fromEntries(Object.entries(CATEGORIES).map(([id, [name]]) => [id, name])),
+    ...Object.fromEntries(lib.collections.filter((x) => x.kind === "category").map((c) => [c.id, c.name])) })
+    .sort((a, b) => a[1].localeCompare(b[1], LOCALE));
+  const g = el("optgroup", { label: t("Categories") });
+  for (const [id, name] of cats) g.append(new Option(name, id));
   sel.append(g);
   sel.value = target;
   dropdown(sel, (o) => {
     if (!o.value) return icon("x");
-    const c = lib.collections.find((x) => x.id === o.value) || { id: o.value, name: o.textContent, kind: o.value.startsWith("cat-") ? "categoría" : "propia" };
+    const c = lib.collections.find((x) => x.id === o.value) || { id: o.value, name: o.textContent, kind: o.value.startsWith("cat-") ? "category" : "own" };
     return collBadge(c);
   });
   updateMulti();
@@ -124,8 +125,6 @@ function openMulti(text = "", target = "") {
   $("#multi-dlg").showModal();
   $("#multi-text").focus();
 }
-// igual que _slug de vt/library.py (los ids de las categorías)
-const slugify = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "x";
 $("#multi-text").addEventListener("input", updateMulti);
 $("#multi-csv").addEventListener("change", (e) => {
   for (const f of e.target.files) importCsvFile(f, true);
@@ -134,7 +133,7 @@ $("#multi-csv").addEventListener("change", (e) => {
 $("#multi-dlg").addEventListener("close", () => {
   if ($("#multi-dlg").returnValue !== "ok") {
     importTask = "";
-    $("#multi-coll").value = "";  // cancelado: la colección elegida no queda para la próxima importación
+    $("#multi-coll").value = "";  // canceled: the chosen collection doesn't stick for the next import
     return;
   }
   const items = multiParsed();

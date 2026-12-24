@@ -1,18 +1,18 @@
-"""Acciones del agente: pedidos que no necesitan al modelo y que la app resuelve al instante (también con el
-agente apagado), cada uno con su tarjeta en la conversación.
+"""Agent actions: requests that don't need the model and that the app handles instantly (also with the
+agent turned off), each with its own card in the conversation.
 
-    exportar   «exporta esto para Claude», «send it to ChatGPT»      → tarjeta con el video en Markdown (copiar, .md)
-    ir a       «llévame al minuto 3:15», «go to where he explains X» → salta ahí; tarjeta con el momento
-    subtítulos «pon los subtítulos en inglés», «tira as legendas»
-    guardar    «guarda este video en Python», «save this to Python»  → lo agrega a esa colección
-    avisos     «avísame cuando hablen de precios»                    → marca esos momentos y avisa al llegar
+    export     «exporta esto para Claude», «send it to ChatGPT»      → card with the video as Markdown (copy, .md)
+    go to      «llévame al minuto 3:15», «go to where he explains X» → jumps there; card with the moment
+    subtitles  «pon los subtítulos en inglés», «tira as legendas»  language-guard: ok
+    save       «guarda este video en Python», «save this to Python»  → adds it to that collection
+    alerts     «avísame cuando hablen de precios»                    → marks those moments and alerts on reaching them
 
-Las frases de cada idioma están en PHRASES (una entrada por idioma de vt/langs.py, con sus expresiones y sus
-respuestas). Se reconoce el pedido en cualquier idioma, empezando por el de la app, y se responde en el de la
-app. Agregar un idioma es agregar su entrada.
+The phrases of each language are in PHRASES (one entry per language of vt/langs.py, with its expressions and its
+replies). The request is recognized in any language, starting with the app's, and answered in the app's.
+Adding a language means adding its entry.
 
-route() devuelve {text, card?, action?} o None (entonces responde el modelo, vt/agentsvc.py). La tarjeta y la
-acción viajan con el mensaje (agent_done) y se guardan en la conversación; la acción la ejecuta la vista.
+route() returns {text, card?, action?} or None (then the model answers, vt/agentsvc.py). The card and the
+action travel with the message (agent_done) and are saved in the conversation; the view runs the action.
 """
 
 from __future__ import annotations
@@ -120,13 +120,13 @@ PHRASES = {
 
 
 def _parts(tr) -> list[dict]:
-    """Cada frase como fragmento para buscar (original + traducción)."""
+    """Each sentence as a fragment to search (original + translation)."""
     return [{"start": s["start"], "end": s["end"], "text": f"{s.get('text', '')} {s.get('translation') or ''}",
              "es": (s.get("translation") or s.get("text") or "").strip()} for s in tr.segments]
 
 
 def _when(question: str, P: dict | None = None) -> float | None:
-    # primero una hora escrita (1:35); si no, «minuto 3» en cualquier idioma
+    # first a written time (1:35); if there is none, «minuto 3» in any language
     hm = _CLOCK.search(question)
     if hm:
         a, b, c = hm.groups()
@@ -140,7 +140,7 @@ def _when(question: str, P: dict | None = None) -> float | None:
 
 
 def _order(ui: str) -> list[dict]:
-    """Las tablas a probar: primero la del idioma de la app."""
+    """The tables to try: the app's language first."""
     return [PHRASES[ui]] + [p for k, p in PHRASES.items() if k != ui]
 
 
@@ -152,7 +152,7 @@ def route(question: str, info: dict, tr, screen: dict | None, position: float | 
     say = PHRASES[ui]["say"]
     tables = _order(ui)
 
-    # exportar el video para otro agente
+    # export the video for another agent
     if any(P["export_for"].search(q) or (P["export"].search(q) if len(q) < 160 else None) for P in tables):
         target = next((name for key, name in _TARGETS.items() if re.search(rf"\b{key}\b", q, re.I)), "")
         content = markdown(info, tr, screen, position, ui=ui)
@@ -161,7 +161,7 @@ def route(question: str, info: dict, tr, screen: dict | None, position: float | 
                 "card": {"type": "export", "title": title, "target": target, "content": content,
                          "file": re.sub(r"[^\w-]+", "-", (info.get("title") or tr.data.get("name") or "video").strip())[:60] + ".md"}}
 
-    # avisos mientras ves
+    # alerts while you watch
     for P in tables:
         m = P["alert"].search(q)
         if m and m.group(3).strip():
@@ -175,7 +175,7 @@ def route(question: str, info: dict, tr, screen: dict | None, position: float | 
                     "card": {"type": "alert", "topic": topic, "times": times},
                     "action": {"type": "alert", "topic": topic, "times": times}}
 
-    # subtítulos («en» = los del idioma original, «es» = los traducidos: nombres de siempre de la vista)
+    # subtitles («en» = the original-language ones, «es» = the translated ones: the view's long-standing names)
     for P in tables:
         if P["subs"].search(q) and P["subs_on"].search(q):
             if P["subs_off"].search(q):
@@ -184,14 +184,14 @@ def route(question: str, info: dict, tr, screen: dict | None, position: float | 
             name = langs.name(tr.lang if orig else tr.target, ui)
             return {"text": say["subs"].format(lang=name), "action": {"type": "subs", "value": "en" if orig else "es"}}
 
-    # guardar en una colección
+    # save to a collection
     for P in tables:
         m = P["save"].search(q)
         if m and len(m.group(2)) <= 60:
             name = m.group(2).strip(" .»\"'")
             return {"text": say["save"].format(name=name), "action": {"type": "save", "collection": name}}
 
-    # ir a un momento
+    # go to a moment
     for P in tables:
         if not P["seek"].search(q):
             continue

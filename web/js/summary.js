@@ -1,25 +1,25 @@
 /* =====================================================================
-   Resumen del video abierto (pestaña «Resumen» del panel lateral)
-   De qué se trató y sus puntos importantes, cada uno con su minuto (clic: salta
-   ahí). Lo hace el servidor (vt/summaries.py): «Resumir» lo pide y el avance
-   llega como summary_state; el resultado, como summary.
+   Summary of the open video (the side panel's «Summary» tab)
+   What it was about and its key points, each with its minute (click: jumps
+   there). The server does it (vt/summaries.py): «Summarize» requests it and the progress
+   arrives as summary_state; the result, as summary.
    ===================================================================== */
 
-state.summary = null;       // {overview, points: [{t, text}], model, created} del video abierto
-state.summaryJob = null;    // {state: "en cola"|"descargando"|"resumiendo"|"error", pct, error}
+state.summary = null;       // {overview, points: [{t, text}], model, created} of the open video
+state.summaryJob = null;    // {state: "queued"|"downloading"|"summarizing"|"error", pct, error}
 
-const SUMMARY_STEP = { "en cola": t("En cola"), descargando: t("Descargando el modelo"), resumiendo: t("Resumiendo") };
-i18nTrack(SUMMARY_STEP);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+const SUMMARY_STEP = { "queued": t("Queued"), downloading: t("Downloading the model"), summarizing: t("Summarizing") };
+i18nTrack(SUMMARY_STEP);  // when the language changes, its texts change too (i18n.js)
 
 function summaryReady() {
-  // se resume la transcripción completa: mientras se transcribe, aún no
+  // the full transcript is summarized: while transcribing, not yet
   const p = lib.videos[state.videoId]?.progress;
   return state.segments.length > 0 && (!p || p.asr >= 0.99);
 }
 
 function requestSummary(force = false) {
   if (!state.videoId) return;
-  state.summaryJob = { state: "en cola", pct: 0, error: "" };
+  state.summaryJob = { state: "queued", pct: 0, error: "" };
   send({ type: "summarize", video: state.videoId, force });
   renderSummary();
 }
@@ -28,35 +28,35 @@ function summaryText() {
   const s = state.summary;
   if (!s) return "";
   const out = [s.overview, ""];
-  if (s.takeaways?.length) out.push(t("Ideas clave"), ...s.takeaways.map((x) => `- ${x}`), "");
+  if (s.takeaways?.length) out.push(t("Key ideas"), ...s.takeaways.map((x) => `- ${x}`), "");
   if (s.chapters?.length) for (const ch of s.chapters) out.push(`[${fmtDur(ch.t)}] ${ch.title}`, ...ch.points.map((p) => `  [${fmtDur(p.t)}] ${p.text}`), "");
   else out.push(...s.points.map((p) => `[${fmtDur(p.t)}] ${p.text}`), "");
-  if (s.terms?.length) out.push(t("Conceptos clave"), ...s.terms.map((x) => `- ${x.term}: ${x.meaning}`), "");
-  if (s.resources?.length) out.push(t("Recursos"), ...s.resources.map((r) => `[${fmtDur(r.t)}] ${r.text}`));
+  if (s.terms?.length) out.push(t("Key concepts"), ...s.terms.map((x) => `- ${x.term}: ${x.meaning}`), "");
+  if (s.resources?.length) out.push(t("Resources"), ...s.resources.map((r) => `[${fmtDur(r.t)}] ${r.text}`));
   return out.join("\n").trim();
 }
 
 function renderSummary() {
-  // el resumen es una tarjeta al comienzo de la conversación con el agente (web/js/agentui.js)
+  // the summary is a card at the start of the conversation with the agent (web/js/agentui.js)
   const box = $("#ag-summary");
   if ($("#summary").hidden) return;
   const job = state.summaryJob;
   const s = state.summary;
   const can = canImport();
   if (job && job.state !== "error") {
-    const label = `${SUMMARY_STEP[job.state] || t("Resumiendo")}${job.state === "en cola" ? "" : ` ${job.pct || 0} %`}`;
+    const label = `${SUMMARY_STEP[job.state] || t("Summarizing")}${job.state === "queued" ? "" : ` ${job.pct || 0} %`}`;
     box.replaceChildren(el("div", { class: "sum-card busy" }, el("div", { class: "sum-title" }, icon("lines"), label),
       el("div", { class: "sum-row" },
-        el("p", { class: "sum-note", text: job.state === "descargando" ? t("Solo la primera vez. Después funciona sin conexión.")
-          : t("Puedes seguir viendo el video.") }),
-        can ? btn(t("Cancelar"), { icon: "x", variant: "ghost", onClick: () => send({ type: "summary_cancel", video: state.videoId }) }) : null)));
+        el("p", { class: "sum-note", text: job.state === "downloading" ? t("Only the first time. After that it works offline.")
+          : t("You can keep watching the video.") }),
+        can ? btn(t("Cancel"), { icon: "x", variant: "ghost", onClick: () => send({ type: "summary_cancel", video: state.videoId }) }) : null)));
     return;
   }
   if (!s || s.empty) {
     const err = job?.state === "error" ? job.error : "";
-    box.replaceChildren(...(err ? [el("div", { class: "sum-card" }, el("div", { class: "sum-title" }, icon("lines"), t("No se pudo resumir")),
+    box.replaceChildren(...(err ? [el("div", { class: "sum-card" }, el("div", { class: "sum-title" }, icon("lines"), t("Couldn't summarize")),
       el("div", { class: "sum-row" }, el("p", { class: "sum-note", text: err }),
-        can ? btn(t("Reintentar"), { icon: "reload", variant: "ghost", onClick: () => requestSummary(true) }) : null))] : []));
+        can ? btn(t("Try again"), { icon: "reload", variant: "ghost", onClick: () => requestSummary(true) }) : null))] : []));
     return;
   }
   const card = summaryCard(s, box.dataset.closed !== String(s.created));
@@ -66,48 +66,48 @@ function renderSummary() {
   markSummaryPoint(true);
 }
 
-// la tarjeta del resumen (la del video y la de las vistas previas del agente, con un resumen de ejemplo)
+// the summary card (the video's and the one in the agent's previews, with a sample summary)
 function summaryCard(s, open = true) {
   return el("details", { class: "sum-card", open: open ? "" : null },
-    el("summary", { class: "sum-title" }, icon("lines"), t("Resumen del video"), icon("chevron")), ...summaryParts(s));
+    el("summary", { class: "sum-title" }, icon("lines"), t("Video summary"), icon("chevron")), ...summaryParts(s));
 }
 
-// el contenido de la tarjeta (también la vista previa de Ajustes › Agente, con un resumen de ejemplo)
+// the card's content (also the Settings › Agent preview, with a sample summary)
 function summaryParts(s) {
-  // versión 2 (vt/digest.py): panorama, ideas, capítulos, conceptos y recursos; la 1 traía solo puntos
+  // version 2 (vt/digest.py): overview, ideas, chapters, concepts and resources; version 1 had only points
   const parts = [el("div", { class: "sum-overview" }, ...s.overview.split(/\n+/).filter(Boolean).map((x) => el("p", { text: x })))];
   if (s.takeaways?.length) {
-    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Ideas clave") }),
+    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Key ideas") }),
       el("ul", { class: "sum-take" }, ...s.takeaways.map((x) => el("li", { text: x })))));
   }
-  const point = (p) => el("li", { "data-t": p.t, title: t("Ver desde aquí") }, el("time", { text: fmtDur(p.t) }), el("p", { text: p.text }));
+  const point = (p) => el("li", { "data-t": p.t, title: t("Watch from here") }, el("time", { text: fmtDur(p.t) }), el("p", { text: p.text }));
   if (s.chapters?.length) {
-    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Capítulos") }), ...s.chapters.map((ch) =>
+    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Chapters") }), ...s.chapters.map((ch) =>
       el("div", { class: "sum-chapter" },
-        el("button", { type: "button", class: "sum-ch-title", "data-t": ch.t, title: t("Ver desde aquí") },
+        el("button", { type: "button", class: "sum-ch-title", "data-t": ch.t, title: t("Watch from here") },
           el("time", { text: fmtDur(ch.t) }), el("span", { text: ch.title })),
         el("ol", { class: "sum-points" }, ...ch.points.map(point))))));
   } else {
     parts.push(el("ol", { class: "sum-points" }, ...s.points.map(point)));
   }
   if (s.terms?.length) {
-    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Conceptos clave") }),
+    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Key concepts") }),
       el("dl", { class: "sum-terms" }, ...s.terms.flatMap((x) => [
-        el("dt", {}, el("button", { type: "button", class: "ag-ts", "data-t": x.t, title: t("Ir a este momento") }, fmtDur(x.t)), x.term),
+        el("dt", {}, el("button", { type: "button", class: "ag-ts", "data-t": x.t, title: t("Go to this moment") }, fmtDur(x.t)), x.term),
         el("dd", { text: x.meaning })]))));
   }
   if (s.resources?.length) {
-    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Recursos del video") }), ...s.resources.map((r) => {
+    parts.push(el("div", { class: "sum-block" }, el("h4", { text: t("Video resources") }), ...s.resources.map((r) => {
       const code = r.kind === "code" || r.kind === "command";
       const body = code ? el("pre", { class: "codeblk" }) : el("p", { class: "sum-res-text", text: r.text });
       if (code) body.append(highlight(r.text));
-      return el("div", { class: "sum-res" }, el("button", { type: "button", class: "ag-ts", "data-t": r.t, title: t("Ir a este momento") }, fmtDur(r.t)), body);
+      return el("div", { class: "sum-res" }, el("button", { type: "button", class: "ag-ts", "data-t": r.t, title: t("Go to this moment") }, fmtDur(r.t)), body);
     })));
   }
   return parts;
 }
 
-// el punto que se está viendo, marcado como la frase de la transcripción
+// the point being watched, marked like the transcript sentence
 function markSummaryPoint(force = false) {
   const box = $("#ag-summary");
   if ($("#summary").hidden || !state.summary) return;
@@ -126,20 +126,20 @@ $("#ag-summary").addEventListener("click", (e) => {
   if (li) vEn.currentTime = +li.dataset.t;
 });
 
-// del servidor: el resumen del video abierto (al abrirlo, al terminar o desde otra pestaña)
+// from the server: the open video's summary (on opening it, on finishing or from another tab)
 function summaryFromTranscript(m) {
   state.summary = m.summary || null;
   if ("summary_state" in m) state.summaryJob = m.summary_state || null;
   renderSummary();
-  renderTimeline();  // los capítulos en la línea de avance (web/js/comments.js)
+  renderTimeline();  // the chapters on the seek line (web/js/comments.js)
 }
 function summaryUpdate(m) {
   if (m.type === "summary") {
     state.summary = m.summary;
     state.summaryJob = null;
     renderSummary();
-    renderTimeline();  // llegó mientras se ve: los capítulos aparecen en la línea sin recargar
-    toast(t("Resumen listo"), "ok", $("#summary").hidden ? { label: t("Ver"), onClick: () => setSideTab("summary") } : undefined);
+    renderTimeline();  // arrived while watching: the chapters appear on the line without reloading
+    toast(t("Summary ready"), "ok", $("#summary").hidden ? { label: t("View@@action"), onClick: () => setSideTab("summary") } : undefined);
     return;
   }
   const before = state.summaryJob;

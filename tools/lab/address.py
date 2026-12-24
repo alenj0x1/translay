@@ -1,11 +1,11 @@
-"""Lab: ¿la revisión trata bien a quien se le habla? «tú» a la persona con quien se conversa (y el «you» de cualquiera),
-«ustedes» al público, a quienes ven el en vivo y a un grupo.
+"""Lab: does the revision address people properly? «tú» for the person being talked to (and for the generic «you»),
+«ustedes» for the audience, for those watching the live stream and for a group.
 
-address_cases.json: frases reales de los videos de prueba (en vivo de una conferencia, podcasts, entrevistas, un
-noticiero), cada una con el título, las tres frases anteriores, la siguiente, el borrador del traductor y lo que pide
-(«tú» o «ustedes», etiquetado a mano leyendo el contexto). Revisa cada una con las reglas de antes (OLD) y las de
-vt/revise.py, con el mismo modelo que la pasada final, y cuenta cuántas quedan con el trato pedido. La clasificación
-es por palabras (ustedes, les, pueden… contra tú, te, puedes…) y se imprime cada frase para leerla.
+address_cases.json: real sentences from the test videos (a conference live stream, podcasts, interviews, a news
+show), each with the title, the three previous sentences, the next one, the translator's draft and what it calls for
+(«tú» or «ustedes», labeled by hand reading the context). Revises each one with the previous rules (OLD) and those of
+vt/revise.py, with the same model as the final pass, and counts how many end up with the requested form of address.
+The classification is by words (ustedes, les, pueden… versus tú, te, puedes…) and each sentence is printed to read it.
 
     python tools/lab/address.py
 """
@@ -62,7 +62,7 @@ def main():
                 msgs = revise.prompt(c["title"], c["before"], c["src"], c["draft"], "en", "es", after=c["after"])
                 res = srv.chat(msgs, max_tokens=200, temperature=0.0, chat_template_kwargs={"enable_thinking": False})
                 c[name] = revise.clean(res["text"], c["draft"]) or c["draft"]
-        # el paso de trato (vt/revise.address_prompt + plural_prompt) sobre la revisión nueva
+        # the address step (vt/revise.address_prompt + plural_prompt) over the new revision
         for c in cases:
             c["who"] = ""
             c["step"] = c["new"]
@@ -78,7 +78,7 @@ def main():
                     res = srv.chat(revise.plural_prompt(c["src"], c["new"], "es"), max_tokens=200, temperature=0.0,
                                    chat_template_kwargs={"enable_thinking": False})
                     t = revise.clean(res["text"], c["new"])
-                    c["raw"] = t  # la reescritura tal cual, para ver las que el resguardo descarta
+                    c["raw"] = t  # the rewrite as is, to see the ones the safeguard discards
                     c["step"] = t if t and revise.plural_only(c["new"], t) else c["new"]
     finally:
         revise.RULES, revise.LANG_RULES = keep

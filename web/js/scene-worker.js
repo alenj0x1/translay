@@ -1,11 +1,11 @@
 "use strict";
-// Translay: dibuja la escena de fondo fuera del hilo de la interfaz (OffscreenCanvas), así navegar no se siente.
-// Recibe de web/js/scenes.js › mountScene: init {canvas, name, W, H, d, colors, fade, still} · resize {W, H, d} ·
-// palette {colors, fade} · pause {paused}. Las escenas y el dibujo son los mismos de scenes.js.
-importScripts("scenes.js" + self.location.search);  // con el ?v= del worker: un proxy con caché no da el viejo
+// Translay: draws the background scene off the interface thread (OffscreenCanvas), so navigating doesn't feel it.
+// Receives from web/js/scenes.js › mountScene: init {canvas, name, W, H, d, colors, fade, still} · resize {W, H, d} ·
+// palette {colors, fade} · pause {paused}. The scenes and the drawing are the same as in scenes.js.
+importScripts("scenes.js" + self.location.search);  // with the worker's ?v=: a caching proxy doesn't serve the old one
 
 let r = null, paused = false, still = false, t0 = 0, timer = 0;
-// lo que llega mientras se carga la letra (el tamaño final, colores nuevos) se aplica al terminar, no se pierde
+// what arrives while the font loads (the final size, new colors) is applied when it finishes, it isn't lost
 let size = null, colors = null;
 
 const loop = () => {
@@ -14,12 +14,12 @@ const loop = () => {
   const a = performance.now();
   r.frame(still ? 4 : (a - t0) / 1000);
   const took = performance.now() - a;
-  // el siguiente cuadro espera lo que haga falta para no pasar del 15 % de un núcleo (SCENE_SHARE)
+  // the next frame waits as long as needed so as not to exceed 15% of a core (SCENE_SHARE)
   if (!still) timer = setTimeout(loop, Math.max(1000 / SCENE_FPS, took / SCENE_SHARE - took));
 };
 
 async function loadFont() {
-  try {  // la misma letra de la app, si se puede cargar aquí; si no, la monoespaciada del sistema
+  try {  // the same font as the app, if it can be loaded here; otherwise, the system's monospace
     const f = new FontFace("JetBrains Mono", "url(../fonts/jetbrains-mono-latin-400-normal.woff2)");
     self.fonts.add(await f.load());
     return '"JetBrains Mono"';

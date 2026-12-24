@@ -1,29 +1,29 @@
 "use strict";
-// Bienvenida de primer uso: un diálogo por pasos que aparece la primera vez que se abre Translay (sin videos y sin
-// haberla visto, preferencia «welcomed»), con «Omitir» siempre a mano. Solo en el navegador (Docker, run.py): la app
-// de escritorio pregunta lo mismo y más en su propio asistente mientras se instala (desktop/ui/wizard.js).
-//   1 Idioma       el de la interfaz, el agente y los resúmenes (Ajustes › Uso › Idioma); arranca en el del sistema
-//   2 Biblioteca   nombre, color y avatar de la biblioteca principal, con su banner de vista previa
-//   3 Apariencia   modo, fondo y color de énfasis; el fondo real de la app cambia detrás del diálogo
-//   4 Agente       nombre, forma y color de la estrella (el mismo creador de Ajustes › Agente)
-// Cada opción se guarda al elegirla, como en Ajustes: cerrar a mitad de camino no pierde lo elegido.
+// First-use welcome: a step-by-step dialog that appears the first time Translay is opened (without videos and without
+// having seen it, preference "welcomed"), with “Skip” always at hand. Only in the browser (Docker, run.py): the desktop
+// app asks the same and more in its own wizard while it installs (desktop/ui/wizard.js).
+//   1 Language     that of the interface, the agent and the summaries (Settings › Usage › Language); starts with the system's
+//   2 Library      name, color and avatar of the main library, with its banner preview
+//   3 Appearance   mode, background and accent color; the app's real background changes behind the dialog
+//   4 Agent        name, shape and color of the star (the same creator as in Settings › Agent)
+// Each option is saved when chosen, as in Settings: closing halfway doesn't lose what was chosen.
 
-const WELCOME_STEPS = [
-  ["idioma", "Idioma", "globe"],
-  ["biblioteca", "Biblioteca", "library"],
-  ["apariencia", "Apariencia", "sun"],
-  ["agente", "Agente", "agent"],
-];
+const WELCOME_STEPS = i18nTrack([
+  ["language", t("Language"), "globe"],
+  ["library", t("Library"), "library"],
+  ["appearance", t("Appearance"), "sun"],
+  ["agent", t("Agent"), "agent"],
+]);
 const welcome = { step: 0, shown: false, lib: null, scene: "" };
 
-// se abre sola una vez: con los ajustes y la biblioteca cargados, en el equipo de quien instaló Translay
+// it opens by itself once: with the settings and the library loaded, on the computer of whoever installed Translay
 function maybeWelcome() {
   if (welcome.shown || !prefsSchema.length || !lib.loaded) return;
   if (!(state.access?.local && state.access?.owner)) return;
-  // en la app de escritorio, su asistente de primer uso ya lo preguntó: se aplica lo elegido (web/js/desktop.js)
+  // in the desktop app, its first-use wizard already asked: what was chosen is applied (web/js/desktop.js)
   if (DESKTOP) { if (vaults.list.length) desktopWelcome(); return; }
   if (prefs.welcomed || Object.keys(lib.videos || {}).length) return;
-  if (document.querySelector("dialog[open]")) return;  // otro diálogo abierto: a la próxima
+  if (document.querySelector("dialog[open]")) return;  // another dialog open: next time
   openWelcome();
 }
 
@@ -33,7 +33,7 @@ function openWelcome() {
   const main = vaults.list.find((v) => v.main) || vaults.list[0] || {};
   welcome.lib = { id: main.id, name: main.name || "", color: main.color || VAULT_COLORS[0], icon: main.icon || "library",
     pattern: main.pattern || "" };
-  // el idioma del sistema la primera vez: Ajustes lo guarda vacío («Del sistema») y el servidor ya lo usa
+  // the system language the first time: Settings saves it empty (“System”) and the server already uses it
   renderWelcome();
   const dlg = $("#welcome-dlg");
   dlg.showModal();
@@ -41,7 +41,7 @@ function openWelcome() {
 }
 
 function finishWelcome() {
-  document.activeElement?.blur?.();  // guarda el texto que se estaba escribiendo
+  document.activeElement?.blur?.();  // saves the text that was being typed
   saveWelcomeLib();
   setPref("welcomed", true);
 }
@@ -69,7 +69,7 @@ function welcomeRow(key, label) {
   return el("div", { class: "wl-row" }, el("span", { class: "label", text: label || p.label }), prefControl(p));
 }
 
-// ------------------------------------------------------------ pasos
+// ------------------------------------------------------------ steps
 function welcomeLang() {
   const p = prefSpec("language");
   const cur = I18N.lang;
@@ -86,10 +86,10 @@ function welcomeLibrary() {
   const banner = el("div", { class: "vpreview wl-banner" });
   const paint = () => {
     const pv = { id: d.id || "new", color: d.color, icon: d.icon, pattern: d.pattern };
-    banner.replaceChildren(vaultAscii(pv, 90, 14, "fill"), vaultBadge(pv, "xl"), el("strong", { text: d.name.trim() || t("Biblioteca") }));
+    banner.replaceChildren(vaultAscii(pv, 90, 14, "fill"), vaultBadge(pv, "xl"), el("strong", { text: d.name.trim() || t("Library") }));
   };
-  const name = el("input", { class: "input", type: "text", maxlength: 60, autocomplete: "off", placeholder: t("Ciencia, Comedia…"),
-    "aria-label": t("Nombre") });
+  const name = el("input", { class: "input", type: "text", maxlength: 60, autocomplete: "off", placeholder: t("Science, Comedy…"),
+    "aria-label": t("Name") });
   name.value = d.name;
   name.addEventListener("input", () => { d.name = name.value; paint(); });
   const colors = el("div", { class: "vcolors wl-colors" }, ...VAULT_COLORS.map((c) => {
@@ -101,11 +101,11 @@ function welcomeLibrary() {
   const icons = el("div", { class: "vicons wl-icons" }, ...VAULT_ICONS.map(([ic, lbl]) =>
     el("button", { type: "button", class: "btn vicon" + (d.icon === ic ? " on" : ""), title: lbl, "aria-label": lbl,
       on: { click: () => { d.icon = ic; renderWelcome(); } } }, icon(ic))));
-  const reshuffle = btn(t("Otro patrón"), { icon: "shuffle", size: "sm", variant: "ghost",
+  const reshuffle = btn(t("Another pattern"), { icon: "shuffle", size: "sm", variant: "ghost",
     onClick: () => { d.pattern = newPattern(); renderWelcome(); } });
   paint();
   return [el("div", { class: "wl-opts" },
-    el("label", { class: "wl-row" }, el("span", { class: "label", text: t("Nombre") }), name),
+    el("label", { class: "wl-row" }, el("span", { class: "label", text: t("Name") }), name),
     el("div", { class: "wl-row" }, el("span", { class: "label", text: t("Color") }), colors),
     el("div", { class: "wl-row" }, el("span", { class: "label", text: t("Avatar") }), icons)),
   el("div", { class: "wl-stage" }, banner, el("div", { class: "vpreview-acts" }, reshuffle))];
@@ -114,12 +114,12 @@ function welcomeLibrary() {
 function welcomeLook() {
   const p = prefSpec("home_bg");
   const cur = homeBgMode();
-  const ICON = { translay: "mic", recorrido: "arrow", luna: "moon", tierra: "globe", nubes: "sun", mar: "globe", arrecife: "flask", ballena: "music", atardecer: "theme", medusas: "spark", abismo: "eye", naufragio: "drive", "arañas": "atom", "arañas y perro": "paw" };
-  // la imagen propia se elige en Ajustes: aquí, solo las escenas
+  const ICON = { translay: "mic", journey: "arrow", moon: "moon", earth: "globe", clouds: "sun", seabed: "globe", reef: "flask", whale: "music", sunset: "theme", jellyfish: "spark", abyss: "eye", shipwreck: "drive", "spiders": "atom", "spiders and dog": "paw" };
+  // your own image is chosen in Settings: here, only the scenes
   const scenes = el("div", { class: "opt-list wl-scenes" }, ...p.options.filter(([v]) => SCENES[v]).map(([value, text]) =>
     el("button", { type: "button", class: "code-theme" + (cur === value ? " on" : ""), "aria-pressed": String(cur === value),
       on: { click: () => { setPref("home_bg", value); renderWelcome(); } } }, icon(ICON[value] || "film"), text)));
-  // la vista previa es la escena de verdad, con el color de énfasis y el modo elegidos
+  // the preview is the real scene, with the chosen accent color and mode
   let stage = $("#welcome-dlg .wl-scene");
   if (!stage || welcome.scene !== cur) {
     stage = el("div", { class: "wl-stage wl-scene", "aria-hidden": "true" });
@@ -127,12 +127,12 @@ function welcomeLook() {
     requestAnimationFrame(() => mountScene(stage, cur));
   }
   return [el("div", { class: "wl-opts" },
-    welcomeRow("theme_mode", t("Modo")),
-    el("div", { class: "wl-row" }, el("span", { class: "label", text: t("Fondo") }), scenes),
+    welcomeRow("theme_mode", t("Mode")),
+    el("div", { class: "wl-row" }, el("span", { class: "label", text: t("Background") }), scenes),
     welcomeRow("accent_color")), stage];
 }
 
-// el creador ya trae su estrella grande pasando por sus gestos: ocupa todo el ancho, sin otra vista previa al lado
+// the creator already brings its big star going through its gestures: it takes the full width, with no other preview beside it
 function welcomeAgent() {
   return [el("div", { class: "wl-opts" }, welcomeRow("agent_name"), welcomeRow("agent_color"), welcomeRow("agent_avatar"))];
 }
@@ -144,18 +144,18 @@ function renderWelcome() {
   const last = welcome.step === WELCOME_STEPS.length - 1;
   $("#wl-tabs").replaceChildren(...WELCOME_STEPS.map(([, label, ic], i) =>
     el("button", { type: "button", class: "seg" + (i === welcome.step ? " on" : ""), "aria-current": i === welcome.step ? "step" : null,
-      on: { click: () => welcomeGo(i) } }, icon(ic), t(label))));
+      on: { click: () => welcomeGo(i) } }, icon(ic), label)));
   const [opts, stage = null] = WELCOME_BODY[welcome.step]();
   const body = $("#wl-body");
   const focused = document.activeElement;
-  // el panel del agente y la escena se mueven, no se rearman: así no parpadean al elegir algo
+  // the agent panel and the scene are moved, not rebuilt: that way they don't flicker when choosing something
   body.dataset.step = WELCOME_STEPS[welcome.step][0];
   body.replaceChildren(...[opts, stage].filter(Boolean));
   if (focused?.isConnected) focused.focus();
   $("#wl-back").hidden = welcome.step === 0;
-  $("#wl-back").textContent = t("Atrás");  // al cambiar de idioma, el suyo (no el de otro texto con la misma traducción)
-  $("#wl-skip").textContent = t("Omitir");
-  setBtn($("#wl-next"), last ? t("Empezar") : t("Siguiente"), last ? "check" : "arrow");
+  $("#wl-back").textContent = t("Back@@step");  // when the language changes, its own (not that of another text with the same translation)
+  $("#wl-skip").textContent = t("Skip");
+  setBtn($("#wl-next"), last ? t("Get started") : t("Next@@singular"), last ? "check" : "arrow");
   dlg.querySelector(".dlg-actions").classList.toggle("first", welcome.step === 0);
 }
 
@@ -165,7 +165,7 @@ $("#wl-next").addEventListener("click", () => {
   else $("#welcome-dlg").close();
 });
 $("#wl-skip").addEventListener("click", () => $("#welcome-dlg").close());
-// lo que se elige con los controles de Ajustes (modo, color, avatar, nombre) redibuja el paso
+// what is chosen with the Settings controls (mode, color, avatar, name) redraws the step
 $("#wl-body").addEventListener("click", (e) => {
   if (e.target.closest(".wl-row button")) setTimeout(renderWelcome);
 });

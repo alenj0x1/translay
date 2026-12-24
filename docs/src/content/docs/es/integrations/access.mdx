@@ -6,11 +6,11 @@ sidebar:
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
-import Captura from "../../../../components/Captura.astro";
+import Screenshot from "../../../../components/Screenshot.astro";
 
 Translay distingue entre el propietario, que puede todo, y los invitados, que entran a bibliotecas concretas. Todo se configura en **Ajustes → Acceso y API**, que solo ve el propietario.
 
-<Captura name="acceso" alt="Ajustes, Acceso y API: contraseña de propietario, acceso desde otros equipos y visibilidad de cada biblioteca" />
+<Screenshot name="access" alt="Ajustes, Acceso y API: contraseña de propietario, acceso desde otros equipos y visibilidad de cada biblioteca" />
 
 ## El propietario
 
@@ -67,16 +67,16 @@ En **Ajustes → Acceso y API → Bibliotecas** (bloque **Acceso a cada bibliote
 
 | Visibilidad | En la app | Quién entra |
 | --- | --- | --- |
-| `privada` | Privada | Solo el propietario. Es la opción por omisión. |
-| `clave` | Con contraseña | Quien tenga el enlace y la contraseña de esa biblioteca. |
-| `publica` | Pública | Cualquiera que llegue a la app. |
+| `private` | Privada | Solo el propietario. Es la opción por omisión. |
+| `password` | Con contraseña | Quien tenga el enlace y la contraseña de esa biblioteca. |
+| `public` | Pública | Cualquiera que llegue a la app. |
 
 Y, si no es privada, lo que puede hacer quien entra:
 
 | Permiso | En la app | Qué incluye |
 | --- | --- | --- |
-| `ver` | Solo ver | Ver los videos, buscar en las transcripciones y exportar. |
-| `importar` | Ver e importar | Lo anterior, y además agregar videos y mandarlos a la cola. |
+| `view` | Solo ver | Ver los videos, buscar en las transcripciones y exportar. |
+| `import` | Ver e importar | Lo anterior, y además agregar videos y mandarlos a la cola. |
 
 Los cambios valen al instante: si a alguien le quitas el acceso a la biblioteca que tiene abierta, su pestaña se cierra.
 
@@ -84,8 +84,8 @@ Los cambios valen al instante: si a alguien le quitas el acceso a la biblioteca 
 
 Cada biblioteca tiene su enlace, `/b/<id>`, que aparece con el botón **Copiar enlace** cuando la visibilidad no es privada. Abre la app directamente en esa biblioteca. Si quien lo abre todavía no tiene acceso a nada:
 
-- con una biblioteca `clave`, la app pide la contraseña de esa biblioteca (y, si hay contraseña de propietario, ofrece **Iniciar sesión como propietario**);
-- con una `privada`, solo deja entrar con la contraseña de propietario;
+- con una biblioteca `password`, la app pide la contraseña de esa biblioteca (y, si hay contraseña de propietario, ofrece **Iniciar sesión como propietario**);
+- con una `private`, solo deja entrar con la contraseña de propietario;
 - en ambos casos lista las bibliotecas públicas, si hay.
 
 Quien ya tiene acceso a algo (y abre el inicio de sesión desde la cabecera) tiene **Volver** arriba a la izquierda de la tarjeta para regresar a la app.
@@ -94,9 +94,9 @@ Si **Acceso desde otros equipos** está activo y abres Ajustes desde este equipo
 
 ### Cambiar la contraseña de una biblioteca
 
-Al guardar una contraseña nueva para una biblioteca `clave`, quien había entrado con la anterior pierde el acceso en ese momento y tiene que escribir la nueva. Cambiar solo el permiso (`ver` / `importar`) no lo expulsa.
+Al guardar una contraseña nueva para una biblioteca `password`, quien había entrado con la anterior pierde el acceso en ese momento y tiene que escribir la nueva. Cambiar solo el permiso (`view` / `import`) no lo expulsa.
 
-Para pasar una biblioteca a `clave` por primera vez hay que darle una contraseña; mientras no la tenga, el cambio no se guarda. Si vuelve a `clave` desde otra visibilidad con la contraseña que ya tenía, quienes entraron antes tienen que escribirla de nuevo.
+Para pasar una biblioteca a `password` por primera vez hay que darle una contraseña; mientras no la tenga, el cambio no se guarda. Si vuelve a `password` desde otra visibilidad con la contraseña que ya tenía, quienes entraron antes tienen que escribirla de nuevo.
 
 ## Quién puede qué
 
@@ -167,6 +167,6 @@ La app responde todo con `Cache-Control: no-store`, pero algunos proxies guardan
 
 - **En la red local todo viaja por HTTP, sin cifrar.** Contraseñas, la cookie de sesión y las claves de API se pueden leer desde la misma red. Úsalo en redes de confianza, no en el wifi de un café.
 - **Para entrar desde internet, no abras el puerto en el router.** Usa un túnel o un proxy con HTTPS (Cloudflare Tunnel, ngrok, Caddy) que agregue `X-Forwarded-For` hacia el puerto `8765`, y pon una contraseña de propietario larga.
-- Las bibliotecas `publica` quedan abiertas para cualquiera que llegue a la app; detrás de un túnel, eso es cualquiera en internet. Prefiere `clave`.
-- Da `importar` solo a quien confíes: cada video importado ocupa disco y tiempo de GPU.
+- Las bibliotecas `public` quedan abiertas para cualquiera que llegue a la app; detrás de un túnel, eso es cualquiera en internet. Prefiere `password`.
+- Da `import` solo a quien confíes: cada video importado ocupa disco y tiempo de GPU.
 - Crea claves de API para una sola biblioteca y de lectura cuando alcance, y revoca las que ya no uses.

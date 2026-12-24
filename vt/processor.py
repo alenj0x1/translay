@@ -1,28 +1,28 @@
-"""Cola de procesamiento: el único lugar donde se procesan los videos guardados.
+"""Processing queue: the only place where saved videos are processed.
 
-Procesa videos completos desde el disco (YouTube: data/youtube/<id>.m4a;
-archivos: data/library/<id>.*) con el mismo pipeline de siempre
-(reconocimiento → traducción → personas → voz) y guarda todo en la
-transcripción del video. Lo ya procesado se salta.
+It processes whole videos from disk (YouTube: data/youtube/<id>.m4a;
+files: data/library/<id>.*) with the usual pipeline
+(recognition → translation → people → voice) and saves everything in the
+video's transcript. What is already processed is skipped.
 
-Foco: el video que alguien está viendo va primero, empieza desde su punto de
-reproducción y, si salta a una parte sin procesar, el procesamiento salta con
-él. Al dejar de verlo sigue en la cola como cualquier otro (igual que una
-descarga del navegador). Detener la cola frena los trabajos de fondo y las
-descargas; el video que se está viendo se sigue procesando. Cada video también se
-puede detener solo («held»): queda en su lugar sin descargarse ni procesarse.
+Focus: the video someone is watching goes first, starts from their playback
+position and, if they jump to an unprocessed part, processing jumps with
+them. When they stop watching it, it stays in the queue like any other (like a
+browser download). Stopping the queue halts background work and
+downloads; the video being watched keeps being processed. Each video can also be
+stopped on its own («held»): it stays in its place without being downloaded or processed.
 
-Reconocimiento y voz comparten la GPU: el reconocimiento no se adelanta más de
-unas pocas frases a la voz. Estado en data/queue.json.
+Recognition and voice share the GPU: recognition doesn't get more than
+a few sentences ahead of the voice. State in data/queue.json.
 
-La cola muestra solo lo que falta: un video que termina (procesado, o descargado con «Solo
-descargar») sale de ella en el mismo aviso que lo da por terminado (`done` del mensaje «queue»,
-para avisar a la persona) y sigue en la biblioteca. Lo que falló se queda, con su error, hasta
-que se reintente o se quite.
+The queue only shows what is left: a video that finishes (processed, or downloaded with «Download
+only») leaves it in the same notice that reports it finished (`done` of the «queue» message,
+to notify the person) and stays in the library. What failed remains, with its error, until
+it is retried or removed.
 
-Descargas: los videos de una playlist entran a la cola sin descargar. Un hilo
-aparte los baja en orden (sin GPU), a lo sumo MAX_DOWNLOADED_AHEAD por delante
-de lo procesado para no llenar el disco; la cola procesa solo lo descargado.
+Downloads: the videos of a playlist enter the queue without being downloaded. A separate
+thread downloads them in order (without the GPU), at most MAX_DOWNLOADED_AHEAD ahead
+of what is processed so the disk doesn't fill up; the queue only processes what is downloaded.
 """
 
 import random
@@ -33,33 +33,33 @@ from pathlib import Path
 
 import numpy as np
 
-from . import clean, events, i18n, jsonio
+from . import clean, events, i18n, jsonio, values
 from .streaming import Segment, StreamingTranscriber, speech_samples, vote_language
 from . import diag
 
 SR = 16000
 CHUNK_S = 3.0
 MAX_PENDING_DUBS = 3
-MAX_AHEAD_OF_VOICE_S = 30  # el reconocimiento no se aleja más de esto de la última frase con voz
-MAX_DOWNLOADED_AHEAD = 3   # videos descargados que esperan su turno (no llenar el disco)
-# YouTube marca las ráfagas de descargas de una misma sesión: se espacian, y si pide
-# verificar que no eres un bot, las descargas se pausan un rato en vez de reintentar
-DOWNLOAD_GAP_S = (1, 3)       # pausa al azar entre descargas (modo normal: ~5 s por video)
-CAREFUL_GAP_S = (8, 15)       # modo cuidadoso: tras una verificación de YouTube, hasta renovar cookies
-BLOCK_PAUSE_S = 20 * 60       # pausa tras la verificación de YouTube
-RETRY_AFTER_S = 10 * 60       # un video que falla espera antes de reintentar…
-MAX_ATTEMPTS = 3              # …y tras 3 intentos queda en error
-AUDIO_EXT = {".m4a", ".mp3", ".opus", ".ogg", ".wav", ".flac", ".aac", ".weba"}  # sin imagen
+MAX_AHEAD_OF_VOICE_S = 30  # recognition doesn't get further than this from the last sentence with voice
+MAX_DOWNLOADED_AHEAD = 3   # downloaded videos waiting their turn (don't fill the disk)
+# YouTube flags bursts of downloads from the same session: they are spaced out, and if it asks
+# to verify you are not a bot, downloads pause for a while instead of retrying
+DOWNLOAD_GAP_S = (1, 3)       # random pause between downloads (normal mode: ~5 s per video)
+CAREFUL_GAP_S = (8, 15)       # careful mode: after a YouTube verification, until cookies are renewed
+BLOCK_PAUSE_S = 20 * 60       # pause after YouTube's verification
+RETRY_AFTER_S = 10 * 60       # a video that fails waits before retrying…
+MAX_ATTEMPTS = 3              # …and after 3 attempts it stays in error
+AUDIO_EXT = {".m4a", ".mp3", ".opus", ".ogg", ".wav", ".flac", ".aac", ".weba"}  # without picture
 
 
 def finished(job: dict) -> bool:
-    """¿Ya no le queda nada a este trabajo? Procesado, o descargado con «Solo descargar» (y sin el video
-    completo pendiente de bajar). Un error no cuenta: se queda a la vista para reintentarlo o quitarlo."""
-    return job["state"] in ("listo", "descargado") and not job.get("fetch_video") and not job.get("dl")
+    """Is there nothing left for this job? Processed, or downloaded with «Download only» (and without the full
+    video pending download). An error doesn't count: it stays in view to be retried or removed."""
+    return job["state"] in ("done", "downloaded") and not job.get("fetch_video") and not job.get("dl")
 
 
 class Stopped(Exception):
-    """Se detuvo la cola o ese video mientras se descargaba: no es un error (se retoma luego)."""
+    """The queue or that video was stopped while downloading: it is not an error (it resumes later)."""
 
 
 def decode_audio(path: Path) -> np.ndarray:
@@ -78,35 +78,35 @@ def decode_audio(path: Path) -> np.ndarray:
 
 class Processor:
     def __init__(self, root: Path, store, library, asr, translator, dubber, res, gpu, tts_exec, notify,
-                 youtube=None, session=lambda: "ninguna", vaults=None, order=lambda: "orden",
+                 youtube=None, session=lambda: "none", vaults=None, order=lambda: "queue",
                  own_lang=lambda: None, translating=lambda: True):
         self.root = root
-        self.own_lang = own_lang  # idioma propio (Ajustes): lo que se habla en él solo se transcribe
-        self.translating = translating  # Ajustes › Uso: con «Transcribir y resumir», sin traductor ni voz
-        self.on_done = lambda vid: None  # un video terminó (el resumen automático, vt/summaries.py)
-        self.screen = None  # texto en pantalla (vt/screentext.py): se lee en paralelo, en la CPU
-        self.vaults = vaults  # bibliotecas (vt/vaults.py): cada video se ubica en la suya
-        self.order = order    # orden de descarga: "orden" (el de la cola) o "aleatorio"
+        self.own_lang = own_lang  # own language (Settings): what is spoken in it is only transcribed
+        self.translating = translating  # Settings › Usage: with «Transcribe and summarize», no translator and no voice
+        self.on_done = lambda vid: None  # a video finished (the automatic summary, vt/summaries.py)
+        self.screen = None  # on-screen text (vt/screentext.py): read in parallel, on the CPU
+        self.vaults = vaults  # libraries (vt/vaults.py): each video is located in its own
+        self.order = order    # download order: "queue" (the queue's) or "shuffle"
         self.youtube, self.session = youtube, session
         self.path = root / "queue.json"
         self.store, self.library, self.asr = store, library, asr
         self.translator, self.dubber, self.res = translator, dubber, res
         self.gpu, self.tts_exec, self.notify = gpu, tts_exec, notify
-        # dañada y sin copia buena (un apagón): queda aparte y la cola empieza vacía (vt/jsonio.py)
-        # tomada por otro programa: la app no arranca (vt/jsonio.py · Unreadable) en vez de vaciarla
+        # damaged and without a good copy (a power cut): it is set aside and the queue starts empty (vt/jsonio.py)
+        # held by another program: the app doesn't start (vt/jsonio.py · Unreadable) instead of emptying it
         self.data = jsonio.load_or_fail(self.path, None, check=lambda d: isinstance(d, dict) and isinstance(d.get("jobs"), list))[0] \
             or {"jobs": [], "paused": False}
         if self.data["jobs"]:
-            for j in self.data["jobs"]:
-                if j["state"] == "procesando":
-                    j["state"] = "en cola"  # se cortó al cerrar el servidor: se retoma
-            # lo que terminó con una versión anterior (que lo dejaba en la cola) sale ahora
+            for j in values.jobs(self.data["jobs"]):
+                if j["state"] == "processing":
+                    j["state"] = "queued"  # cut off when the server closed: it resumes
+            # what finished with an earlier version (which left it in the queue) leaves now
             self.data["jobs"] = [j for j in self.data["jobs"] if not finished(j)]
         self.current: str | None = None
-        self.blocked_until = 0.0  # YouTube pidió verificación: sin descargas hasta entonces
-        self.careful = False      # y desde entonces, descargas más espaciadas
+        self.blocked_until = 0.0  # YouTube asked for verification: no downloads until then
+        self.careful = False      # and from then on, more spaced-out downloads
         self.focus = {"vid": None, "t": 0.0}
-        self._audio = (None, None)  # último audio decodificado (para saltos sin redecodificar)
+        self._audio = (None, None)  # last decoded audio (to jump without re-decoding)
         self._cond = threading.Condition()
         self._last_note = 0.0
         self._titles_wake = threading.Event()
@@ -123,28 +123,28 @@ class Processor:
         self.add_many([vid], front)
 
     def add_many(self, vids: list[str], front: bool = False, download_only: bool = False, audio_only: bool = False):
-        """download_only: solo se descarga (sin GPU); queda "descargado" hasta que se pida procesarlo."""
+        """download_only: it is only downloaded (no GPU); it stays "downloaded" until processing is requested."""
         with self._cond:
             for vid in vids:
                 job = self._job(vid)
                 if job is None and download_only and self._has_media(vid):
-                    continue  # ya está descargado: no hay nada que hacer (y no queda esperando en la cola)
+                    continue  # already downloaded: there is nothing to do (and it doesn't stay waiting in the queue)
                 if job is None:
-                    job = {"id": vid, "state": "en cola", "added": time.time(), "error": ""}
+                    job = {"id": vid, "state": "queued", "added": time.time(), "error": ""}
                     if download_only:
                         job["download_only"] = True
                     if audio_only:
-                        job["audio_only"] = True  # se descarga solo el audio original
+                        job["audio_only"] = True  # only the original audio is downloaded
                     self.data["jobs"].append(job)
                 elif download_only:
-                    pass  # ya estaba: se deja como está (con «front», solo pasa adelante para bajarse ya)
-                elif job["state"] in ("listo", "error", "descargado"):
-                    job.update(state="en cola", error="")
-                    job.pop("download_only", None)  # ahora sí se procesa
+                    pass  # it was already there: left as it is (with «front», it just moves ahead to be downloaded now)
+                elif job["state"] in ("done", "error", "downloaded"):
+                    job.update(state="queued", error="")
+                    job.pop("download_only", None)  # now it is processed
                 elif job.get("download_only"):
                     job.pop("download_only", None)
-                if front:  # prioridad: primero en la cola y deja atrás al trabajo de fondo en curso
-                    job.pop("held", None)  # «Hacer primero» de algo detenido: sigue
+                if front:  # priority: first in the queue and it leaves behind the background job in progress
+                    job.pop("held", None)  # «Prioritize» on something stopped: it goes on
                     self.data["jobs"].remove(job)
                     self.data["jobs"].insert(0, job)
                     job["prio"] = True
@@ -170,8 +170,8 @@ class Processor:
         self._broadcast()
 
     def fetch_videos(self, vids) -> int:
-        """«Bajar video»: de lo que se descargó solo con el audio, se baja el video completo
-        (sin volver a traducir: la transcripción y las voces ya están)."""
+        """«Download video»: for what was downloaded with audio only, the full video is downloaded
+        (without translating again: the transcript and the voices are already there)."""
         n = 0
         with self._cond:
             for vid in vids:
@@ -181,10 +181,10 @@ class Processor:
                 job = self._job(vid)
                 if job is None:
                     done = self.progress(vid)["dub"] >= 0.99
-                    job = {"id": vid, "state": "listo" if done else "descargado", "added": time.time(), "error": ""}
+                    job = {"id": vid, "state": "done" if done else "downloaded", "added": time.time(), "error": ""}
                     self.data["jobs"].append(job)
                 elif job["state"] == "error":
-                    job.update(state="descargado", error="")
+                    job.update(state="downloaded", error="")
                 job["fetch_video"] = True
                 job.pop("retry_at", None)
                 job.pop("attempts", None)
@@ -197,13 +197,13 @@ class Processor:
     def clear_done(self):
         with self._cond:
             self.data["jobs"] = [j for j in self.data["jobs"]
-                                 if j["state"] not in ("listo", "error", "descargado") or j.get("fetch_video")]
+                                 if j["state"] not in ("done", "error", "downloaded") or j.get("fetch_video")]
             self._save()
         self._broadcast()
 
     def set_held(self, vid: str, held: bool):
-        """Detiene (o deja seguir) un video de la cola: no se descarga ni se procesa hasta
-        reanudarlo; lo avanzado queda guardado. Lo que se está viendo sigue igual."""
+        """Stops (or lets go on) a video in the queue: it is not downloaded or processed until
+        resumed; what was advanced stays saved. What is being watched goes on as usual."""
         with self._cond:
             job = self._job(vid)
             if job is None:
@@ -218,7 +218,7 @@ class Processor:
         self._broadcast()
 
     def _stopped(self, job) -> bool:
-        """¿Hay que dejar este trabajo de fondo? (la cola o el video se detuvieron)"""
+        """Should this background job be left? (the queue or the video was stopped)"""
         return job["id"] != self.focus["vid"] and (self.data["paused"] or bool(job.get("held")))
 
     def set_paused(self, paused: bool):
@@ -226,7 +226,7 @@ class Processor:
             self.data["paused"] = paused
             self._save()
             self._cond.notify_all()
-        events.emit("cola.pausa", paused=paused)
+        events.emit("queue.paused", paused=paused)
         self._broadcast()
 
     def _vid_event(self, name: str, vid: str, **extra):
@@ -235,20 +235,20 @@ class Processor:
         events.emit(name, v.id if v else None, video=vid, title=info.get("title", ""), **extra)
 
     def watch(self, vid: str, t: float):
-        """Alguien empezó a ver `vid` en el segundo `t`: pasa primero."""
+        """Someone started watching `vid` at second `t`: it goes first."""
         if self.screen:
             self.screen.request(vid, front=True)
         if self.progress(vid)["dub"] >= 0.995:
-            return  # ya está todo listo: no hace falta tocar la cola
+            return  # everything is already ready: no need to touch the queue
         with self._cond:
             self.focus = {"vid": vid, "t": float(t)}
         self.add(vid, front=True)
-        # los modelos empiezan a cargar ya (la voz tarda ~15 s desde el reposo profundo)
+        # the models start loading now (the voice takes ~15 s from deep idle)
         kinds = ("asr", "mt", "tts") if self.translating() else ("asr",)
         threading.Thread(target=self.res.run, args=(kinds, lambda: None), daemon=True).start()
 
     def position(self, vid: str, t: float):
-        """Punto de reproducción del video que se está viendo (para seguir los saltos)."""
+        """Playback position of the video being watched (to follow jumps)."""
         if self.focus["vid"] == vid:
             self.focus["t"] = float(t)
             with self._cond:
@@ -262,9 +262,9 @@ class Processor:
         self._broadcast()
 
     def progress(self, vid: str) -> dict:
-        """Fracción reconocida (tiempo cubierto) y doblada, sobre el video completo."""
+        """Fraction recognized (time covered) and dubbed, over the whole video."""
         v = self.library.data["videos"].get(vid, {})
-        if not v.get("media"):  # sin descargar: nada procesado (y sin abrir su transcripción)
+        if not v.get("media"):  # not downloaded: nothing processed (and without opening its transcript)
             return {"asr": 0.0, "dub": 0.0}
         dur = v.get("duration") or 0
         tr = self.store.open(vid, v.get("title", ""))
@@ -284,10 +284,10 @@ class Processor:
 
     def pending(self, vid: str) -> bool:
         j = self._job(vid)
-        return bool(j and j["state"] in ("en cola", "procesando"))
+        return bool(j and j["state"] in ("queued", "processing"))
 
     def busy(self, vid: str) -> bool:
-        """¿Se está descargando o procesando? (para no moverlo a otra biblioteca a medias)"""
+        """Is it being downloaded or processed? (so it isn't moved to another library halfway)"""
         j = self._job(vid)
         return self.current == vid or bool(j and j.get("dl"))
 
@@ -304,46 +304,46 @@ class Processor:
         return {"type": "queue", "paused": self.data["paused"], "current": self.current, "jobs": jobs, "careful": self.careful,
                 "blocked_until": self.blocked_until if self.blocked_until > time.time() else 0}
 
-    # ---------------------------------------------------------------- bucle
+    # ----------------------------------------------------------------- loop
     def _next(self):
         fv = self.focus["vid"]
         job = self._job(fv) if fv else None
-        if job and job["state"] not in ("listo", "error") and not self._away(fv):
+        if job and job["state"] not in ("done", "error") and not self._away(fv):
             return job
         if self.data["paused"]:
             return None
-        return next((j for j in self.data["jobs"] if j["state"] == "en cola" and not j.get("held")
+        return next((j for j in self.data["jobs"] if j["state"] == "queued" and not j.get("held")
                      and not j.get("download_only") and self._has_media(j["id"]) and not self._away(j["id"])), None)
 
     def _away(self, vid: str) -> bool:
-        """¿Se está mudando o borrando? Se toma cuando termine: ahora no tiene dónde guardar."""
+        """Is it being moved or deleted? It is picked up when that finishes: right now it has nowhere to save."""
         v = self._vault(vid)
         return bool(v and v.store.away(vid))
 
     def _has_media(self, vid: str) -> bool:
         return bool((self.library.data["videos"].get(vid) or {}).get("media"))
 
-    # ------------------------------------------------------------- títulos
+    # -------------------------------------------------------------- titles
     def kick_titles(self):
-        """Videos recién importados: sus títulos se buscan ya (sin esperar la próxima vuelta)."""
+        """Newly imported videos: their titles are looked up now (without waiting for the next round)."""
         self._titles_wake.set()
 
     def _pending_titles(self, skip: set) -> list[tuple]:
-        """(biblioteca, video) de YouTube que todavía se llaman por su id, en todas las bibliotecas."""
+        """(library, video) from YouTube still named by their id, across all libraries."""
         libs = [v.library for v in self.vaults.all()] if self.vaults else [self.library]
         return [(lib, vid) for lib in libs for vid, v in list(lib.data["videos"].items())
                 if vid.startswith("yt_") and vid not in skip and v.get("title") == vid[3:] and not v.get("renamed")]
 
     def _titles_loop(self):
-        """Título y canal de los videos que se importaron solo con su enlace.
+        """Title and channel of the videos imported with just their link.
 
-        Al importar miles de enlaces aparecen al instante con su id; acá se completan de
-        a poco (3 consultas a la vez, con pausas: miles juntas son la ráfaga que YouTube
-        marca). Como recorre la biblioteca, lo que quedó a medias (servidor cerrado,
-        YouTube que no respondió) se retoma al volver a abrir y se reintenta cada hora."""
+        When importing thousands of links they appear instantly with their id; here they are filled in
+        little by little (3 queries at a time, with pauses: thousands together are the burst that YouTube
+        flags). Since it walks the library, what was left halfway (server closed,
+        YouTube not responding) is resumed on reopening and retried every hour."""
         from concurrent.futures import ThreadPoolExecutor
 
-        failed: dict[str, float] = {}  # video → cuándo reintentar
+        failed: dict[str, float] = {}  # video → when to retry
         pool = ThreadPoolExecutor(3)
 
         def one(vid):
@@ -360,7 +360,7 @@ class Processor:
                 self._titles_wake.wait(timeout=min([t - now for t in failed.values()] + [3600]))
                 self._titles_wake.clear()
                 continue
-            for k in range(0, len(pending), 30):  # se guarda y se avisa cada 30
+            for k in range(0, len(pending), 30):  # saved and notified every 30
                 chunk = pending[k:k + 30]
                 infos = pool.map(lambda p: one(p[1]), chunk)
                 changes: dict = {}
@@ -370,17 +370,17 @@ class Processor:
                     else:
                         failed[vid] = time.time() + 3600
                 for lib, ch in changes.items():
-                    # solo si sigue con el id (se pudo descargar o renombrar mientras tanto)
+                    # only if it still has the id (it could have been downloaded or renamed meanwhile)
                     lib.set_fields({v: f for v, f in ch.items() if (lib.data["videos"].get(v) or {}).get("title") == v[3:]})
                 if changes:
                     self.notify({"type": "library_changed"})
 
-    # ------------------------------------------------------------- descargas
+    # ------------------------------------------------------------- downloads
     def unblock(self):
-        """Cookies nuevas: las descargas siguen sin esperar el fin de la pausa."""
+        """New cookies: downloads go on without waiting for the pause to end."""
         with self._cond:
             self.blocked_until = 0.0
-            self.careful = False  # sesión nueva: vuelve el modo normal
+            self.careful = False  # new session: back to normal mode
             for j in self.data["jobs"]:
                 j.pop("retry_at", None)
             self._cond.notify_all()
@@ -399,30 +399,30 @@ class Processor:
     def _next_download(self):
         if time.time() < self.blocked_until:
             return None
-        # detenida la cola, tampoco se descarga (salvo lo que se está viendo)
+        # with the queue stopped, nothing is downloaded either (except what is being watched)
         fv = self.focus["vid"]
         if self.data["paused"]:
             job = self._job(fv) if fv else None
             v = self.library.data["videos"].get(fv) or {} if fv else {}
-            if job and job["state"] == "en cola" and not self._away(fv) and not v.get("media") and v.get("source") in ("youtube", "link"):
+            if job and job["state"] == "queued" and not self._away(fv) and not v.get("media") and v.get("source") in ("youtube", "link"):
                 return job
             return None
         now = time.time()
-        # pocas descargas por delante de lo procesado (con miles importados, el disco se
-        # llenaría); lo que se hace primero o se pide abrir se descarga enseguida
+        # few downloads ahead of what is processed (with thousands imported, the disk would
+        # fill up); what is done first or asked to be opened is downloaded right away
         waiting, capped = 0, None
-        shuffle = self.order() == "aleatorio"
+        shuffle = self.order() == "shuffle"
         pending = []
         for j in self.data["jobs"]:
             if j.get("retry_at", 0) > now or j.get("held") or self._away(j["id"]):
                 continue
-            if j.get("fetch_video"):  # «Bajar video»: no cuenta para el límite (no espera a la GPU)
+            if j.get("fetch_video"):  # «Download video»: doesn't count toward the limit (it doesn't wait for the GPU)
                 if shuffle:
                     pending.append(j)
                 elif capped is None:
                     capped = j
                 continue
-            if j["state"] != "en cola":
+            if j["state"] != "queued":
                 continue
             v = self.library.data["videos"].get(j["id"]) or {}
             if v.get("media"):
@@ -435,7 +435,7 @@ class Processor:
                 elif capped is None and (waiting < MAX_DOWNLOADED_AHEAD or j.get("download_only")):
                     capped = j
         if shuffle and pending:
-            # aleatorio: lo que se hace primero sigue primero; del resto, cualquiera (así se descarga variado)
+            # random: what is done first still goes first; of the rest, any one (so the downloads are varied)
             ok = [j for j in pending if waiting < MAX_DOWNLOADED_AHEAD or j.get("download_only") or j.get("fetch_video")]
             return random.choice(ok) if ok else None
         return capped
@@ -450,22 +450,22 @@ class Processor:
 
             def progress(stage, frac, title=None, stats=None, job=job):
                 if self._stopped(job) or self._job(vid) is not job:
-                    raise Stopped()  # yt-dlp deja el .part y la próxima vez sigue desde ahí
+                    raise Stopped()  # yt-dlp leaves the .part and next time continues from there
                 job["dl"] = {"stage": stage, "pct": round(frac * 100), **(stats or {})}
                 v = self._vault(vid)
-                events.emit("descarga.progreso", v.id if v else None, video=vid, **job["dl"])
-                if time.time() - last[0] > 1 or stage == "listo":
+                events.emit("download.progress", v.id if v else None, video=vid, **job["dl"])
+                if time.time() - last[0] > 1 or stage == "done":
                     last[0] = time.time()
                     self._broadcast()
 
             try:
-                if self.session() == "cuenta":  # cuenta conectada: se renueva si pasó una semana
+                if self.session() == "account":  # connected account: renewed if a week has passed
                     try:
                         self._account().ensure_fresh(self._account_changed)
-                    except OSError as e:  # no es culpa del video: se descarga con las que hay
-                        print(f"[youtube] no se pudo renovar la sesión: {e}", flush=True)
+                    except OSError as e:  # not the video's fault: it is downloaded with the ones there are
+                        print(f"[youtube] could not renew the session: {e}", flush=True)
                 audio_only = bool(job.get("audio_only")) and not job.get("fetch_video")
-                vault = self._vault(vid)  # se descarga en la carpeta de su biblioteca
+                vault = self._vault(vid)  # downloaded into its library's folder
                 if vault:
                     info = vault.download(vid, progress, self.session(), audio_only=audio_only, careful=self.careful)
                 else:
@@ -478,35 +478,35 @@ class Processor:
                 job.pop("dl", None)
                 job.pop("attempts", None)
                 job.pop("retry_at", None)
-                if job.pop("fetch_video", None):  # ya tiene el video: queda en el estado que tenía
+                if job.pop("fetch_video", None):  # it already has the video: it stays in the state it had
                     job.pop("audio_only", None)
-                elif job.get("download_only"):  # «Solo descargar»: listo para ver o exportar el original
-                    job["state"] = "descargado"
-                self._vid_event("video.descargado", vid, audio_only=bool(info.get("audio_only")))
+                elif job.get("download_only"):  # «Download only»: ready to watch or export the original
+                    job["state"] = "downloaded"
+                self._vid_event("video.downloaded", vid, audio_only=bool(info.get("audio_only")))
             except Exception as e:
                 from .youtube import friendly_error, permanent_error
 
                 job.pop("dl", None)
                 msg = str(e)
                 if isinstance(e, Stopped) or self._stopped(job) or self._job(vid) is not job:
-                    print(f"[descarga] {vid}: detenida", flush=True)  # se retoma al reanudar
+                    print(f"[download] {vid}: stopped", flush=True)  # resumes when resumed
                 elif "confirm you" in msg and "bot" in msg:
-                    print(f"[descarga] {vid}: {e}", flush=True)
+                    print(f"[download] {vid}: {e}", flush=True)
                     self.careful = True
-                    # con la cuenta conectada se renueva la sesión y se sigue sin la pausa
-                    if self.session() == "cuenta" and self._account().renew(self._account_changed):
+                    # with the account connected, the session is renewed and it goes on without the pause
+                    if self.session() == "account" and self._account().renew(self._account_changed):
                         job["retry_at"] = time.time() + random.uniform(*CAREFUL_GAP_S)
                     else:
-                        # verificación de YouTube: todas las descargas esperan; el video no queda en error
+                        # YouTube verification: all downloads wait; the video isn't left in error
                         self.blocked_until = time.time() + BLOCK_PAUSE_S
                         self.notify({"type": "yt_blocked", "until": self.blocked_until,
                                      "error": friendly_error(e, self.session()), "session": self.session(),
                                      "account": self._account().status()})
-                        events.emit("youtube.bloqueo", until=self.blocked_until)
+                        events.emit("youtube.blocked", until=self.blocked_until)
                 else:
-                    print(f"[descarga] {vid}: {e}", flush=True)
-                    if "confirm your age" in msg and self.session() != "cuenta":
-                        self.notify({"type": "yt_need_account", "reason": "edad",
+                    print(f"[download] {vid}: {e}", flush=True)
+                    if "confirm your age" in msg and self.session() != "account":
+                        self.notify({"type": "yt_need_account", "reason": "age",
                                      "account": self._account().status()})
                     job["attempts"] = job.get("attempts", 0) + 1
                     if job["attempts"] >= MAX_ATTEMPTS or permanent_error(e):
@@ -520,7 +520,7 @@ class Processor:
                 self._cond.notify_all()
             self._broadcast()
             self.notify({"type": "library_changed"})
-            # espacio entre descargas (se interrumpe si hay que parar)
+            # gap between downloads (interrupted if it has to stop)
             with self._cond:
                 self._cond.wait(timeout=random.uniform(*(CAREFUL_GAP_S if self.careful else DOWNLOAD_GAP_S)))
 
@@ -528,9 +528,9 @@ class Processor:
         while True:
             with self._cond:
                 while (job := self._next()) is None:
-                    # uno que se está mudando no avisa al terminar: con algo pendiente, se vuelve a mirar
-                    self._cond.wait(timeout=2 if any(j["state"] == "en cola" for j in self.data["jobs"]) else None)
-                job["state"] = "procesando"
+                    # one that is being moved doesn't notify when done: with something pending, it looks again
+                    self._cond.wait(timeout=2 if any(j["state"] == "queued" for j in self.data["jobs"]) else None)
+                job["state"] = "processing"
                 self.current = job["id"]
                 start = self.focus["t"] if self.focus["vid"] == job["id"] else 0.0
                 self._save()
@@ -539,55 +539,55 @@ class Processor:
             try:
                 done = self._process(job["id"], start)
                 if done:
-                    self._audio = (None, None)  # terminado: el audio decodificado no se queda en memoria
+                    self._audio = (None, None)  # finished: the decoded audio doesn't stay in memory
                 if self._job(job["id"]) is job:
-                    job["state"] = "listo" if done else "en cola"
+                    job["state"] = "done" if done else "queued"
                     if done:
                         job.pop("prio", None)
-                        self._vid_event("video.procesado", job["id"])
+                        self._vid_event("video.processed", job["id"])
                         self.on_done(job["id"])
-                        if not any(j["state"] in ("en cola", "procesando") for j in self.data["jobs"]):
-                            events.emit("cola.terminada")
+                        if not any(j["state"] in ("queued", "processing") for j in self.data["jobs"]):
+                            events.emit("queue.finished")
             except Exception as e:
                 
-                diag.exception("cola.video")
+                diag.exception("queue.video")
                 job.update(state="error", error=str(e)[:200])
                 self._vid_event("video.error", job["id"], error=job["error"])
             with self._cond:
                 self.current = None
                 self._save()
-                # resguardo: un trabajo que se corta al instante no se reintenta en ráfaga
-                if self._job(job["id"]) is job and job["state"] == "en cola" and time.time() - began < 0.5:
+                # safeguard: a job that is cut off instantly is not retried in a burst
+                if self._job(job["id"]) is job and job["state"] == "queued" and time.time() - began < 0.5:
                     self._cond.wait(timeout=1.0)
             self._broadcast()
 
     def _interrupt(self, vid: str, span_start: float, pos: float) -> bool:
-        """¿Hay que dejar este trabajo? (se quitó, se pausó, se mira otro video o se saltó)."""
+        """Should this job be left? (removed, paused, another video is watched or there was a jump)."""
         cur = self._job(vid)
         if cur is None:
             return True
         fv = self.focus["vid"]
-        # un trabajo con prioridad (ya descargado) pasa delante del de fondo en curso;
-        # lo avanzado queda guardado y se retoma después
+        # a job with priority (already downloaded) goes ahead of the background one in progress;
+        # what was advanced stays saved and resumes later
         if fv != vid and not cur.get("prio"):
-            first = next((j for j in self.data["jobs"] if j["state"] == "en cola" and self._has_media(j["id"])), None)
+            first = next((j for j in self.data["jobs"] if j["state"] == "queued" and self._has_media(j["id"])), None)
             if first and first.get("prio"):
                 return True
         fj = self._job(fv) if fv else None
-        # el video que se está viendo pasa primero, solo si le falta algo: si ya está
-        # terminado, cederle el turno dejaba este trabajo empezando y cortándose sin fin
-        if fv and fv != vid and fj and fj["state"] not in ("listo", "error"):
+        # the video being watched goes first, only if it is missing something: if it is already
+        # finished, yielding to it left this job starting and getting cut off endlessly
+        if fv and fv != vid and fj and fj["state"] not in ("done", "error"):
             return True
         if (self.data["paused"] or cur.get("held")) and fv != vid:
             return True
         if fv == vid:
             t = self.focus["t"]
             if not self._ready_at(vid, t) and (t < span_start - 1 or t > pos + 2):
-                return True  # salto a una parte sin terminar: se retoma desde ahí
+                return True  # jump to an unfinished part: resumes from there
         return False
 
     def _ready_at(self, vid: str, t: float) -> bool:
-        """¿Está listo lo que se va a escuchar en t? (reconocido y con voz los próximos 10 s)"""
+        """Is what is going to be heard at t ready? (recognized and with voice for the next 10 s)"""
         tr = self.store.open(vid)
         if not any(a - 0.5 <= t < b for a, b in tr.covered):
             return False
@@ -604,10 +604,10 @@ class Processor:
                 return f
         if f := self._own_file(src):
             return f
-        raise FileNotFoundError(i18n.t("el video no tiene copia en el servidor"))
+        raise FileNotFoundError(i18n.t("the video has no copy on the server"))
 
     def video_file(self, vid: str) -> Path | None:
-        """El archivo con imagen del video (None si solo se descargó el audio)."""
+        """The file with picture of the video (None if only the audio was downloaded)."""
         v = self.library.data["videos"].get(vid) or {}
         src = v.get("media") or ""
         if v.get("audio_only") or not src or Path(src.split("?")[0]).suffix.lower() in AUDIO_EXT:
@@ -620,7 +620,7 @@ class Processor:
         return f if f and f.exists() else None
 
     def _own_file(self, src: str) -> Path | None:
-        """El archivo de una ruta /media/… en la carpeta de Principal."""
+        """The file of a /media/… path in Main's folder."""
         for prefix, folder in (("/media/yt/", "youtube"), ("/media/lib/", "library")):
             if src.startswith(prefix):
                 return jsonio.inside(self.root / folder, src.rsplit("/", 1)[-1].split("?")[0])
@@ -632,7 +632,7 @@ class Processor:
         return self._audio[1]
 
     def _process(self, vid: str, start: float) -> bool:
-        print(f"[cola] {vid} desde {start:.0f}s", flush=True)
+        print(f"[queue] {vid} from {start:.0f}s", flush=True)
         audio = self._load_audio(vid)
         dur = len(audio) / SR
         title = (self.library.data["videos"].get(vid) or {}).get("title", "")
@@ -645,30 +645,30 @@ class Processor:
         elif tr.lang_unconfirmed:
             self._verify_lang(vid, tr, audio)
         if tr.translates:
-            self.translator.prepare(tr.lang)  # la primera vez en este idioma: se descarga aquí, no en la GPU
-            if self.screen:  # con el idioma ya decidido: el texto en pantalla se lee mientras tanto
+            self.translator.prepare(tr.lang)  # the first time in this language: downloaded here, not on the GPU
+            if self.screen:  # with the language already decided: the on-screen text is read meanwhile
                 self.screen.request(vid)
-        # del idioma del video, con su glosario
+        # of the video's language, with its glossary
         tx = partial(self.translator.translate, glossary=vault.glossary if vault else None, src=tr.lang)
         mt_name = self.translator.name_for(tr.lang)
-        # el título orienta a Whisper con los nombres propios (los agregados en lote solo lo tienen en la biblioteca)
+        # the title guides Whisper with proper names (those added in bulk only have it in the library)
         lib = vault.library if vault else self.library
         hint = tr.data.get("name") or (lib.data["videos"].get(vid) or {}).get("title") or ""
         st = StreamingTranscriber(self.asr, language=tr.lang, hint=hint)
-        # solo transcribir (lo eligió la persona o ya está en español): sin traducción, personas ni voz
+        # transcribe only (the person chose it or it is already in Spanish): no translation, people or voice
         dubber = self.dubber if tr.translates else None
         key = (tr.lang, tr.mode, tr.run, tr.target)
 
         def moved() -> bool:
-            # cambió el idioma, el modo o el idioma de destino, o se pidió volver a transcribir: lo de este trabajo no vale
-            # ni si el video se mudó o se borró: ya no se guarda en ningún lado
+            # language, mode or target changed, or transcribing again was requested: this job's work is no longer valid
+            # nor if the video was moved or deleted: it isn't saved anywhere anymore
             return tr.deleted or (tr.lang, tr.mode, tr.run, tr.target) != key
 
         def stop(span_start: float, pos: float) -> bool:
             return moved() or self._interrupt(vid, span_start, pos)
         dubs = []
-        inflight: set[int] = set()  # frases con voz en camino
-        voice_end = [start]  # fin de la última frase con voz de este trabajo
+        inflight: set[int] = set()  # sentences with voice on the way
+        voice_end = [start]  # end of the last sentence with voice of this job
         step = int(CHUNK_S * SR)
 
         def needs_dub(seg) -> bool:
@@ -679,21 +679,21 @@ class Processor:
                         and d.get("voice") == seg.get("speaker"))
 
         def complete(lo: float, hi: float) -> bool:
-            """Frases ya reconocidas en [lo, hi) a las que les falta traducción o voz
-            (de procesamientos que se cortaron): se completan en orden. False si hay
-            que dejar el trabajo."""
+            """Sentences already recognized in [lo, hi) that lack translation or voice
+            (from processing that was cut off): they are completed in order. False if the job
+            has to be left."""
             todo = [x for x in tr.segments if lo - 0.5 <= x["start"] < hi
                     and ((tr.translates and not x.get("translation")) or needs_dub(x))]
             if todo:
-                print(f"[cola] completar {lo:.0f}-{hi:.0f}s: {len(todo)} frases", flush=True)
+                print(f"[queue] filling {lo:.0f}-{hi:.0f}s: {len(todo)} sentences", flush=True)
             for seg in sorted((x for x in tr.segments if lo - 0.5 <= x["start"] < hi), key=lambda x: x["start"]):
                 if stop(lo, seg["start"]):
-                    return False  # se saltó a otra parte: se retoma desde ahí
+                    return False  # jumped to another part: resumes from there
                 if not seg.get("translation") and tr.translates:
                     es = self.gpu.submit(self._turn(vid), ("mt",), tx, seg["text"]).result()
-                    tr.set_translation(seg["id"], es, mt_name, key[3])  # si la escribiste a mano mientras tanto, queda la tuya
+                    tr.set_translation(seg["id"], es, mt_name, key[3])  # if you wrote it by hand meanwhile, yours stays
                     if not seg.get("translation"):
-                        continue  # la frase ya no existe (se rehizo mientras se traducía)
+                        continue  # the sentence no longer exists (redone while it was being translated)
                     self._bg(vid, {"type": "translations", "items": [{"id": seg["id"], "translation": seg["translation"]}]})
                 if needs_dub(seg):
                     while sum(not f.done() for f in dubs) > MAX_PENDING_DUBS:
@@ -710,10 +710,10 @@ class Processor:
                 if not isinstance(ev, Segment):
                     continue
                 es = self.gpu.submit(self._turn(vid), ("mt",), tx, ev.text).result() if tr.translates else None
-                if moved():  # cambió mientras se traducía: ni la frase ni su tramo valen
+                if moved():  # changed while translating: neither the sentence nor its stretch is valid
                     return
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, es, mt_name)
-                if seg is None:  # ahí hay una frase corregida a mano
+                if seg is None:  # there is a hand-corrected sentence there
                     continue
                 fixed = []
                 if dubber:
@@ -724,7 +724,7 @@ class Processor:
                         dubs.append(self._dub(tr, vid, s, s.get("orig_db"), inflight, voice_end))
                         self._bg(vid, {"type": "speaker", "id": s["id"], "speaker": s["speaker"]})
                 self._bg(vid, {"type": "segment", "segment": seg, "removed": removed})
-                if removed and tr.comments:  # los de las frases reemplazadas pasaron a la nueva
+                if removed and tr.comments:  # the ones of the replaced sentences moved to the new one
                     self.notify({"type": "comments", "video": vid, "comments": tr.comments})
             if st.final_t > st.start_t:
                 tr.add_covered(st.start_t, st.final_t)
@@ -732,8 +732,8 @@ class Processor:
             tr.save()
 
         def drop_pending():
-            # al saltar o dejar el trabajo: las voces encargadas que aún no empezaron se
-            # cancelan (si no, la voz de lo que se va a escuchar espera detrás de ellas)
+            # on jumping or leaving the job: the voices ordered that haven't started yet are
+            # canceled (otherwise the voice of what is about to be heard waits behind them)
             for f in dubs:
                 f.cancel()
             inflight.clear()
@@ -744,7 +744,7 @@ class Processor:
                 handle(self.gpu.submit(self._turn(vid), ("asr",), fn).result())
             st.reset(0.0)
 
-        # primero desde `start` hasta el final; después lo que quedó antes de `start`
+        # first from `start` to the end; then what was left before `start`
         for lo, hi in ((start, dur), (0.0, start)):
             pos, span_start = lo, lo
             while pos < hi - 0.05:
@@ -753,15 +753,15 @@ class Processor:
                     drop_pending()
                     return False
                 span = next(((a, b) for a, b in tr.covered if a - 0.05 <= pos < b - 0.25), None)
-                if span:  # ya reconocido (antes, o por otra pestaña): completar lo que falte y seguir
+                if span:  # already recognized (earlier, or by another tab): complete what is missing and go on
                     end_span()
                     if not complete(pos, span[1]):
                         drop_pending()
                         return False
                     pos = span_start = span[1]
                     continue
-                # la voz va detrás del reconocimiento: no dejar que se aleje (ni en
-                # cantidad de frases pendientes ni en tiempo de video)
+                # the voice trails recognition: don't let it get far away (neither in
+                # number of pending sentences nor in video time)
                 while (sum(not f.done() for f in dubs) > MAX_PENDING_DUBS
                        or (inflight and pos - voice_end[0] > MAX_AHEAD_OF_VOICE_S)):
                     time.sleep(0.1)
@@ -769,8 +769,8 @@ class Processor:
                         end_span(abort=True)
                         drop_pending()
                         return False
-                # nunca más allá del siguiente tramo ya reconocido (ni del final de esta pasada):
-                # volver a transcribir un trozo de algo hecho lo reemplazaría por una frase cortada
+                # never beyond the next already recognized stretch (nor the end of this pass):
+                # transcribing again a piece of something done would replace it with a cut sentence
                 lim = min([hi] + [ca for ca, _ in tr.covered if ca > pos + 0.05])
                 a = int(pos * SR)
                 b = min(a + step, int(lim * SR))
@@ -783,18 +783,18 @@ class Processor:
                     self._last_note = time.time()
                     self._broadcast()
             end_span()
-        for f in dubs:  # esperar la voz pendiente
+        for f in dubs:  # wait for the pending voice
             if not f.cancelled():
                 f.result()
         covered = sum(b - a for a, b in tr.covered)
-        done = covered >= dur - 2 and not moved()  # si cambió mientras se esperaba la última voz, falta rehacerlo
+        done = covered >= dur - 2 and not moved()  # if it changed while waiting for the last voice, it has to be redone
         if done:
             self._settle(vid, tr)
         return done
 
     def _settle(self, vid: str, tr):
-        """Terminó de volver a transcribirse: los comentarios a sus frases nuevas, y las voces de las frases que ya no
-        existen se borran (una entrevista de una hora deja ~200 MB)."""
+        """It finished being transcribed again: the comments go to its new sentences, and the voices of the sentences
+        that no longer exist are deleted (a one-hour interview leaves ~200 MB)."""
         placed = tr.settle()
         if placed:
             self.notify({"type": "comments", "video": vid, "comments": tr.comments})
@@ -808,43 +808,43 @@ class Processor:
             if n.isdigit() and int(n) <= last:
                 try:
                     f.unlink()
-                except OSError:  # sonando en una pestaña: queda para la próxima limpieza
+                except OSError:  # playing in a tab: left for the next cleanup
                     pass
 
     def _language(self, audio: np.ndarray) -> tuple[str, float]:
-        """Idioma del archivo completo: voz de varios puntos (no solo del inicio, que puede ser
-        música o una sala de espera), por votación. ~250 ms por punto (tools/lab/langs_asr.py)."""
+        """Language of the whole file: speech from several points (not only the start, which may be
+        music or a waiting room), by vote. ~250 ms per point (tools/lab/langs_asr.py)."""
         def run():
             return vote_language([self.asr.detect_probs(s) for s in speech_samples(audio)])
         return self.gpu.submit(self.res.run, ("asr",), run).result()
 
     def _detect(self, vid: str, tr, audio: np.ndarray):
-        """Idioma de un video que no lo tiene (el audio completo ya está decodificado)."""
+        """Language of a video that has none (the full audio is already decoded)."""
         code, prob = self._language(audio)
-        print(f"[cola] {vid}: idioma detectado {code} ({prob:.2f})", flush=True)
+        print(f"[queue] {vid}: detected language {code} ({prob:.2f})", flush=True)
         if tr.set_detected(code, self.own_lang()):
             tr.save()
         self.lang_changed(vid, tr)
 
     def _verify_lang(self, vid: str, tr, audio: np.ndarray):
-        """El idioma se decidió en vivo con unos segundos (una grabación, un video que se vio
-        antes de procesarse): se confirma con el archivo completo. Si era otro, lo reconocido se
-        rehace en el correcto (Whisper con el idioma equivocado traduce en vez de transcribir)."""
+        """The language was decided live from a few seconds (a recording, a video watched
+        before being processed): it is confirmed with the whole file. If it was another, what was recognized is
+        redone in the right one (Whisper with the wrong language translates instead of transcribing)."""
         code, prob = self._language(audio)
         if code != tr.lang and prob >= 0.5 and tr.redetect(code):
-            print(f"[cola] {vid}: el idioma era {code} ({prob:.2f}), no {tr.data.get('lang')}: se rehace", flush=True)
+            print(f"[queue] {vid}: the language was {code} ({prob:.2f}), not {tr.data.get('lang')}: starting over", flush=True)
             own = self.own_lang()
             if code == own and "mode" not in tr.data:
                 tr.data.update(mode="transcribe", mode_auto=True)
             tr.save()
             self.lang_changed(vid, tr, reset=True)
         else:
-            tr.redetect(tr.lang)  # confirmado: no se vuelve a revisar
+            tr.redetect(tr.lang)  # confirmed: not checked again
             tr.save()
 
     def lang_changed(self, vid: str, tr, reset: bool = False):
-        """Idioma o modo nuevo de un video: a la biblioteca y a las pestañas que lo tienen abierto.
-        reset: lo reconocido se borró (era otro idioma) y las pestañas vacían su transcripción."""
+        """New language or mode of a video: to the library and to the tabs that have it open.
+        reset: what was recognized was deleted (it was another language) and the tabs empty their transcript."""
         vault = self._vault(vid)
         lib = vault.library if vault else self.library
         if vid in lib.data["videos"]:
@@ -854,7 +854,7 @@ class Processor:
         self.notify({"type": "library_changed"})
 
     def _turn(self, vid: str):
-        """Cómo usa la GPU un video de la cola: con los descansos que pida Rendimiento, salvo el que se está viendo."""
+        """How a queued video uses the GPU: with the rests Performance asks for, except the one being watched."""
         return self.res.run if self.focus["vid"] == vid else self.res.run_queued
 
     def _dub(self, tr, vid, seg, orig_db, inflight: set, voice_end: list | None = None):
@@ -866,13 +866,13 @@ class Processor:
             t0 = time.perf_counter()
             try:
                 info = self._turn(vid)(("tts",), self.dubber.synthesize, tr, seg, seg.get("orig_db"))
-            except Exception as e:  # una frase que falla no tumba el video: queda sin voz y se reintenta
-                print(f"[cola] voz {seg['start']:.0f}s falló: {e}", flush=True)
+            except Exception as e:  # a sentence that fails doesn't bring down the video: no voice, it is retried
+                print(f"[queue] voice {seg['start']:.0f}s failed: {e}", flush=True)
                 return
             finally:
                 inflight.discard(seg["id"])
-            if time.perf_counter() - t0 > 5:  # aviso solo si algo anda lento (p. ej. GPU desbordada)
-                print(f"[cola] voz {seg['start']:.0f}s tardó {time.perf_counter() - t0:.1f}s", flush=True)
+            if time.perf_counter() - t0 > 5:  # warning only if something is slow (e.g. overflowing GPU)
+                print(f"[queue] voice {seg['start']:.0f}s took {time.perf_counter() - t0:.1f}s", flush=True)
             if info:
                 seg["dub"] = info
                 tr.save()
@@ -893,8 +893,8 @@ class Processor:
     def _broadcast(self):
         try:
             msg = self.public()
-            # lo que terminó sale de la cola en este mismo aviso: `done` le dice a la página qué terminó
-            # y cómo (para avisar), y ya no está en `jobs`
+            # what finished leaves the queue in this same notice: `done` tells the page what finished
+            # and how (to notify), and it is no longer in `jobs`
             if any(finished(j) for j in msg["jobs"]):
                 with self._cond:
                     gone = {j["id"]: j["state"] for j in self.data["jobs"] if finished(j)}
@@ -906,10 +906,10 @@ class Processor:
             self.notify(msg)
         except Exception:
             return
-        # resumen para los webhooks (se agrupa: llega cada pocos segundos)
+        # summary for the webhooks (coalesced: it arrives every few seconds)
         counts: dict = {}
         for j in msg["jobs"]:
-            k = "descargando" if j.get("dl") else j["state"]
+            k = "downloading" if j.get("dl") else j["state"]
             counts[k] = counts.get(k, 0) + 1
-        events.emit("cola.cambio", paused=msg["paused"], current=msg["current"], counts=counts,
+        events.emit("queue.changed", paused=msg["paused"], current=msg["current"], counts=counts,
                     total=len(msg["jobs"]), blocked_until=msg["blocked_until"])

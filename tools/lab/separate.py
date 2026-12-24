@@ -1,18 +1,18 @@
-"""Separa el audio de un video en diálogo y fondo (música + efectos). Corre en el entorno de voz
-(.venvs/omnivoice, con torch); lo llama tools/lab/dub_quality.py para las variantes con separación.
+"""Separates a video's audio into dialogue and background (music + effects). Runs in the voice environment
+(.venvs/omnivoice, with torch); tools/lab/dub_quality.py calls it for the variants with separation.
 
-    .venvs/omnivoice/Scripts/python.exe tools/lab/separate.py --model cdx23 entrada.wav carpeta_salida/
+    .venvs/omnivoice/Scripts/python.exe tools/lab/separate.py --model cdx23 input.wav output_folder/
 
-Modelos (en data/labs/models/):
-  cdx23      HT-Demucs entrenado en Divide and Remaster (diálogo, efectos, música), un modelo. MIT.
+Models (in data/labs/models/):
+  cdx23      HT-Demucs trained on Divide and Remaster (dialogue, effects, music), one model. MIT.
              github.com/ZFTurbo/MVSEP-CDX23-Cinematic-Sound-Demixing (v.1.0.0)
-  cdx23-hq   los tres modelos de CDX23 promediados (unas 3 veces más lento).
-  bandit2    Bandit v2, checkpoint multilingüe (habla, música, efectos), 48 kHz. Pesos CC BY-SA 4.0
-             (zenodo.org/records/12701995), código Apache-2.0 (github.com/kwatcharasupat/bandit-v2).
-  bandit2-spa el checkpoint de Bandit v2 entrenado con diálogo en español.
+  cdx23-hq   CDX23's three models averaged (about 3 times slower).
+  bandit2    Bandit v2, multilingual checkpoint (speech, music, effects), 48 kHz. Weights CC BY-SA 4.0
+             (zenodo.org/records/12701995), code Apache-2.0 (github.com/kwatcharasupat/bandit-v2).
+  bandit2-spa the Bandit v2 checkpoint trained with Spanish dialogue.
 
-Escribe dialogo.wav y fondo.wav (estéreo, a la frecuencia del modelo) e imprime en JSON los segundos que
-tardó, el tiempo real (rtf) y la memoria de la gráfica que usó como máximo.
+Writes dialogue.wav and background.wav (stereo, at the model's sample rate) and prints as JSON the seconds it took, the
+real-time factor (rtf) and the maximum graphics memory it used.
 """
 
 import argparse
@@ -57,11 +57,11 @@ def cdx23(audio_path: Path, hq: bool, device: str):
     from demucs.htdemucs import HTDemucs
 
     for n in names:
-        # los pesos se leen en modo seguro: solo se permiten las dos clases que trae el archivo
+        # the weights are read in safe mode: only the two classes the file carries are allowed
         with torch.serialization.safe_globals([HTDemucs, Fraction]):
             model = load_model(str(MODELS / "cdx23" / n)).to(device).eval()
         with torch.no_grad():
-            # como su inference.py: una pasada, 80 % de solapamiento; salida = música, efectos, diálogo
+            # like its inference.py: one pass, 80 % overlap; output = music, effects, dialogue
             outs.append(apply_model(model, torch.from_numpy(x)[None].to(device), shifts=1, overlap=0.8)[0].cpu().numpy())
         del model
     est = np.mean(outs, axis=0)
@@ -70,11 +70,11 @@ def cdx23(audio_path: Path, hq: bool, device: str):
 
 def bandit2(audio_path: Path, ckpt: str, device: str):
     code = MODELS / "bandit2" / "code"
-    # su clase base es un LightningModule solo de nombre: un módulo mínimo evita instalar pytorch_lightning
+    # its base class is a LightningModule in name only: a minimal module avoids installing pytorch_lightning
     pl = types.ModuleType("pytorch_lightning")
     pl.LightningModule = torch.nn.Module
     sys.modules.setdefault("pytorch_lightning", pl)
-    # torchaudio ya no trae torchaudio.io; su código solo lo usa para leer archivos (aquí llega el audio ya leído)
+    # torchaudio no longer ships torchaudio.io; its code only uses it to read files (here the audio arrives already read)
     tio = types.ModuleType("torchaudio.io")
     tio.StreamReader = None
     sys.modules.setdefault("torchaudio.io", tio)
@@ -93,7 +93,7 @@ def bandit2(audio_path: Path, ckpt: str, device: str):
     sd = {k[len("model."):]: v for k, v in sd.items() if k.startswith("model.")}
     missing, unexpected = model.load_state_dict(sd, strict=False)
     if missing:
-        raise RuntimeError(f"faltan pesos: {missing[:5]}")
+        raise RuntimeError(f"missing weights: {missing[:5]}")
     model.to(device).eval()
     handler = StandardTensorChunkedInferenceHandler(chunk_size_seconds=8.0, hop_size_seconds=1.0, inference_batch_size=4,
                                                     fs=sr).to(device)
@@ -122,8 +122,8 @@ def main():
     else:
         dialog, background, sr, secs = bandit2(src, "checkpoint-spa.ckpt" if a.model.endswith("spa") else "checkpoint-multi.ckpt",
                                                device)
-    save(out / "dialogo.wav", dialog, sr)
-    save(out / "fondo.wav", background, sr)
+    save(out / "dialogue.wav", dialog, sr)
+    save(out / "background.wav", background, sr)
     dur = dialog.shape[-1] / sr
     print(json.dumps({"model": a.model, "device": device, "seconds": round(secs, 2), "rtf": round(secs / dur, 3),
                       "vram_mb": round(torch.cuda.max_memory_allocated() / 2**20) if device == "cuda" else 0,

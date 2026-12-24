@@ -1,11 +1,11 @@
 /* =====================================================================
-   Indicadores
-   .status(data-state)  punto + texto (ok · busy · sleep · off)
-   .chip                etiqueta pequeña (duración, número, estado)
-     .solid             rellena con el principal
-     .ok / .warn        de estado
-   .meter > i           barra de avance
-   .steps > span        etapas (descarga): .done / .now
+   Indicators
+   .status(data-state)  dot + text (ok · busy · sleep · off)
+   .chip                small label (duration, number, status)
+     .solid             filled with the primary color
+     .ok / .warn        status ones
+   .meter > i           progress bar
+   .steps > span        stages (download): .done / .now
    ===================================================================== */
 
 .status { display: inline-flex; align-items: center; gap: var(--s2); font: 600 var(--fs-sm)/1 var(--font); color: var(--fg-muted); white-space: nowrap; }

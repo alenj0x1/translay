@@ -1,10 +1,10 @@
-"""Material para el laboratorio del agente (tools/lab/agent.py): videos públicos completos, transcritos y
-traducidos con los mismos modelos de Translay, guardados como transcripciones de verdad.
+"""Material for the agent lab (tools/lab/agent.py): whole public videos, transcribed and translated with the same
+Translay models, saved as real transcripts.
 
-  python tools/lab/agent_fixtures.py            baja el audio de los que falten y los procesa
+  python tools/lab/agent_fixtures.py            downloads the audio of the missing ones and processes them
 
-Salida en data/labs/agent/videos/<nombre>.json (con el formato de vt/store.py: segments con start, end,
-text y translation) y <nombre>.screen.json si el laboratorio del texto en pantalla ya leyó ese video.
+Output in data/labs/agent/videos/<name>.json (in vt/store.py's format: segments with start, end, text and
+translation) and <name>.screen.json if the on-screen text lab has already read that video.
 """
 
 import json
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 OUT = ROOT / "data" / "labs" / "agent" / "videos"
-# nombre → (id de YouTube, título, escenario)
+# name → (YouTube id, title, scenario)
 VIDEOS = {
     "funnel": ("jQjOD579jhI", "The Digital Marketing Funnel Explained", "marketing, corto (2,5 min)"),
     "python-vscode": ("6i3e-j3wSf0", "Python Tutorial for Beginners with VS Code", "curso de programación (14 min)"),
@@ -66,7 +66,7 @@ def main():
         if screen.exists():
             items = json.loads(screen.read_text(encoding="utf-8"))
             (OUT / f"{name}.screen.json").write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
-        print(f"{name}: {len(segs)} frases, {segs[-1]['end'] / 60:.1f} min en {time.perf_counter() - t0:.0f} s", flush=True)
+        print(f"{name}: {len(segs)} sentences, {segs[-1]['end'] / 60:.1f} min in {time.perf_counter() - t0:.0f} s", flush=True)
     shutil.rmtree(tmp, ignore_errors=True)
 
 

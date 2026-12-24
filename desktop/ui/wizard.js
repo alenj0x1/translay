@@ -2,15 +2,15 @@
 // First-run wizard of the desktop app (index.html › #wizard). It opens on the first launch right after the profile is
 // chosen, while the voice engine installs and the models download (their progress stays in the bottom strip), so
 // Translay opens already set up:
-//   1 Idioma           the app's language (Windows' preselected; the wizard itself switches at once), «Traducir a» and
+//   1 Language         the app's language (Windows' preselected; the wizard itself switches at once), «Translate to» and
 //                      which other language is only transcribed; preview: videos in each language and what happens
-//   2 Cómo lo usarás   Traducir y doblar or Transcribir y resumir (app_mode); preview: the player of each one
-//   3 Tu biblioteca    name, color, avatar and pattern of the main library; preview: its banner
-//   4 Apariencia       mode, background scene and accent color; the window itself changes, the real scene is the preview
-//   5 Lumi             the agent's name, color and star (the same creator as Ajustes › Agente, web/js/star.js)
+//   2 How you'll use it  Translate and dub or Transcribe and summarize (app_mode); preview: the player of each one
+//   3 Your library     name, color, avatar and pattern of the main library; preview: its banner
+//   4 Appearance       mode, background scene and accent color; the window itself changes, the real scene is the preview
+//   5 Lumi             the agent's name, color and star (the same creator as Settings › Agent, web/js/star.js)
 //   6 YouTube          connect the account when Translay opens (needs the server), or not now; optional
-//   7 Desde el celular access from other devices on the network (Ajustes › Acceso y API); optional
-//   8 Conoce Translay  short animated demos made of pieces that look like the app, with a cursor that clicks
+//   7 From your phone  access from other devices on the network (Settings › Access and API); optional
+//   8 Meet Translay    short animated demos made of pieces that look like the app, with a cursor that clicks
 // Everything chosen is saved as it changes (set_welcome, in the app's settings); Translay's page applies it on its
 // first load with its own preferences (web/js/desktop.js › desktopWelcome). When the wizard ends and the server is
 // ready, the window opens Translay (open_app); if the server is still loading, the startup strip shows meanwhile.
@@ -20,31 +20,31 @@
 
 // what is chosen, with the keys of Translay's preferences (vt/prefs.py); star.js and scenes.js read it as `prefs`
 const prefs = {
-  language: "", target_lang: "", transcribe_lang: "", app_mode: "traducir",
-  theme_mode: "sistema", accent_color: "#7d5ba6", home_bg: "translay",
+  language: "", target_lang: "", transcribe_lang: "", app_mode: "translate",
+  theme_mode: "system", accent_color: "#7d5ba6", home_bg: "translay",
   agent_name: "Lumi", agent_color: "", agent_avatar: "",
   // the scenes keep moving while the wizard waits in the background (scenes.js › sceneShouldPause); not applied
   get bg_pause_blur() { return !wz.open; },
 };
 const wz = {
-  open: false, step: 0, seen: 0, lang: "es", sys: "es", voice: true, dataDir: "", onDone: null,
+  open: false, step: 0, seen: 0, lang: "en", sys: "en", voice: true, dataDir: "", onDone: null,
   lib: { name: "", color: VAULT_COLORS[4], icon: "library", pattern: newPattern() },
   youtube: "", network: "", ip: null, ready: false, scene: "", built: {}, saveTimer: 0, starTimer: 0, starState: "",
 };
 
-// the background scenes that can be chosen here (the private one and a photo are only in Ajustes)
+// the background scenes that can be chosen here (the private one and a photo are only in Settings)
 // (tables written with t() follow the language through i18nTrack, i18n.js)
-const WZ_SCENES = [["translay", "Translay", "mic"], ["recorrido", t("Recorrido"), "arrow"], ["luna", t("Luna"), "moon"],
-  ["tierra", t("Tierra"), "globe"], ["nubes", t("Nubes"), "theme"], ["atardecer", t("Atardecer"), "sun"], ["mar", t("Fondo marino"), "globe"],
-  ["arrecife", t("Arrecife"), "flask"], ["ballena", t("Ballena"), "music"], ["medusas", t("Medusas"), "spark"], ["abismo", t("Abismo"), "eye"],
-  ["naufragio", t("Naufragio"), "drive"], ["arañas", t("Arañas"), "atom"]];
-const WZ_ACCENTS = [["", t("Del tema")], ["#e4572e", t("Coral")], ["#f3a712", t("Ámbar")], ["#29bf12", t("Verde")], ["#00a5cf", t("Celeste")],
-  ["#7d5ba6", t("Violeta")], ["#e84f9b", t("Rosa")], ["#8d6e63", t("Café")]];
+const WZ_SCENES = [["translay", "Translay", "mic"], ["journey", t("Journey"), "arrow"], ["moon", t("Moon"), "moon"],
+  ["earth", t("Earth"), "globe"], ["clouds", t("Clouds"), "theme"], ["sunset", t("Sunset"), "sun"], ["seabed", t("Seabed"), "globe"],
+  ["reef", t("Reef"), "flask"], ["whale", t("Whale"), "music"], ["jellyfish", t("Jellyfish"), "spark"], ["abyss", t("Abyss"), "eye"],
+  ["shipwreck", t("Shipwreck"), "drive"], ["spiders", t("Spiders"), "atom"]];
+const WZ_ACCENTS = [["", t("From theme")], ["#e4572e", t("Coral")], ["#f3a712", t("Amber")], ["#29bf12", t("Green")], ["#00a5cf", t("Sky blue")],
+  ["#7d5ba6", t("Violet")], ["#e84f9b", t("Pink")], ["#8d6e63", t("Brown")]];
 i18nTrack(WZ_SCENES);
 i18nTrack(WZ_ACCENTS);
 // each language's name in each interface language (web/js/i18n.js › LANG_NAMES)
 const WZ_LANG_NAMES = {
-  es: { en: "inglés", es: "español", pt: "portugués" },
+  es: { en: "inglés", es: "español", pt: "portugués" },  // language-guard: ok
   en: { en: "English", es: "Spanish", pt: "Portuguese" },
   pt: { en: "inglês", es: "espanhol", pt: "português" },
 };
@@ -52,22 +52,22 @@ const langName = (code) => (WZ_LANG_NAMES[I18N.lang] || WZ_LANG_NAMES.es)[code] 
 const targetLang = () => prefs.target_lang || wz.lang;
 
 const WZ_STEPS = [
-  { id: "idioma", icon: "globe", label: () => t("Idioma"), title: () => t("Idioma de Translay y de tus videos"),
-    lead: () => t("La interfaz, el agente y los resúmenes usan el idioma de Translay. Los videos se doblan al idioma que elijas."), build: stepLang },
-  { id: "uso", icon: "sliders", label: () => t("Cómo lo usarás"), title: () => t("Qué harás con tus videos"),
-    lead: () => t("Translay muestra lo que necesitas según lo que hagas más. Se cambia en Ajustes › Uso."), build: stepUse },
-  { id: "biblioteca", icon: "library", label: () => t("Tu biblioteca"), title: () => t("Tu biblioteca principal"),
-    lead: () => t("Aquí se guardan tus videos, colecciones y transcripciones."), build: stepLibrary },
-  { id: "apariencia", icon: "theme", label: () => t("Apariencia"), title: () => t("Cómo se ve Translay"),
-    lead: () => t("El modo, el fondo y el color de énfasis. La ventana cambia mientras eliges."), build: stepLook },
-  { id: "agente", icon: "star", label: () => prefs.agent_name.trim() || "Lumi", title: () => t("Tu agente"),
-    lead: () => t("Responde lo que preguntes sobre cada video. Arma su estrella a tu gusto."), build: stepAgent },
-  { id: "youtube", icon: "video", optional: true, label: () => "YouTube", title: () => t("Cuenta de YouTube"),
-    lead: () => t("Algunos videos piden iniciar sesión. Translay usa tu cuenta solo para descargarlos."), build: stepYouTube },
-  { id: "celular", icon: "phone", optional: true, label: () => t("Desde el celular"), title: () => t("Acceso desde otros equipos"),
-    lead: () => t("Mira y agrega videos desde el celular o la tablet, en tu misma red."), build: stepPhone },
-  { id: "conoce", icon: "spark", label: () => t("Conoce Translay"), title: () => t("Lo que harás todos los días"),
-    lead: () => t("Cada demostración se repite sola. Elige una para verla de nuevo."), build: stepTour },
+  { id: "language", icon: "globe", label: () => t("Language"), title: () => t("Language of Translay and your videos"),
+    lead: () => t("The interface, the agent and the summaries use Translay's language. Videos are dubbed into the language you choose."), build: stepLang },
+  { id: "usage", icon: "sliders", label: () => t("How you'll use it"), title: () => t("What you'll do with your videos"),
+    lead: () => t("Translay shows what you need for what you do most. You can change it in Settings › Usage."), build: stepUse },
+  { id: "library", icon: "library", label: () => t("Your library"), title: () => t("Your main library"),
+    lead: () => t("Your videos, collections and transcripts are kept here."), build: stepLibrary },
+  { id: "appearance", icon: "theme", label: () => t("Appearance"), title: () => t("How Translay looks"),
+    lead: () => t("The mode, the background and the accent color. The window changes as you choose."), build: stepLook },
+  { id: "agent", icon: "star", label: () => prefs.agent_name.trim() || "Lumi", title: () => t("Your agent"),
+    lead: () => t("It answers what you ask about each video. Build its star your way."), build: stepAgent },
+  { id: "youtube", icon: "video", optional: true, label: () => "YouTube", title: () => t("YouTube account"),
+    lead: () => t("Some videos require signing in. Translay uses your account only to download them."), build: stepYouTube },
+  { id: "phone", icon: "phone", optional: true, label: () => t("From your phone"), title: () => t("Access from other computers"),
+    lead: () => t("Watch and add videos from your phone or tablet, on your own network."), build: stepPhone },
+  { id: "meet", icon: "spark", label: () => t("Meet Translay"), title: () => t("What you'll do every day"),
+    lead: () => t("Each demo plays again by itself. Pick one to see it again."), build: stepTour },
 ];
 
 // ------------------------------------------------------------ open, steps and the strip
@@ -81,14 +81,14 @@ function openWizard(opts) {
   wz.onDone = opts.onDone;
   wz.sys = systemLang();
   wz.lang = I18N.lang;
-  wz.lib.name = t("Principal");
+  wz.lib.name = t("Main");
   const look = window.__TRANSLAY_LOOK__ || {};
   if (/^#[0-9a-f]{6}$/i.test(look.accent || "")) prefs.accent_color = look.accent.toLowerCase();
   else if (look.accent === "none") prefs.accent_color = "";
   if (WZ_SCENES.some(([k]) => k === look.scene)) prefs.home_bg = look.scene;
   wz.scene = SCENES[look.scene] ? look.scene : "translay";
-  invoke("lan_ip").then((ip) => { wz.ip = ip || null; if (wz.built.celular) wz.built.celular.sync(); }).catch(() => {});
-  // seen again from Ajustes: only what is changed here is applied (the rest of the settings and the library stay)
+  invoke("lan_ip").then((ip) => { wz.ip = ip || null; if (wz.built.phone) wz.built.phone.sync(); }).catch(() => {});
+  // seen again from Settings: only what is changed here is applied (the rest of the settings and the library stay)
   wz.replay = !!opts.replay;
   wz.start = { prefs: { ...prefs }, lib: JSON.stringify(wz.lib), lang: wz.lang };
   document.body.classList.add("wizard-on");
@@ -125,11 +125,11 @@ function renderWizard(rebuild = false) {
   markOn(body);
   fadeEdges(b.opts);
   const last = wz.step === WZ_STEPS.length - 1;
-  setBtn($("#wz-back"), t("Atrás"), null);
+  setBtn($("#wz-back"), t("Back@@step"), null);
   $("#wz-back").hidden = wz.step === 0;
-  setBtn($("#wz-skip"), t("Omitir"), null);
+  setBtn($("#wz-skip"), t("Skip"), null);
   $("#wz-skip").hidden = !step.optional;
-  setBtn($("#wz-next"), last ? t("Empezar") : t("Siguiente"), last ? "check" : "arrow");
+  setBtn($("#wz-next"), last ? t("Get started") : t("Next@@singular"), last ? "check" : "arrow");
 }
 
 function go(i) {
@@ -145,7 +145,7 @@ function initWizardButtons() {
   $("#wz-skip").addEventListener("click", () => {
     const id = WZ_STEPS[wz.step].id;
     if (id === "youtube") wz.youtube = "no";
-    if (id === "celular") wz.network = "no";
+    if (id === "phone") wz.network = "no";
     go(wz.step + 1);
   });
   $("#wz-next").addEventListener("click", () => {
@@ -154,7 +154,7 @@ function initWizardButtons() {
   });
 }
 
-// «Empezar» (or the server stopped: then without onDone, setup.js shows the error)
+// «Get started» (or the server stopped: then without onDone, setup.js shows the error)
 function finishWizard(done = true) {
   if (!wz.open) return;
   wz.open = false;
@@ -170,7 +170,7 @@ function choices() {
   const changed = (k) => !wz.replay || prefs[k] !== wz.start.prefs[k];
   const out = {
     prefs: Object.fromEntries(Object.entries(prefs).filter(([k]) => k !== "bg_pause_blur" && changed(k))),
-    library: { ...wz.lib, name: wz.lib.name.trim() || t("Principal") },
+    library: { ...wz.lib, name: wz.lib.name.trim() || t("Main") },
     youtube: wz.youtube === "yes", network: wz.network === "yes",
   };
   if (!wz.replay || wz.lang !== wz.start.lang) out.prefs.language = wz.lang === wz.sys ? "" : wz.lang;
@@ -183,8 +183,11 @@ function save() {
 }
 
 // the bottom strip: what is installing or loading, in words, with its percent (setup.js feeds it)
-//   kind: "work" (pct null = no percent yet) · "ready" · "error" (retry: what «Reintentar» runs)
-function wzProgress(text, pct, kind = "work", retry = null) {
+//   kind: "work" (pct null = no percent yet) · "ready" · "error" (retry: what «Try again» runs)
+// say: the text, as a function when it stays on screen (it is said again if the language changes)
+function wzProgress(say, pct, kind = "work", retry = null) {
+  wz.progress = typeof say === "function" ? [say, pct, kind, retry] : null;
+  const text = typeof say === "function" ? say() : say;
   wz.ready = kind === "ready";
   const box = $("#wz-progress");
   box.dataset.kind = kind;
@@ -192,7 +195,7 @@ function wzProgress(text, pct, kind = "work", retry = null) {
   line.replaceChildren(...(kind === "ready" ? [icon("check")] : []), text);
   $("#wz-pct").replaceChildren();
   if (kind === "error" && retry) {
-    $("#wz-pct").append(btn(t("Reintentar"), { icon: "reload", size: "xs", variant: "ghost", onClick: retry }));
+    $("#wz-pct").append(btn(t("Try again"), { icon: "reload", size: "xs", variant: "ghost", onClick: retry }));
   } else if (pct != null && kind === "work") $("#wz-pct").textContent = `${pct} %`;
   const track = $("#wz-bar").parentElement;
   track.classList.toggle("wait", kind === "work" && pct == null);
@@ -258,10 +261,11 @@ async function pickLang(lang) {
   if (lang === wz.lang) return;
   wz.lang = lang;
   if (prefs.target_lang === lang) prefs.target_lang = "";
-  const untouched = wz.lib.name === t("Principal");  // the library's name, if it is still the default, in the new language
+  const untouched = wz.lib.name === t("Main");  // the library's name, if it is still the default, in the new language
   await setLang(lang);
-  if (untouched) wz.lib.name = t("Principal");
+  if (untouched) wz.lib.name = t("Main");
   if (typeof syncTitleBar === "function") syncTitleBar();
+  if (wz.progress) wzProgress(...wz.progress);
   renderWizard(true);
   save();
 }
@@ -295,34 +299,34 @@ function wzInput(value, placeholder, onInput, max = 60) {
 }
 const wzPreview = (cls, ...kids) => el("div", { class: ("wz-preview " + cls).trim() }, ...kids);
 
-// ------------------------------------------------------------ 1 · Idioma
-const SAMPLE_VIDEOS = [["en", t("Cómo funciona la memoria"), "12:40"], ["pt", t("Receta de pan casero"), "8:05"],
-  ["es", t("Entrevista sobre música"), "21:16"]];
+// ------------------------------------------------------------ 1 · Language
+const SAMPLE_VIDEOS = [["en", t("How memory works"), "12:40"], ["pt", t("Homemade bread recipe"), "8:05"],
+  ["es", t("Interview about music"), "21:16"]];
 i18nTrack(SAMPLE_VIDEOS);
 function stepLang() {
   const opts = el("div", { class: "wz-opts" },
-    wzField(t("Idioma"), wzList("lang", LANGS.map((c) => ({ value: c, icon: "globe", title: LANG_NATIVE[c],
-      tag: c === wz.sys ? t("El de Windows") : "" })), "compact")),
-    wzField(t("Traducir a"), wzSegs("target_lang", [["", t("El idioma de la app")], ...LANGS.map((c) => [c, LANG_NATIVE[c]])])),
+    wzField(t("Language"), wzList("lang", LANGS.map((c) => ({ value: c, icon: "globe", title: LANG_NATIVE[c],
+      tag: c === wz.sys ? t("Windows'") : "" })), "compact")),
+    wzField(t("Translate to"), wzSegs("target_lang", [["", t("The app language")], ...LANGS.map((c) => [c, LANG_NATIVE[c]])])),
     el("div", { class: "wz-field", id: "wz-only" }));
   // the interface in its language, and what happens to a video in each language
-  const side = el("div", { class: "mini-side" }, ...[["home", t("Inicio")], ["grid", t("Colecciones")], ["queue", t("Cola")], ["gear", t("Ajustes")]]
+  const side = el("div", { class: "mini-side" }, ...[["home", t("Home")], ["grid", t("Collections")], ["queue", t("Queue")], ["gear", t("Settings")]]
     .map(([ic, label], i) => el("span", { class: "mini-nav" + (i ? "" : " on") }, icon(ic), label)));
   const list = el("div", { class: "mini-videos" });
-  const main = el("div", { class: "mini-main" }, el("div", { class: "mini-search" }, icon("search"), t("Busca en tu biblioteca")), list);
+  const main = el("div", { class: "mini-main" }, el("div", { class: "mini-search" }, icon("search"), t("Search your library")), list);
   const preview = wzPreview("wz-app", el("div", { class: "mini-app" }, side, main));
   const sync = () => {
     const target = targetLang();
     const others = ["en", "es", "pt"].filter((c) => c !== target);
-    $("#wz-only")?.replaceChildren(el("span", { class: "wz-label", text: t("Solo transcribir videos en") }),
-      wzSegs("transcribe_lang", [["", t("Ningún otro")], ...others.map((c) => [c, LANG_NATIVE[c]])]));
+    $("#wz-only")?.replaceChildren(el("span", { class: "wz-label", text: t("Only transcribe videos in") }),
+      wzSegs("transcribe_lang", [["", t("No other")], ...others.map((c) => [c, LANG_NATIVE[c]])]));
     if (prefs.transcribe_lang === target) prefs.transcribe_lang = "";
     markOn(opts);
     list.replaceChildren(...SAMPLE_VIDEOS.map(([lang, title, dur]) => {
-      const only = lang === target || lang === prefs.transcribe_lang || prefs.app_mode === "transcribir";
-      const result = prefs.app_mode === "transcribir" ? t("Se transcribe y resume")
-        : lang === target ? t("Ya está en {lang}, se transcribe", { lang: langName(lang) })
-        : only ? t("Solo se transcribe") : t("Se dobla al {lang}", { lang: langName(target) });
+      const only = lang === target || lang === prefs.transcribe_lang || prefs.app_mode === "transcribe";
+      const result = prefs.app_mode === "transcribe" ? t("Transcribed and summarized")
+        : lang === target ? t("Already in {lang}, transcribed", { lang: langName(lang) })
+        : only ? t("Only transcribed") : t("Dubbed into {lang}", { lang: langName(target) });
       return el("div", { class: "mini-video" },
         el("span", { class: "mini-thumb" }, el("span", { class: "mini-dur", text: dur })),
         el("span", { class: "mini-vtext" }, el("strong", { text: title }),
@@ -334,24 +338,24 @@ function stepLang() {
   return { opts, preview, sync };
 }
 
-// ------------------------------------------------------------ 2 · Cómo lo usarás
+// ------------------------------------------------------------ 2 · How you'll use it
 function stepUse() {
   const facts = (...list) => el("ul", { class: "wz-facts" }, ...list.map((s) => el("li", {}, icon("check"), s)));
   const opts = el("div", { class: "wz-opts" }, wzList("app_mode", [
-    { value: "traducir", icon: "speaker", title: t("Traducir y doblar"),
-      desc: wz.voice ? t("Los videos en otro idioma, con una voz en el tuyo y el original de fondo.")
-        : t("Los videos en otro idioma, con subtítulos traducidos junto al original.") },
-    { value: "transcribir", icon: "lines", title: t("Transcribir y resumir"),
-      desc: t("Para estudiar o repasar videos en tu idioma, sin traducción ni voz.") },
+    { value: "translate", icon: "speaker", title: t("Translate and dub"),
+      desc: wz.voice ? t("Videos in another language, with a voice in yours and the original underneath.")
+        : t("Videos in another language, with translated subtitles next to the original.") },
+    { value: "transcribe", icon: "lines", title: t("Transcribe and summarize"),
+      desc: t("To study or review videos in your language, without translation or voice.") },
   ], "big"));
   // what each one brings, under its option
   const [dubOpt, textOpt] = opts.querySelectorAll(".wz-opt-text");
-  dubOpt.append(facts(...[wz.voice ? t("Voz en tu idioma que sigue al original") : null, t("Subtítulos traducidos y del original"),
-    t("El texto escrito en el video, traducido en su lugar"), t("Transcripción, resumen y agente")].filter(Boolean)));
-  textOpt.append(facts(t("Transcripción con el minuto de cada frase"), t("Resumen con las ideas principales"), t("El agente responde sobre el video")));
+  dubOpt.append(facts(...[wz.voice ? t("A voice in your language that follows the original") : null, t("Translated and original subtitles"),
+    t("Text written in the video, translated in place"), t("Transcript, summary and agent")].filter(Boolean)));
+  textOpt.append(facts(t("Transcript with the minute of each sentence"), t("Summary with the main ideas"), t("The agent answers about the video")));
   const preview = wzPreview("wz-player");
   const sync = () => {
-    const dub = prefs.app_mode !== "transcribir";
+    const dub = prefs.app_mode !== "transcribe";
     const target = targetLang();
     const source = target === "en" ? "pt" : "en";
     const frame = el("div", { class: "mini-frame" },
@@ -360,12 +364,12 @@ function stepUse() {
       el("div", { class: "mini-seek" }, icon("pause"), el("i", { style: "--p: 38%" }), el("span", { text: "04:51" })));
     const side = dub
       ? el("div", { class: "mini-panel" },
-        el("div", { class: "segs mini-segs" }, el("span", { class: "seg on", text: t("Doblado") }), el("span", { class: "seg", text: t("Original") })),
-        el("p", { class: "mini-note" }, icon("speaker"), t("Voz en {lang}", { lang: langName(target) })),
-        el("p", { class: "mini-note" }, icon("captions"), t("Subtítulos en {lang} y en el original", { lang: langName(target) })))
+        el("div", { class: "segs mini-segs" }, el("span", { class: "seg on", text: t("Dubbed") }), el("span", { class: "seg", text: t("Original") })),
+        el("p", { class: "mini-note" }, icon("speaker"), t("Voice in {lang}", { lang: langName(target) })),
+        el("p", { class: "mini-note" }, icon("captions"), t("Subtitles in {lang} and in the original", { lang: langName(target) })))
       : el("div", { class: "mini-panel" },
-        el("strong", { class: "mini-h", text: t("Resumen") }),
-        ...[t("Dormir ayuda a fijar lo aprendido"), t("Repasar antes de dormir rinde más"), t("Dos técnicas para estudiar")]
+        el("strong", { class: "mini-h", text: t("Summary") }),
+        ...[t("Sleep helps lock in what you learn"), t("Reviewing before bed works better"), t("Two study techniques")]
           .map((s) => el("p", { class: "mini-point" }, el("i"), s)));
     const lines = el("div", { class: "mini-lines" }, ...TRANSCRIPT.map(([tm, text], i) =>
       el("p", { class: i === 1 ? "on" : "" }, el("b", { text: tm }), text)));
@@ -374,45 +378,45 @@ function stepUse() {
   return { opts, preview, sync };
 }
 // what the voice says in the dubbed preview (in the language it dubs to)
-const SAY = { es: "El cerebro guarda los recuerdos mientras dormimos.", en: "The brain stores memories while we sleep.",
-  pt: "O cérebro guarda as memórias enquanto dormimos." };
-const TRANSCRIPT = [["04:12", t("Hoy vamos a ver cómo se forma un recuerdo.")], ["04:51", t("El cerebro guarda los recuerdos mientras dormimos.")],
-  ["05:30", t("Por eso repasar antes de dormir funciona tan bien.")], ["06:08", t("Veamos dos técnicas que lo aprovechan.")]];
+const SAY = { es: "El cerebro guarda los recuerdos mientras dormimos.", en: "The brain stores memories while we sleep.",  // language-guard: ok
+  pt: "O cérebro guarda as memórias enquanto dormimos." };  // language-guard: ok
+const TRANSCRIPT = [["04:12", t("Today we'll see how a memory is formed.")], ["04:51", t("The brain stores memories while we sleep.")],
+  ["05:30", t("That's why reviewing before bed works so well.")], ["06:08", t("Let's look at two techniques that use it.")]];
 i18nTrack(TRANSCRIPT);
 
-// ------------------------------------------------------------ 3 · Tu biblioteca
+// ------------------------------------------------------------ 3 · Your library
 function stepLibrary() {
   const d = wz.lib;
-  const name = wzInput(d.name, t("Principal"), (v) => { d.name = v; sync(); save(); });
+  const name = wzInput(d.name, t("Main"), (v) => { d.name = v; sync(); save(); });
   const icons = el("div", { class: "vicons wz-icons" }, ...VAULT_ICONS.map(([ic, label]) =>
     el("button", { type: "button", class: "btn vicon", title: label, "aria-label": label, "data-k": "lib.icon", "data-v": ic,
       on: { click: () => pick("lib.icon", ic) } }, icon(ic))));
   const opts = el("div", { class: "wz-opts" },
-    wzField(t("Nombre"), name),
+    wzField(t("Name"), name),
     wzField(t("Color"), wzSwatches("lib.color", VAULT_COLORS.map((c) => [c, t("Color {color}", { color: c })]))),
     wzField(t("Avatar"), icons),
-    wzField(t("Carpeta"), el("p", { class: "wz-path" }, icon("folder"), el("span", { text: wz.dataDir }))));
+    wzField(t("Folder"), el("p", { class: "wz-path" }, icon("folder"), el("span", { text: wz.dataDir }))));
   const banner = el("div", { class: "wz-banner" });
-  const again = btn(t("Otro patrón"), { icon: "shuffle", size: "sm", variant: "ghost", onClick: () => { d.pattern = newPattern(); sync(); save(); } });
+  const again = btn(t("Another pattern"), { icon: "shuffle", size: "sm", variant: "ghost", onClick: () => { d.pattern = newPattern(); sync(); save(); } });
   const preview = wzPreview("wz-lib", banner, el("div", { class: "vpreview-acts" }, again));
   const sync = () => {
     const pv = { id: "principal", color: d.color, icon: d.icon, pattern: d.pattern };
     banner.replaceChildren(vaultAscii(pv, 120, 40, "fill"),
       el("div", { class: "wz-banner-info" }, vaultBadge(pv, "xl"),
-        el("div", { class: "wz-banner-text" }, el("strong", { text: d.name.trim() || t("Principal") }), el("small", { text: t("{n} videos", { n: 0 }) }))));
+        el("div", { class: "wz-banner-text" }, el("strong", { text: d.name.trim() || t("Main") }), el("small", { text: t("{n} videos", { n: 0 }) }))));
   };
   return { opts, preview, sync };
 }
 
-// ------------------------------------------------------------ 4 · Apariencia
+// ------------------------------------------------------------ 4 · Appearance
 // an option shown as a picture with its name below (the mode's little window, a scene's still frame)
 const wzThumb = (k, v, name, pic) => el("button", { type: "button", class: "wz-thumb", "data-k": k, "data-v": v, on: { click: () => pick(k, v) } },
   pic, el("span", { class: "wz-thumb-name", text: name }));
 // a still frame of each scene for its thumbnail: at this size characters can't be read, so each cell is a little
-// square in its color and intensity (the same density function as the background); «recorrido» is caught while
+// square in its color and intensity (the same density function as the background); «journey» is caught while
 // the Moon rises over the logo. Painted again when the mode or the accent changes
 function paintThumbs(root) {
-  const pal = scenePalette(), boost = document.documentElement.dataset.theme === "light" ? 1.6 : 1;  // en claro, la tinta es pálida
+  const pal = scenePalette(), boost = document.documentElement.dataset.theme === "light" ? 1.6 : 1;  // in light mode, the ink is pale
   const W = 120, H = 68, k = 2, cols = W / k, rows = H / k, A = W / H, u0 = (ASPECT - A) / 2;
   for (const c of root.querySelectorAll("canvas[data-scene]")) {
     const field = SCENES[c.dataset.scene];
@@ -421,7 +425,7 @@ function paintThumbs(root) {
     const g = c.getContext("2d");
     g.setTransform(2, 0, 0, 2, 0, 0);
     g.clearRect(0, 0, W, H);
-    const t = c.dataset.scene === "recorrido" ? 37.6 : 14;
+    const t = c.dataset.scene === "journey" ? 37.6 : 14;
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
         const r = field(u0 + ((i + 0.5) / cols) * A, (j + 0.5) / rows, t, 1 / rows, A);
@@ -435,21 +439,21 @@ function paintThumbs(root) {
   }
 }
 function stepLook() {
-  const modes = [["sistema", t("Sistema")], ["claro", t("Claro")], ["oscuro", t("Oscuro")]];
+  const modes = [["system", t("System")], ["light", t("Light@@color")], ["dark", t("Dark")]];
   const opts = el("div", { class: "wz-opts wz-cols" },
-    wzField(t("Modo"), el("div", { class: "wz-thumbs modes" }, ...modes.map(([v, name]) =>
+    wzField(t("Mode"), el("div", { class: "wz-thumbs modes" }, ...modes.map(([v, name]) =>
       wzThumb("theme_mode", v, name, el("span", { class: "wz-mode", "data-mode": v }, el("i"), el("i")))))),
-    wzField(t("Color de énfasis"), wzSwatches("accent_color", WZ_ACCENTS, true), el("p", { class: "wz-note", id: "wz-accent-name" })),
-    // los fondos a todo el ancho: una miniatura de cada escena, todas a la vista sin desplazarse
-    wzField(t("Fondo"), el("div", { class: "wz-thumbs" }, ...WZ_SCENES.map(([k, name]) =>
+    wzField(t("Accent color"), wzSwatches("accent_color", WZ_ACCENTS, true), el("p", { class: "wz-note", id: "wz-accent-name" })),
+    // the backgrounds across the full width: a thumbnail of each scene, all in view without scrolling
+    wzField(t("Background"), el("div", { class: "wz-thumbs" }, ...WZ_SCENES.map(([k, name]) =>
       wzThumb("home_bg", k, name, el("span", { class: "wz-thumb-img" }, el("canvas", { "data-scene": k })))))));
   opts.lastElementChild.classList.add("wz-span");
   let thumbsKey = "";
   const scene = el("div", { class: "wz-scene", "aria-hidden": "true" });
   const mark = el("span", { class: "wordmark", "data-size": "26" });
   const card = el("div", { class: "wz-scene-card" }, mark,
-    el("div", { class: "wz-scene-row" }, el("span", { class: "mini-field" }, icon("link"), t("Pega un enlace de YouTube")),
-      el("span", { class: "btn sm dark" }, icon("plus"), el("span", { class: "btn-text", text: t("Agregar") }))),
+    el("div", { class: "wz-scene-row" }, el("span", { class: "mini-field" }, icon("link"), t("Paste a YouTube link")),
+      el("span", { class: "btn sm dark" }, icon("plus"), el("span", { class: "btn-text", text: t("Add") }))),
     el("div", { class: "bar-track" }, el("i", { style: "--p: 64%" })));
   const preview = wzPreview("wz-look", scene, card);
   let mounted = "";
@@ -473,7 +477,7 @@ function stepLook() {
 function applyLook() {
   const root = document.documentElement;
   const m = prefs.theme_mode;
-  const theme = m === "claro" ? "light" : m === "oscuro" ? "dark" : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const theme = m === "light" ? "light" : m === "dark" ? "dark" : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   if (root.dataset.theme !== theme) {
     root.classList.add("theme-switch");
     root.dataset.theme = theme;
@@ -498,13 +502,13 @@ function applyLook() {
     $("#scene").replaceChildren();
     mountScene($("#scene"), prefs.home_bg);
   }
-  // the agent's star in «Del tema» follows the accent
-  if (wz.built.agente) wz.built.agente.sync();
+  // the agent's star in «From theme» follows the accent
+  if (wz.built.agent) wz.built.agent.sync();
 }
 
 // the title bar's light/dark button while the wizard is open: the mode chosen here follows it
 function wizardTheme(theme) {
-  prefs.theme_mode = theme === "dark" ? "oscuro" : "claro";
+  prefs.theme_mode = theme === "dark" ? "dark" : "light";
   if (wz.open) { markOn($("#wz-body")); save(); }
 }
 
@@ -526,7 +530,7 @@ function stepAgent() {
     return el("div", { class: "star-part" }, el("span", { text: label }),
       carousel(parts[k], { per: 4, start: STAR_PARTS[k].findIndex(([v]) => v === agentLook()[k]), label }));
   };
-  const random = btn(t("Al azar"), { icon: "dice", size: "sm", variant: "ghost", onClick: () => {
+  const random = btn(t("Random"), { icon: "dice", size: "sm", variant: "ghost", onClick: () => {
     const choose = (a) => a[Math.floor(Math.random() * a.length)];
     const now = agentLook();
     saveLook(Object.fromEntries(Object.keys(STAR_PARTS).map((k) => [k, choose(STAR_PARTS[k].filter(([v]) => v !== now[k]))[0]])));
@@ -534,9 +538,9 @@ function stepAgent() {
     pick("_star", null);
   } });
   const opts = el("div", { class: "wz-opts" },
-    el("div", { class: "wz-row2" }, wzField(t("Nombre"), name), wzField(t("Color"), colors)),
-    el("div", { class: "star-parts" }, part("shape", t("Forma")), part("eyes", t("Ojos")), part("mouth", t("Boca")),
-      part("cheeks", t("Mejillas")), part("acc", t("Accesorio"))));
+    el("div", { class: "wz-row2" }, wzField(t("Name"), name), wzField(t("Color"), colors)),
+    el("div", { class: "star-parts" }, part("shape", t("Shape")), part("eyes", t("Eyes")), part("mouth", t("Mouth")),
+      part("cheeks", t("Cheeks")), part("acc", t("Accessory"))));
   // the big star goes through its gestures by itself; the empty chat as in Translay, with its name and what to ask
   const stage = el("div", { class: "star-big" });
   const hello = el("strong", { class: "wz-agent-name" });
@@ -550,8 +554,8 @@ function stepAgent() {
     }
     const now = JSON.stringify(look) + (prefs.agent_color || themeStarColor());
     if (now !== key) { key = now; starSwap(stage, starSvg(look, null, wz.starState)); }
-    hello.textContent = t("Hola, soy {name}", { name: prefs.agent_name.trim() || "Lumi" });
-    chips.replaceChildren(...[t("Resume este video"), t("¿Qué dijo sobre el sueño?"), t("Explícalo con un ejemplo")]
+    hello.textContent = t("Hi, I'm {name}", { name: prefs.agent_name.trim() || "Lumi" });
+    chips.replaceChildren(...[t("Summarize this video"), t("What did it say about sleep?"), t("Explain it with an example")]
       .map((s) => el("span", { class: "wz-chip", text: s })));
   };
   clearInterval(wz.starTimer);
@@ -567,12 +571,12 @@ function stepAgent() {
 function stepYouTube() {
   const opts = el("div", { class: "wz-opts" },
     wzList("youtube", [
-      { value: "yes", icon: "user", title: t("Conectar al abrir Translay"),
-        desc: t("Se abre una ventana de tu navegador para iniciar sesión una vez. Después la sesión se renueva sola.") },
-      { value: "no", icon: "clock", title: t("Ahora no"), desc: t("Se conecta cuando quieras en Ajustes › Agregar y descargar.") },
+      { value: "yes", icon: "user", title: t("Connect when Translay opens"),
+        desc: t("A window of your browser opens so you sign in once. After that the session renews by itself.") },
+      { value: "no", icon: "clock", title: t("Not now"), desc: t("Connect it whenever you want in Settings › Add and download.") },
     ], "big"),
-    wzField(t("Para qué sirve"), el("ul", { class: "wz-facts" },
-      ...[t("Videos con restricción de edad"), t("Cuando YouTube pide verificar que no eres un bot"), t("Tu sesión no sale de este equipo")]
+    wzField(t("What it's for"), el("ul", { class: "wz-facts" },
+      ...[t("Age-restricted videos"), t("When YouTube asks you to confirm you're not a bot"), t("Your session never leaves this computer")]
         .map((s) => el("li", {}, icon("check"), s)))));
   const demo = demoStage();
   const preview = wzPreview("wz-demo", demo.box);
@@ -580,15 +584,15 @@ function stepYouTube() {
   return { opts, preview, pause: loop.stop, resume: loop.start, stop: loop.stop };
 }
 
-// ------------------------------------------------------------ 7 · Desde el celular
+// ------------------------------------------------------------ 7 · From your phone
 function stepPhone() {
   const opts = el("div", { class: "wz-opts" },
     wzList("network", [
-      { value: "yes", icon: "phone", title: t("Permitir acceso desde otros equipos"),
-        desc: t("Los equipos y celulares de tu red abren Translay con una dirección. Tú decides qué biblioteca ve cada uno.") },
-      { value: "no", icon: "lock", title: t("Solo este equipo"), desc: t("Se activa cuando quieras en Ajustes › Acceso y API.") },
+      { value: "yes", icon: "phone", title: t("Allow access from other computers"),
+        desc: t("Computers and phones on your network open Translay with an address. You decide which library each one sees.") },
+      { value: "no", icon: "lock", title: t("This computer only"), desc: t("Turn it on whenever you want in Settings › Access and API.") },
     ], "big"),
-    el("p", { class: "wz-note" }, icon("key"), t("Para entrar como propietario desde otro equipo, pon una contraseña en Ajustes › Acceso y API.")));
+    el("p", { class: "wz-note" }, icon("key"), t("To sign in as the owner from another computer, set a password in Settings › Access and API.")));
   const preview = wzPreview("wz-phone");
   const sync = () => {
     const on = wz.network === "yes";
@@ -598,9 +602,9 @@ function stepPhone() {
         el("div", { class: "phone-bar" }, el("span", { class: "wordmark", "data-size": "15" })),
         ...SAMPLE_VIDEOS.map(([, title, dur]) => el("div", { class: "phone-card" }, el("span", { class: "mini-thumb" }, el("span", { class: "mini-dur", text: dur })),
           el("strong", { text: title }))))
-      : el("div", { class: "phone-screen off" }, el("span", { class: "wz-ic" }, icon("lock")), el("p", { text: t("Solo este equipo puede abrir la app.") }));
+      : el("div", { class: "phone-screen off" }, el("span", { class: "wz-ic" }, icon("lock")), el("p", { text: t("Only this computer can open the app.") }));
     const addr = el("div", { class: "phone-addr" + (on ? "" : " off") }, icon("globe"),
-      el("code", { text: on ? url || t("No se encontró una red local.") : "127.0.0.1" }));
+      el("code", { text: on ? url || t("No local network found.") : "127.0.0.1" }));
     preview.replaceChildren(addr, el("div", { class: "phone" }, screen));
     const mark = preview.querySelector(".phone-bar .wordmark");
     if (mark) requestAnimationFrame(() => wordmark(mark, 15));
@@ -608,13 +612,13 @@ function stepPhone() {
   return { opts, preview, sync };
 }
 
-// ------------------------------------------------------------ 8 · Conoce Translay
+// ------------------------------------------------------------ 8 · Meet Translay
 const TOUR = [
-  ["link", t("Pega un enlace"), t("Translay lo descarga, lo traduce y lo dobla mientras lo ves.")],
-  ["captions", t("Texto del video"), t("Lo escrito en pantalla, traducido en su lugar. Cópialo o pregúntale al agente.")],
-  ["chat", t("Pregúntale al agente"), t("Responde lo que quieras saber del video.")],
-  ["code", t("Código de la transcripción"), t("Los comandos y el código del video, listos para copiar.")],
-  ["download", t("Exportar"), t("El video doblado, el audio o los subtítulos, en un clic.")],
+  ["link", t("Paste a link"), t("Translay downloads it, translates it and dubs it while you watch.")],
+  ["captions", t("Text in the video"), t("What's written on screen, translated in place. Copy it or ask the agent.")],
+  ["chat", t("Ask the agent"), t("It answers whatever you want to know about the video.")],
+  ["code", t("Code from the transcript"), t("The video's commands and code, ready to copy.")],
+  ["download", t("Export"), t("The dubbed video, the audio or the subtitles, in one click.")],
 ];
 i18nTrack(TOUR);
 const TOUR_DEMOS = () => [demoDub, demoScreen, demoAsk, demoCode, demoExport];
@@ -718,38 +722,38 @@ function demoCtx(st, my, current) {
 
 const agentName = () => prefs.agent_name.trim() || "Lumi";
 // the same sentence in each language (what is written in the video and its translation)
-const SLIDE = { en: "Sales grew 40% this year", es: "Las ventas crecieron un 40 % este año", pt: "As vendas cresceram 40% este ano" };
-const ASK = { es: "¿Qué dijo sobre el sueño?", en: "What did it say about sleep?", pt: "O que disse sobre o sono?" };
+const SLIDE = { en: "Sales grew 40% this year", es: "Las ventas crecieron un 40 % este año", pt: "As vendas cresceram 40% este ano" };  // language-guard: ok
+const ASK = { es: "¿Qué dijo sobre el sueño?", en: "What did it say about sleep?", pt: "O que disse sobre o sono?" };  // language-guard: ok
 const ANSWER = {
-  es: "Que dormir ayuda a fijar lo aprendido: el cerebro repasa el día mientras duermes.",
+  es: "Que dormir ayuda a fijar lo aprendido: el cerebro repasa el día mientras duermes.",  // language-guard: ok
   en: "That sleep helps lock in what you learned: the brain replays the day while you sleep.",
-  pt: "Que dormir ajuda a fixar o aprendido: o cérebro revisa o dia enquanto você dorme.",
+  pt: "Que dormir ajuda a fixar o aprendido: o cérebro revisa o dia enquanto você dorme.",  // language-guard: ok
 };
-const STEP_LINE = { es: "Instala el paquete con este comando", en: "Install the package with this command", pt: "Instale o pacote com este comando" };
+const STEP_LINE = { es: "Instala el paquete con este comando", en: "Install the package with this command", pt: "Instale o pacote com este comando" };  // language-guard: ok
 
 async function demoDub(c) {
   const field = el("span", { class: "dm-field" }, icon("link"), el("span", { class: "dm-typed" }));
-  const add = el("span", { class: "btn sm dark" }, icon("plus"), el("span", { class: "btn-text", text: t("Agregar") }));
+  const add = el("span", { class: "btn sm dark" }, icon("plus"), el("span", { class: "btn-text", text: t("Add") }));
   const list = el("div", { class: "dm-list" });
-  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Agrega un video") }), el("div", { class: "dm-row" }, field, add), list));
+  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Add a video") }), el("div", { class: "dm-row" }, field, add), list));
   await c.wait(400);
   await c.click(field, 0.2);
   await c.type(field.querySelector(".dm-typed"), "youtu.be/Xk3fL9qA2mE");
   await c.click(add);
   const pct = el("b", { class: "dm-pct", text: "0 %" });
-  const what = el("span", { text: t("Descargando") });
+  const what = el("span", { text: t("Downloading") });
   const bar = el("i");
   const card = el("div", { class: "dm-video" }, el("span", { class: "mini-thumb" }, el("span", { class: "mini-dur", text: "12:40" })),
-    el("span", { class: "dm-vtext" }, el("strong", { text: t("Cómo funciona la memoria") }), el("span", { class: "dm-status" }, pct, what),
+    el("span", { class: "dm-vtext" }, el("strong", { text: t("How memory works") }), el("span", { class: "dm-status" }, pct, what),
       el("span", { class: "bar-track" }, bar)));
   list.append(card);
   const set = (p) => { pct.textContent = `${p} %`; bar.style.setProperty("--p", `${p}%`); };
   await c.count(set, 0, 24, 700);
-  what.textContent = t("Traduciendo");
+  what.textContent = t("Translating");
   await c.count(set, 24, 58, 800);
-  what.textContent = t("Doblando");
+  what.textContent = t("Dubbing");
   await c.count(set, 58, 100, 1000);
-  card.querySelector(".dm-status").replaceChildren(el("span", { class: "dm-ready" }, icon("check"), t("Listo en {lang}", { lang: langName(targetLang()) })));
+  card.querySelector(".dm-status").replaceChildren(el("span", { class: "dm-ready" }, icon("check"), t("Ready in {lang}", { lang: langName(targetLang()) })));
   card.querySelector(".bar-track").remove();
 }
 
@@ -765,20 +769,20 @@ async function demoScreen(c) {
   await c.wait(350);
   text.textContent = SLIDE[target];
   text.classList.add("tr");
-  const copy = el("span", { class: "btn xs" }, icon("copy"), el("span", { class: "btn-text", text: t("Copiar") }));
-  const ask = el("span", { class: "btn xs" }, icon("chat"), el("span", { class: "btn-text", text: t("Preguntarle a {name}", { name: agentName() }) }));
+  const copy = el("span", { class: "btn xs" }, icon("copy"), el("span", { class: "btn-text", text: t("Copy") }));
+  const ask = el("span", { class: "btn xs" }, icon("chat"), el("span", { class: "btn-text", text: t("Ask {name}", { name: agentName() }) }));
   const menu = el("div", { class: "dm-menu" }, copy, ask);
   slide.append(menu);
   await c.wait(700);
   await c.click(copy);
-  slide.append(el("span", { class: "dm-toast" }, icon("check"), t("Copiado")));
+  slide.append(el("span", { class: "dm-toast" }, icon("check"), t("Copied")));
 }
 
 async function demoAsk(c) {
   const lang = I18N.lang;
   const star = el("span", { class: "dm-star" }, starSvg(agentLook(), null, ""));
   const msgs = el("div", { class: "dm-msgs" });
-  const input = el("span", { class: "dm-field dm-ask" }, el("span", { class: "dm-typed" }), el("span", { class: "dm-ph", text: t("Pregúntale a {name}", { name: agentName() }) }));
+  const input = el("span", { class: "dm-field dm-ask" }, el("span", { class: "dm-typed" }), el("span", { class: "dm-ph", text: t("Ask {name}@@invitation", { name: agentName() }) }));
   c.put(el("div", { class: "dm-chat" }, el("div", { class: "dm-chat-head" }, star, el("strong", { text: agentName() })), msgs, input));
   await c.wait(400);
   await c.click(input, 0.3);
@@ -803,57 +807,57 @@ async function demoCode(c) {
   const lines = el("div", { class: "mini-lines dm-lines" },
     el("p", {}, el("b", { text: "02:10" }), STEP_LINE[target] || STEP_LINE.es), code,
     el("p", {}, el("b", { text: "02:24" }), TRANSCRIPT[2][1]));
-  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Transcripción") }), lines));
+  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Transcript") }), lines));
   await c.wait(500);
   await c.move(code, 0.4, 0.5);
-  const copy = el("span", { class: "btn xs dm-copy" }, icon("copy"), el("span", { class: "btn-text", text: t("Copiar") }));
+  const copy = el("span", { class: "btn xs dm-copy" }, icon("copy"), el("span", { class: "btn-text", text: t("Copy") }));
   code.append(copy);
   await c.wait(400);
   await c.click(copy);
-  setBtn(copy, t("Copiado"), "check");
+  setBtn(copy, t("Copied"), "check");
 }
 
 async function demoExport(c) {
-  // como el diálogo de la app (web/index.html › export-dlg): una fila por tipo, con su formato y sus opciones
+  // like the app's dialog (web/index.html › export-dlg): one row per type, with its format and its options
   const pill = (label) => el("span", { class: "dm-pill", text: label });
-  const vDub = pill(t("Doblado")), tSrt = pill(t("Traducidos"));
+  const vDub = pill(t("Dubbed")), tSrt = pill(t("Translated@@plural"));
   const card = (ic, title, fmt, ...pills) => el("div", { class: "dm-ex" },
     el("span", { class: "dm-ex-h" }, icon(ic), title, el("span", { class: "dm-ex-fmt", text: fmt })), el("span", { class: "dm-pills" }, ...pills));
   const video = card("film", t("Video"), "MP4", vDub, pill(t("Original")));
-  const audio = card("music", t("Audio"), "M4A", pill(t("Doblado")), pill(t("Original")));
-  const text = card("captions", t("Subtítulos"), "SRT", tSrt, pill(t("Del original")));
-  const txt = card("lines", t("Texto"), "TXT", pill(t("Traducido")), pill(t("Resumen")));
-  const go = el("span", { class: "btn sm dark dm-go" }, icon("download"), el("span", { class: "btn-text", text: t("Exportar") }));
-  c.put(el("div", { class: "dm-pad" }, el("div", { class: "dm-ex-top" }, el("span", { class: "mini-thumb" }), el("strong", { text: t("Cómo funciona la memoria") })),
+  const audio = card("music", t("Audio"), "M4A", pill(t("Dubbed")), pill(t("Original")));
+  const text = card("captions", t("Subtitles"), "SRT", tSrt, pill(t("Original@@from the original")));
+  const txt = card("lines", t("Text"), "TXT", pill(t("Translated")), pill(t("Summary")));
+  const go = el("span", { class: "btn sm dark dm-go" }, icon("download"), el("span", { class: "btn-text", text: t("Export") }));
+  c.put(el("div", { class: "dm-pad" }, el("div", { class: "dm-ex-top" }, el("span", { class: "mini-thumb" }), el("strong", { text: t("How memory works") })),
     el("div", { class: "dm-ex-cards" }, video, audio, text, txt), go));
   await c.wait(400);
   await c.click(vDub);
   vDub.classList.add("on");
   video.classList.add("on");
-  setBtn(go, t("Exportar 1 archivo"), "download");
+  setBtn(go, t("Export 1 file"), "download");
   await c.click(tSrt);
   tSrt.classList.add("on");
   text.classList.add("on");
-  setBtn(go, t("Exportar {n} archivos", { n: 2 }), "download");
+  setBtn(go, t("Export {n} files", { n: 2 }), "download");
   await c.click(go);
   go.classList.add("busy");
-  await c.count((p) => { setBtn(go, t("Exportando {pct} %", { pct: p }), "download"); go.style.setProperty("--p", `${p}%`); }, 0, 100, 1400);
+  await c.count((p) => { setBtn(go, t("Exporting {pct} %", { pct: p }), "download"); go.style.setProperty("--p", `${p}%`); }, 0, 100, 1400);
   go.classList.remove("busy");
-  setBtn(go, t("Listo"), "check");
+  setBtn(go, t("Done"), "check");
 }
 
 async function demoYouTube(c) {
-  const status = el("small", { text: t("Sin cuenta conectada") });
-  const connect = el("span", { class: "btn sm dark" }, icon("user"), el("span", { class: "btn-text", text: t("Conectar con {name}", { name: "Chrome" }) }));
+  const status = el("small", { text: t("No account connected") });
+  const connect = el("span", { class: "btn sm dark" }, icon("user"), el("span", { class: "btn-text", text: t("Connect with {name}", { name: "Chrome" }) }));
   const row = el("div", { class: "dm-set" }, el("span", { class: "wz-ic" }, icon("video")),
-    el("span", { class: "dm-set-text" }, el("strong", { text: t("Cuenta de YouTube") }), status), connect);
-  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Agregar y descargar") }), row));
+    el("span", { class: "dm-set-text" }, el("strong", { text: t("YouTube account") }), status), connect);
+  c.put(el("div", { class: "dm-pad" }, el("strong", { class: "dm-h", text: t("Add and download") }), row));
   await c.wait(500);
   await c.click(connect);
-  status.textContent = t("Inicia sesión en YouTube en la ventana de {name} y ciérrala.", { name: "Chrome" });
-  setBtn(connect, t("Esperando inicio de sesión…"), "user");
+  status.textContent = t("Sign in to YouTube in the {name} window and close it.", { name: "Chrome" });
+  setBtn(connect, t("Waiting for sign-in…"), "user");
   connect.classList.add("busy");
-  const signIn = el("span", { class: "btn sm dark" }, el("span", { class: "btn-text", text: t("Iniciar sesión") }));
+  const signIn = el("span", { class: "btn sm dark" }, el("span", { class: "btn-text", text: t("Sign in") }));
   const win = el("div", { class: "dm-window" }, el("div", { class: "dm-window-bar" }, el("i"), el("i"), el("i"), el("span", { text: "accounts.google.com" })),
     el("div", { class: "dm-window-body" }, el("span", { class: "wz-ic" }, icon("user")), el("strong", { text: "YouTube" }), signIn));
   c.q(".dm-pad").append(win);
@@ -861,8 +865,8 @@ async function demoYouTube(c) {
   await c.click(signIn);
   win.remove();
   connect.classList.remove("busy");
-  setBtn(connect, t("Desconectar"), "x");
+  setBtn(connect, t("Disconnect"), "x");
   connect.classList.remove("dark");
-  status.textContent = t("Cuenta de YouTube conectada. Se usará en las descargas.");
+  status.textContent = t("YouTube account connected. It will be used for downloads.");
   c.done(row);
 }

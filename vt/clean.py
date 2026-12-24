@@ -1,25 +1,28 @@
-"""Lo que trae la carpeta de una biblioteca, revisado al abrirlo: la pudo hacer otra persona.
+"""What a library's folder brings, checked when it's opened: someone else may have made it.
 
-Un solo lugar decide qué forma tiene cada dato, y el resto de la app ya no tiene que desconfiar: lo que termina siendo el
-nombre de un archivo (ids, idiomas), una dirección (miniaturas, playlists) o una cuenta (tiempos) llega bien o no llega.
-Un dato raro se quita; el video y lo demás quedan. Lo que escribe la propia app pasa sin cambios.
+A single place decides what shape each piece of data has, so the rest of the app no longer has to be suspicious:
+whatever ends up as a file name (ids, languages), an address (thumbnails, playlists) or a calculation (times) arrives
+right or doesn't arrive. An odd piece of data is removed; the video and everything else stay. What the app itself writes
+passes through unchanged.
 """
 
 import hashlib
 import math
 import re
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")  # id de un video: también es el nombre de sus archivos
+from . import values
+
+SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")  # a video's id: it's also the name of its files
 LANG = re.compile(r"^[a-z]{2,3}$")
 PERSON = re.compile(r"^[0-9a-f]{8}$")
 YT_LIST = re.compile(r"^https://(www\.|m\.|music\.)?youtube\.com/")
-# lo que ffmpeg puede abrir: video y audio. Una lista de reproducción (HLS, DASH, concat) nombra otros archivos del equipo o
-# de la red, y ffmpeg los abriría
+# what ffmpeg may open: video and audio. A playlist (HLS, DASH, concat) names other files on the computer or
+# on the network, and ffmpeg would open them
 FORMATS = ("mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,mpegvideo,flv,asf,mp3,aac,wav,w64,ogg,flac,"
            "h264,hevc,m4v,ac3,eac3,aiff,caf,amr,rm,dv,image2,jpeg_pipe,png_pipe,webp_pipe,image2pipe")
-FF_IN = ["-format_whitelist", FORMATS]  # antes de cada -i de un archivo
-FF_SRT = ["-format_whitelist", "srt"]  # solo para los subtítulos que acaba de escribir la app
-AV_OPTIONS = {"format_whitelist": FORMATS}  # lo mismo para av.open
+FF_IN = ["-format_whitelist", FORMATS]  # before each -i of a file
+FF_SRT = ["-format_whitelist", "srt"]  # only for the subtitles the app has just written
+AV_OPTIONS = {"format_whitelist": FORMATS}  # the same for av.open
 
 
 def _num(x) -> bool:
@@ -35,7 +38,7 @@ def _texts(x) -> bool:
 
 
 def _route(x) -> bool:
-    """Una ruta de la app («/media/lib/x.mp4»), nunca otro sitio."""
+    """A route of the app («/media/lib/x.mp4»), never another site."""
     return isinstance(x, str) and (not x or (x.startswith("/") and not x.startswith("//") and "\\" not in x))
 
 
@@ -56,15 +59,15 @@ def video(vid: str, v: dict) -> dict:
 
 
 def fetched(d, vid: str) -> dict:
-    """youtube/<id>.json y library/lk_<id>.json: lo que se guardó de un video al bajarlo. Siempre trae video y audio."""
+    """youtube/<id>.json and library/lk_<id>.json: what was saved about a video when downloading it. It always brings video and audio."""
     if not isinstance(d, dict):
-        raise ValueError("datos inválidos")
+        raise ValueError("invalid data")
     out = video(vid, d)
     return {**out, "video": out["video"] if _route(out.get("video")) else "", "audio": out.get("audio") or "", "id": vid}
 
 
 def library(data: dict) -> dict:
-    """library.json: los videos con un id que puede ser nombre de archivo, y las colecciones con su forma."""
+    """library.json: the videos with an id that can be a file name, and the collections with their shape."""
     videos = {k: video(k, v) for k, v in data["videos"].items() if SAFE_ID.fullmatch(k) and isinstance(v, dict)}
     colls = []
     for c in data.get("collections") if isinstance(data.get("collections"), list) else []:
@@ -77,8 +80,8 @@ def library(data: dict) -> dict:
 
 
 def _speakers(d: dict) -> dict:
-    """Las huellas de voz de cada persona (vt/speakers.py). Una persona unida a otra apunta siempre a un número menor: así
-    la búsqueda de con quién quedó nunca da vueltas."""
+    """Each person's voiceprints (vt/speakers.py). A person merged into another always points to a lower number: that way
+    the lookup of who they ended up with never goes in circles."""
     out = []
     for s in d.get("speakers") if isinstance(d.get("speakers"), list) else []:
         if (isinstance(s, dict) and _int(s.get("id")) and _int(s.get("n")) and _int(s.get("long", 1))
@@ -95,7 +98,7 @@ def _digits(k) -> bool:
 
 
 def voices(d) -> dict:
-    """voices.json: el archivo con la voz de cada persona de un video."""
+    """voices.json: the file with the voice of each person in a video."""
     return {k: {**v, "text": v["text"] if isinstance(v.get("text"), str) else "",
                 "score": v["score"] if _num(v.get("score")) else 3.0, "version": v["version"] if _int(v.get("version")) else 0}
             for k, v in (d.items() if isinstance(d, dict) else ())
@@ -109,7 +112,7 @@ def _sentences(items) -> list[dict]:
             continue
         s = dict(s)
         if not _int(s.get("id")) or s["id"] in seen:
-            s["id"] = None  # su número va en el nombre de su voz: uno que no lo es se cambia
+            s["id"] = None  # its number goes in the name of its voice: one that isn't a number gets changed
         seen.add(s["id"])
         for k, ok in (("speaker", _int), ("dub", lambda x: isinstance(x, dict)), ("alt", lambda x: isinstance(x, dict)),
                       ("takes", lambda x: isinstance(x, list) and all(isinstance(t, dict) for t in x)),
@@ -128,13 +131,13 @@ def _sentences(items) -> list[dict]:
 
 
 def transcript(data, vid: str) -> dict:
-    """La transcripción de un video: su id es siempre el del archivo que se abrió, diga lo que diga adentro."""
+    """A video's transcript: its id is always that of the file that was opened, whatever it says inside."""
     if not isinstance(data, dict):
-        raise ValueError("transcripción inválida")
+        raise ValueError("invalid transcript")
     data = {**data, "id": vid, "segments": _sentences(data.get("segments"))}
     data["covered"] = [[a, b] for a, b in (r for r in data.get("covered") or [] if isinstance(r, list) and len(r) == 2)
                        if _num(a) and _num(b)] if isinstance(data.get("covered"), list) else []
-    top = max((s["id"] for s in data["segments"]), default=0)  # next_id es el último número usado
+    top = max((s["id"] for s in data["segments"]), default=0)  # next_id is the last number used
     data["next_id"] = max(top, data["next_id"]) if _int(data.get("next_id")) else top
     for k in ("lang", "target"):
         if data.get(k) and not (isinstance(data[k], str) and LANG.fullmatch(data[k])):
@@ -152,7 +155,7 @@ def transcript(data, vid: str) -> dict:
 
 
 def people(items) -> list[dict]:
-    """Personas guardadas. Un id que no es de la app se cambia siempre por el mismo, para que siga siendo la misma persona."""
+    """Saved people. An id that isn't the app's is always changed to the same one, so it stays the same person."""
     out = []
     for p in items if isinstance(items, list) else []:
         if isinstance(p, dict) and isinstance(p.get("name"), str):
@@ -164,15 +167,16 @@ def people(items) -> list[dict]:
 
 
 def access(acc) -> dict:
-    """Quién entra a una biblioteca. Lo que no se entiende queda en privada."""
-    if not isinstance(acc, dict) or acc.get("mode") not in ("privada", "clave", "publica") or acc.get("perm") not in ("ver", "importar"):
+    """Who gets into a library. Whatever isn't understood stays private."""
+    acc = values.access(acc)
+    if not isinstance(acc, dict) or acc.get("mode") not in ("private", "password", "public") or acc.get("perm") not in ("view", "import"):
         pv = acc.get("pv") if isinstance(acc, dict) else 0
-        return {"mode": "privada", "perm": "ver", "pv": pv + 1 if _int(pv) else 1}
+        return {"mode": "private", "perm": "view", "pv": pv + 1 if _int(pv) else 1}
     return acc if _int(acc.get("pv", 0)) else {**acc, "pv": 0}
 
 
 def meta(d: dict, colors, icons, pattern) -> dict:
-    """vault.json: nombre, color, ícono, dibujo, preferencias y acceso."""
+    """vault.json: name, color, icon, drawing, preferences and access."""
     out = dict(d)
     for k, ok in (("name", lambda x: isinstance(x, str) and x.strip()), ("color", lambda x: x in colors),
                   ("icon", lambda x: x in icons), ("prefs", lambda x: isinstance(x, dict)),
@@ -181,4 +185,6 @@ def meta(d: dict, colors, icons, pattern) -> dict:
             out.pop(k)
     if out.get("access"):
         out["access"] = access(out["access"])
+    if out.get("prefs"):
+        out["prefs"] = values.prefs(out["prefs"])
     return out

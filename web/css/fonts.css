@@ -1,5 +1,5 @@
-/* Plus Jakarta Sans (interfaz), JetBrains Mono (datos, código y tiempos),
-   SIL Open Font License 1.1 (web/fonts/OFL.txt), servidas por el propio Translay: funcionan sin internet. Solo el alfabeto latino. */
+/* Plus Jakarta Sans (interface), JetBrains Mono (data, code and times),
+   SIL Open Font License 1.1 (web/fonts/OFL.txt), served by Translay itself: they work without internet. Latin alphabet only. */
 @font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/plus-jakarta-sans-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2"); }

@@ -1,5 +1,5 @@
-"""El resumen completo (vt/digest.py) y el encendido del agente (vt/agentsvc.py), sin modelos: un servidor
-falso responde el JSON que respondería el modelo."""
+"""The full summary (vt/digest.py) and switching the agent on (vt/agentsvc.py), without models: a fake
+server answers with the JSON the model would answer."""
 
 import json
 import sys
@@ -31,7 +31,7 @@ def tr(tmp_path):
     return Transcript(tmp_path / "vid00000002.json", data)
 
 
-# ------------------------------------------------------------- JSON del modelo
+# ------------------------------------------------------------- the model's JSON
 def test_json_whole():
     assert digest._json('{"a": [1, 2]}') == {"a": [1, 2]}
 
@@ -41,7 +41,7 @@ def test_json_drops_thinking():
 
 
 def test_json_repairs_cut_output():
-    # se cortó a mitad del segundo punto: queda lo completo
+    # it was cut halfway through the second point: what is complete stays
     cut = '{"sections": [{"title": "Uno", "points": [{"t": "0:01", "text": "a"}, {"t": "0:0'
     d = digest._json(cut)
     assert d["sections"][0]["points"] == [{"t": "0:01", "text": "a"}]
@@ -56,18 +56,18 @@ def test_json_garbage():
     assert digest._json("no hay json aquí") == {}
 
 
-# ------------------------------------------------------------- minutos
+# ------------------------------------------------------------- minutes
 def test_snap_by_content(tr):
     chunk = digest._lines(tr, None)
     match = {s["start"]: set(digest_terms(f"{s['text']} {s['translation']}")) for s in tr.segments}
-    # el modelo escribió 0:00 pero el punto habla del pastel de limón (1:15)
+    # the model wrote 0:00 but the point talks about the lemon cake (1:15)
     assert digest._snap("0:00", chunk, "Hornean un pastel de limón", match) == 75
 
 
 def test_snap_by_time_to_real_line(tr):
     chunk = digest._lines(tr, None)
     assert digest._snap("0:33", chunk) == 30
-    assert digest._snap("9:59", chunk) == 0      # fuera del tramo: el inicio del tramo
+    assert digest._snap("9:59", chunk) == 0      # outside the stretch: the stretch's start
     assert digest._snap("", chunk) == 0
 
 
@@ -89,7 +89,7 @@ def test_chunks_merge_short_tail():
     assert all(len(c) >= 2 for c in cs)
 
 
-# ------------------------------------------------------------- resumen completo con un modelo falso
+# ------------------------------------------------------------- full summary with a fake model
 class FakeServer:
     def __init__(self):
         self.calls = []
@@ -114,8 +114,8 @@ def test_summarize(tr):
     assert s["version"] == 2 and s["model"] == "falso"
     assert s["overview"].startswith("Un video")
     assert [c["title"] for c in s["chapters"]] == ["Instalar", "Postre"]
-    assert s["chapters"][1]["t"] == 75          # ubicado por contenido, no por el 0:00 del modelo
-    assert [t["term"] for t in s["terms"]] == ["requests"]   # sin repetidos
+    assert s["chapters"][1]["t"] == 75          # placed by content, not by the model's 0:00
+    assert [t["term"] for t in s["terms"]] == ["requests"]   # no duplicates
     assert s["takeaways"] == ["Instala requests"]
     assert {r["kind"] for r in s["resources"]} == {"command", "code"}
     assert steps[-1][0] == steps[-1][1]
@@ -132,10 +132,10 @@ def test_as_text(tr):
         assert part in txt
 
 
-# ------------------------------------------------------------- encendido
+# ------------------------------------------------------------- switching on
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Object de Windows")
 def test_server_dies_with_app():
-    """El llama-server queda atado a Translay: cerrar el job (lo que hace Windows al morir la app) lo cierra."""
+    """The llama-server is tied to Translay: closing the job (what Windows does when the app dies) closes it."""
     import subprocess
 
     from vt import llm
@@ -173,7 +173,7 @@ def test_power_off_unloads(tmp_path, monkeypatch):
             stopped.append(1)
 
     svc.server = Srv()
-    assert svc.power_state() == "encendido"
+    assert svc.power_state() == "on"
     svc.power(False)
     assert stopped and svc.server is None and svc.off
-    assert sent[-1]["type"] == "agent_power" and sent[-1]["state"] == "apagado"
+    assert sent[-1]["type"] == "agent_power" and sent[-1]["state"] == "off"

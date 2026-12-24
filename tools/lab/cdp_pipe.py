@@ -1,21 +1,20 @@
-"""Lab: hablar con un navegador tipo Chrome por un canal privado (sin puerto de red).
+"""Lab: talking to a Chrome-like browser through a private channel (without a network port).
 
-Prueba que en Windows se puede abrir Brave/Chrome/Edge con un perfil propio y
-`--remote-debugging-pipe`, pasando los dos extremos del canal con
-`--remote-debugging-io-pipes=<leer>,<escribir>`, y pedirle las cookies con
-Storage.getCookies. Mide cuánto tarda cada paso.
+Tries that on Windows you can open Brave/Chrome/Edge with its own profile and `--remote-debugging-pipe`, passing the
+two ends of the channel with `--remote-debugging-io-pipes=<read>,<write>`, and ask it for the cookies with
+Storage.getCookies. Measures how long each step takes.
 
     python tools/lab/cdp_pipe.py --browser brave --headless
 
-Resultados (2026-11-01, i5-12400, Windows 10):
-- Brave 156 y Chrome 156: conectan en 0.2-0.5 s; cierran en ~3.5 s en total.
-- Edge 156: se cierra al arrancar, incluso sin el canal ni el modo sin ventana
-  (tenía una actualización a medias); la app lo informa y ofrece otro navegador.
-- Google rechaza iniciar sesión en una ventana abierta con el canal («This browser
-  or app may not be secure»): la ventana de inicio de sesión va sin canal y las
-  cookies se leen después, sin ventana. Así funcionó con Brave.
-- Con la sesión: solo las cookies de .youtube.com (20) bastan para yt-dlp (se
-  reconoce la lista privada WL); renovar sin ventana tarda ~9 s y mantiene la sesión.
+Results (2026-11-01, i5-12400, Windows 10):
+- Brave 156 and Chrome 156: connect in 0.2-0.5 s; close in ~3.5 s in total.
+- Edge 156: closes on startup, even without the channel or the windowless mode
+  (it had a half-done update); the app reports it and offers another browser.
+- Google refuses to sign in on a window opened with the channel («This browser
+  or app may not be secure»): the sign-in window goes without a channel and the
+  cookies are read afterwards, without a window. It worked this way with Brave.
+- With the session: only the .youtube.com cookies (20) are enough for yt-dlp (the
+  private WL list is recognized); renewing without a window takes ~9 s and keeps the session.
 """
 
 import argparse
@@ -40,12 +39,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--browser", default="brave", choices=EXES)
     ap.add_argument("--headless", action="store_true")
-    ap.add_argument("--exe", help="ruta del ejecutable (por defecto, la instalada)")
+    ap.add_argument("--exe", help="path of the executable (by default, the installed one)")
     ap.add_argument("--url", default="https://www.youtube.com/robots.txt")
     a = ap.parse_args()
     exe = a.exe or next(p for p in EXES[a.browser] if Path(p).exists())
     prof = Path(tempfile.mkdtemp(prefix="vt-lab-"))
-    # navegador lee de r_in y escribe en w_out
+    # browser reads from r_in and writes to w_out
     r_in, w_in = os.pipe()
     r_out, w_out = os.pipe()
     h_read, h_write = msvcrt.get_osfhandle(r_in), msvcrt.get_osfhandle(w_out)
@@ -69,7 +68,7 @@ def main():
             while b"\0" not in buf:
                 chunk = os.read(r_out, 65536)
                 if not chunk:
-                    raise EOFError("el navegador cerró el canal")
+                    raise EOFError("the browser closed the channel")
                 buf += chunk
             msg, buf = buf.split(b"\0", 1)
             m = json.loads(msg)
@@ -78,16 +77,16 @@ def main():
 
     try:
         v = call(1, "Browser.getVersion")
-        print(f"conectado en {time.time() - t0:.2f}s: {v['result']['product']}")
+        print(f"connected in {time.time() - t0:.2f}s: {v['result']['product']}")
         time.sleep(3)
         c = call(2, "Storage.getCookies")
         cookies = c["result"]["cookies"]
-        print(f"cookies: {len(cookies)} ({sorted({x['domain'] for x in cookies})}) en {time.time() - t0:.2f}s")
+        print(f"cookies: {len(cookies)} ({sorted({x['domain'] for x in cookies})}) in {time.time() - t0:.2f}s")
         call(3, "Browser.close")
     finally:
         p.wait(timeout=15)
         shutil.rmtree(prof, ignore_errors=True)
-    print(f"cerrado en {time.time() - t0:.2f}s")
+    print(f"closed in {time.time() - t0:.2f}s")
 
 
 if __name__ == "__main__":

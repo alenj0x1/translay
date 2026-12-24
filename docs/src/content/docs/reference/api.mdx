@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import api from "../../../data/api.json";
+import { code } from "../../../components/code";
 import exp from "../../../data/exports.json";
 
 Base: `http://<host>:8765`. Authentication, permissions and examples: [REST API](../../integrations/api/).
@@ -17,7 +18,7 @@ Base: `http://<host>:8765`. Authentication, permissions and examples: [REST API]
       <tr>
         <td><code>{r.method}</code></td>
         <td><code>{r.path}</code></td>
-        <td>{r.notes}</td>
+        <td set:html={code(r.notes)} />
       </tr>
     ))}
   </tbody>
@@ -44,4 +45,4 @@ Values for `kinds` in `POST /api/v1/exports`:
 | `POST` | `/api/auth/logout` | — |
 | `GET` | `/api/auth/me` | — returns `{owner, perms, local}` |
 
-The route table comes from the docstring of `vt/api.py`: when you add a route, document it there.
+The route table comes from `ROUTES` in `vt/api.py`: when you add a route, describe it there.

@@ -1,14 +1,14 @@
-"""Traducción fiel: el modelo local revisa cada traducción con lo que se dijo antes (pasada final, vt/fit.Fitter).
+"""Faithful translation: the local model reviews each translation with what was said before (final pass, vt/fit.Fitter).
 
-El traductor rápido (Opus-MT, MADLAD) traduce frase por frase y sin contexto: eso permite ver el video mientras se
-procesa, pero cambia el sentido (tools/lab/mt_fidelity.py, 112 frases reales de 5 videos calificadas a ciegas:
-22 % con un error de sentido: un apodo traducido como palabra, «PRs» como «relaciones públicas», «ship» como
-«enviar», una negación perdida). Al terminar el video, el modelo del agente (Gemma 4 E4B) lee el título, las tres
-frases anteriores, la frase y el borrador, revisa primero qué está mal y corrige solo eso. En el lab, los errores de
-sentido bajaron de 22 % a 5 % y las frases con el sentido completo subieron de 65 % a 85 %.
+The fast translator (Opus-MT, MADLAD) translates sentence by sentence and without context: that lets you watch the video
+while it's processed, but it changes the meaning (tools/lab/mt_fidelity.py, 112 real sentences from 5 videos rated
+blind: 22% with a meaning error: a nickname translated as a word, «PRs» as «relaciones públicas», «ship» as
+«enviar», a lost negation). When the video finishes, the agent's model (Gemma 4 E4B) reads the title, the three
+previous sentences, the sentence and the draft, first checks what's wrong and fixes only that. In the lab, meaning
+errors dropped from 22% to 5% and sentences with the full meaning rose from 65% to 85%.
 
-El borrador queda en `seg["rev"]["draft"]`; una frase corregida a mano nunca se revisa, y una traducción nueva
-(otro traductor, el glosario) borra la revisión (vt/store.py).
+The draft stays in `seg["rev"]["draft"]`; a sentence corrected by hand is never reviewed, and a new translation
+(another translator, the glossary) erases the review (vt/store.py).
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 CONTEXT = 3
-AFTER = 1  # la frase siguiente (menos si esta quedó cortada, ver is_cut): aclara una palabra mal oída («Jack's leader» → la siguiente dice «Java User Group»)
+AFTER = 1  # the next sentence (unless this one was cut off, see is_cut): helps with a misheard word («Jack's leader» → next says «Java User Group»)
 _LANGS = {"es": "Latin American Spanish", "pt": "Brazilian Portuguese", "en": "English", "ja": "Japanese",
           "ko": "Korean", "it": "Italian"}
 RULES = ("Keep names of people, nicknames, companies, products, models and code exactly as in the source; never "
@@ -25,11 +25,11 @@ RULES = ("Keep names of people, nicknames, companies, products, models and code 
          "and the audience or the viewers of the video or the live stream («if you're watching this», «if you "
          "can't attend», «for those of you», «let us know», «we'll show you», «subscribe»). Keep every idea of the "
          "source: do not drop, add or soften anything.")
-# «tú» a secas convertía «all of you» en «a ti» y «listeners» en «ti»; y sin ejemplos del público, «if you're watching
-# this» y «if you aren't able to attend» de un en vivo quedaban en singular (tools/lab/address.py)
+# a bare «tú» turned «all of you» into «a ti» and «listeners» into «ti»; and without audience examples, «if you're watching
+# this» and «if you aren't able to attend» from a live stream stayed in the singular (tools/lab/address.py)
 _YOU = {"es": ("tú", "ustedes"), "pt": ("você", "vocês")}
-PLURAL = _YOU  # idiomas de destino con un trato plural que el paso de trato sabe pedir
-# variante de cada idioma (tools/lab/final_check.py: «Vale», «al cien por cien», «personas que están molestos»)
+PLURAL = _YOU  # target languages with a plural form of address that the address step knows how to request
+# variant of each language (tools/lab/final_check.py: «Vale», «al cien por cien», «personas que están molestos»)  language-guard: ok
 LANG_RULES = {"es": "Use neutral Latin American Spanish, never words only used in Spain (vale as «okay», cien por "
                     "cien, coger, ordenador, móvil) and never vosotros or its forms (os, contaros, vuestro). Check "
                     "gender and number agreement and object pronouns («que te ayude a ti», not «que ayude a ti»).",
@@ -38,8 +38,8 @@ LANG_RULES = {"es": "Use neutral Latin American Spanish, never words only used i
 
 def prompt(title: str, before: list[str], src: str, draft: str, src_lang: str, lang: str,
            after: list[str] | None = None, names: list[str] | None = None) -> list[dict]:
-    """names: los nombres del video (vt/names.py): un nombre mal oído que suena como uno de ellos se escribe como en
-    la lista («Omnigens» → Omnigent, «Potato» → poteto). Sin nombres, el prompt es el de siempre."""
+    """names: the video's names (vt/names.py): a misheard name that sounds like one of them is written as in
+    the list («Omnigens» → Omnigent, «Potato» → poteto). Without names, the prompt is the usual one."""
     name, sname = _LANGS.get(lang, lang), _LANGS.get(src_lang, src_lang)
     ctx = "\n".join(f"- {b}" for b in before)
     nxt = "".join(f"\nNext sentence (context only, do not translate it): {a}" for a in after or [])
@@ -58,17 +58,17 @@ def prompt(title: str, before: list[str], src: str, draft: str, src_lang: str, l
     return [{"role": "user", "content": text}]
 
 
-# Trato: la revisión casi nunca corregía un «tú» del borrador dicho al público («if you're watching this», «if you
-# can't attend», «let us take you»): un paso aparte pregunta a quién le habla y, si es a varios, pasa la frase a plural
-# (tools/lab/address.py).
+# Form of address: the review almost never fixed a «tú» in the draft said to the audience («if you're watching this»,
+# «if you can't attend», «let us take you»): a separate step asks who is being spoken to and, if it's several, moves the
+# sentence to the plural (tools/lab/address.py).
 _YOU_EN = re.compile(r"\b(you|your|yours|yourself|yourselves)\b", re.I)
 
 
-# muletillas y fórmulas que no le hablan a nadie en particular: «you know» en una charla de dos quedaba «ya saben»
+# filler words and formulas that don't speak to anyone in particular: «you know» in a two-person talk ended up «ya saben»
 _FILLER = re.compile(r"\b(you know|you see|mind you|if you will|thank you|see you)\b", re.I)
-# A quién le habla lo dice el inglés, no solo el modelo: también responde GROUP al «you» general de quien explica algo
-# («if you want to use TypeScript, you should…»), y pasarlo a plural dejaba a la misma persona entre «tú» y «ustedes»
-# (en 10 personas de 7 videos, la forma que más usa cada una cubría el 69 % de sus frases; ahora el 88 %).
+# Who is being spoken to is decided by the English, not just the model: it also answers GROUP to the generic «you» of
+# someone explaining («if you want to use TypeScript, you should…»), and moving it to plural left the same person between
+# «tú» and «ustedes» (in 10 people from 7 videos, each one's most used form covered 69% of their sentences; now 88%).
 _SEVERAL = re.compile(r"\b(you guys|y'all|you folks|(?:all|each|many|some|those|both|most|any|none) of you|yourselves)\b",
                       re.I)
 _MAYBE = re.compile(r"\b(you all|you two|guys|folks|everyone|everybody|ladies and gentlemen|watching|tuning in|tune in|"
@@ -77,8 +77,8 @@ _MAYBE = re.compile(r"\b(you all|you two|guys|folks|everyone|everybody|ladies an
 
 
 def several(src: str) -> str:
-    """¿La frase le habla a varios? "yes": lo dice sin dudas («you guys», «those of you»); "ask": puede ser al público
-    («if you're watching this»), se le pregunta al modelo; "": a una persona o a cualquiera, queda en «tú»."""
+    """Does the sentence speak to several people? "yes": it says so without doubt («you guys», «those of you»); "ask": it
+    may be to the audience («if you're watching this»), the model is asked; "": to one person or anyone, stays as «tú»."""
     if _SEVERAL.search(src):
         return "yes"
     return "ask" if _MAYBE.search(src) and _YOU_EN.search(_FILLER.sub(" ", src)) else ""
@@ -110,38 +110,38 @@ def _words(t: str) -> list[str]:
 
 
 def _agree(o: str, n: str) -> bool:
-    """Un par que solo concuerda con el paso a plural: el pronombre pegado al verbo («basándote» → «basándose»,
-    «imagínate» → «imagínense») o el adjetivo («abrumado» → «abrumados»)."""
+    """A pair that only agrees with the move to plural: the pronoun attached to the verb («basándote» → «basándose»,
+    «imagínate» → «imagínense») or the adjective («abrumado» → «abrumados»)."""  # language-guard: ok
     if len(o) > 4 and o.endswith("te") and n in (o[:-2] + "se", o[:-3] + "anse", o[:-3] + "ense"):
         return True
     return len(o) >= 4 and n == o + "s" and not o.endswith("s")
 
 
 def plural_only(old: str, new: str) -> bool:
-    """La reescritura a plural cambió solo lo que le habla al oyente. En una charla, «I was creating skills… I was
-    finding it difficult» pasó de «estaba creando… me resultaba» a «estaban creando… les resultaba»: cambió quién
-    hace qué. Cada palabra cambiada del original tiene que ser de segunda persona (tú, te, tu…, o un verbo como
-    puedes, sabes, mira) y cada palabra nueva, su plural (pueden, saben, miren, ustedes, les, su…)."""
+    """The plural rewrite changed only what speaks to the listener. In a talk, «I was creating skills… I was
+    finding it difficult» went from «estaba creando… me resultaba» to «estaban creando… les resultaba»: it changed who
+    does what. Each changed word of the original has to be second person (tú, te, tu…, or a verb like
+    puedes, sabes, mira) and each new word, its plural (pueden, saben, miren, ustedes, les, su…)."""
     import difflib
 
     a, b = _words(old), _words(new)
 
     def second(w: str) -> bool:
-        # «des», «vas», «das»; «estamos» no: es «nosotros»
+        # «des», «vas», «das»; «estamos» no: it's «nosotros»
         return w in _SECOND or (len(w) >= 3 and w.endswith("s") and not w.endswith("mos"))
 
     def plural(w: str, like: str | None) -> bool:
         if w in _PLURAL_WORDS:
             return True
         return (w.endswith(("n", "nse", "nme", "nlo", "nla", "nles", "nnos")) and
-                (like is None or w[:2] == like[:2]))  # «des» → «den»: la raíz puede cambiar en la tercera letra
+                (like is None or w[:2] == like[:2]))  # «des» → «den»: the stem can change at the third letter
 
-    spoke = False  # «eficiente» → «eficientes» sola no es hablarle a nadie: tiene que cambiar algo de «tú»
+    spoke = False  # «eficiente» → «eficientes» alone isn't speaking to anyone: something from «tú» has to change
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
         olds, news = a[i1:i2], b[j1:j2]
-        if len(olds) == len(news):  # palabra por palabra: las que solo concuerdan no cuentan en contra
+        if len(olds) == len(news):  # word by word: those that only agree don't count against it
             spoke = spoke or any(o.endswith("te") and _agree(o, n) and n != o + "s" for o, n in zip(olds, news))
             left = [(o, n) for o, n in zip(olds, news) if not _agree(o, n)]
             olds, news = [o for o, _ in left], [n for _, n in left]
@@ -169,23 +169,23 @@ def plural_prompt(src: str, text: str, lang: str) -> list[dict]:
 
 
 def is_cut(src: str) -> bool:
-    """¿El reconocimiento cortó la frase antes de terminar? (sin punto final: sigue en la próxima)
+    """Did recognition cut the sentence before it ended? (no final period: it continues in the next one)
 
-    A una frase cortada no se le muestra la siguiente: el modelo la completaba con lo que venía después, la idea se
-    decía dos veces y la voz ya no cabía (en una entrevista de 70 min, retrasos de hasta 50 s). De 30 frases así, 27
-    crecían; sin la siguiente, 2, y avisándole que estaba cortada, 8 (tools/lab/revise_cut.py)."""
+    A cut sentence isn't shown the next one: the model completed it with what came after, the idea was
+    said twice and the voice no longer fit (in a 70 min interview, delays of up to 50 s). Of 30 such sentences, 27
+    grew; without the next one, 2, and telling it the sentence was cut, 8 (tools/lab/revise_cut.py)."""
     return not re.search(r"[.?!…。？！][\"'”»)\]]*$", src.strip())
 
 
 def spilled(new: str, draft: str, next_draft: str) -> int:
-    """Cuántas palabras con peso agregó la revisión que no estaban en el borrador y sí en el de la frase siguiente."""
+    """How many content words the review added that weren't in the draft and are in the next sentence's."""
     def heavy(t: str) -> set[str]:
         return {w for w in _words(t) if len(w) > 3}
     return len((heavy(new) - heavy(draft)) & heavy(next_draft))
 
 
 def clean(answer: str, draft: str) -> str | None:
-    """La revisión, o None si no sirve (vacía, una explicación en vez de la frase, o de un largo que no corresponde)."""
+    """The review, or None if it's no good (empty, an explanation instead of the sentence, or of a length that doesn't fit)."""
     lines = [x.strip() for x in (answer or "").strip().splitlines() if x.strip()]
     if not lines:
         return None

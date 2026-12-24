@@ -1,17 +1,17 @@
 /* =====================================================================
-   Controles de formulario (todos con el mismo alto, relleno y foco)
-   .segs > .seg(.on)    opciones excluyentes: un grupo con la elegida resaltada
-   .switch(.on) > i     interruptor sí / no
-   .lang > button(.on)  conmutador compacto (ES / EN)
-   .field               campo píldora con ícono y botón dentro
-   .input               campo suelto
-   textarea.area        texto largo
-   .select              lista desplegable
-   input.check          casilla
-   .swatch              muestra de color
+   Form controls (all with the same height, fill and focus)
+   .segs > .seg(.on)    exclusive options: a group with the chosen one highlighted
+   .switch(.on) > i     yes / no switch
+   .lang > button(.on)  compact toggle (ES / EN)
+   .field               pill field with an icon and a button inside
+   .input               standalone field
+   textarea.area        long text
+   .select              dropdown list
+   input.check          checkbox
+   .swatch              color swatch
    ===================================================================== */
 
-/* campos sin relleno: el fondo de su contenedor y una línea fina; al enfocar solo se marca un poco la línea */
+/* fields without fill: their container's background and a thin line; on focus the line is only slightly marked */
 .input, .select, .area, .field {
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); outline: 0;
   box-shadow: inset 0 0 0 1px var(--line-strong); transition: box-shadow .15s;
@@ -33,14 +33,14 @@
 .area { width: 100%; resize: none; padding: var(--s3); font: 500 var(--fs-md)/1.55 var(--font); }
 .inline-form { display: flex; gap: var(--s2); }
 
-/* campo píldora: ícono · texto · botón */
+/* pill field: icon · text · button */
 .field { position: relative; display: flex; align-items: center; gap: var(--s2); min-width: 0; height: var(--h-md); padding: 0 4px 0 var(--s3); border-radius: var(--r-pill); }
 .field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: 500 var(--fs-md)/1 var(--font); color: var(--fg); }
 .field > svg { flex: none; width: 16px; height: 16px; color: var(--fg-muted); }
 .field:focus-within > svg { color: var(--fg); }
 .field > .btn { flex: none; }
 
-/* grupo de opciones: una pista con la elegida resaltada */
+/* option group: a track with the chosen one highlighted */
 .segs { display: inline-flex; flex-wrap: wrap; gap: 2px; justify-self: start; align-self: start; max-width: 100%; padding: 3px; border-radius: var(--r-pill); background: var(--surface-2); }
 .seg {
   display: inline-flex; align-items: center; gap: 6px; height: var(--h-xs); padding: 0 var(--s3);
@@ -48,10 +48,10 @@
   font: 600 var(--fs-sm)/1 var(--font); cursor: pointer; transition: background-color .15s, color .15s;
 }
 .seg:hover { color: var(--fg); }
-/* la elegida se marca solo con su tono: sin anillo ni sombra (2026-11-14) */
+/* the chosen one is marked only by its tone: no ring or shadow (2026-11-14) */
 .seg.on, .seg.on:hover { background: var(--sel); color: var(--fg); box-shadow: none; }
 .seg svg { flex: none; width: 14px; height: 14px; }
-/* la elegida como píldora que se desliza (web/js/ui.js · placePill): las opciones quedan encima */
+/* the chosen one as a sliding pill (web/js/ui.js · placePill): the options stay on top */
 .segs, .side-tabs, .lang { position: relative; }
 :is(.segs, .side-tabs, .lang).has-pill > :not(.seg-pill) { position: relative; z-index: 1; }
 :is(.segs, .side-tabs, .lang).has-pill > .on, :is(.segs, .side-tabs, .lang).has-pill > .on:hover { background: transparent; box-shadow: none; }
@@ -63,20 +63,20 @@
 .segs.wrapped.has-pill > .seg.on { background: var(--sel); }
 @media (prefers-reduced-motion: reduce) { .seg-pill { transition: none; } }
 label.seg { display: inline-flex; }
-/* el grupo no cabe en una fila (web/js/ui.js lo marca): una opción por fila, como una
-   lista a todo el ancho, en vez de una píldora deforme con filas desparejas */
+/* the group doesn't fit in one row (web/js/ui.js marks it): one option per row, like a
+   full-width list, instead of a misshapen pill with uneven rows */
 .segs.wrapped { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; border-radius: var(--r-md); }
 .segs.wrapped > .seg { justify-content: flex-start; border-radius: var(--r-sm); }
 
-/* interruptor */
+/* switch */
 .switch { position: relative; flex: none; width: 44px; height: 24px; padding: 0; border: 0; border-radius: var(--r-pill); cursor: pointer;
   background: var(--surface-3); transition: background-color .2s; }
 .switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
 .switch.on { background: var(--accent); }
 .switch.on i { transform: translateX(20px); background: var(--on-accent); }
-/* oscuro: el tono gris de la opción elegida (.seg.on), no el acento casi blanco que encandila;
-   apagado, la perilla atenuada; encendido, en el color del texto. Con el color de la
-   biblioteca (Preferencias › Apariencia), encendido usa ese color como los botones */
+/* dark: the gray tone of the chosen option (.seg.on), not the almost white accent that glares;
+   off, the knob dimmed; on, in the text color. With the library's color
+   (Preferences › Appearance), on uses that color like the buttons */
 [data-theme="dark"] .switch i { background: var(--fg-muted); }
 [data-theme="dark"]:not([data-lib-accent]) .switch.on { background: var(--sel); }
 [data-theme="dark"]:not([data-lib-accent]) .switch.on i { background: var(--fg); }
@@ -90,7 +90,7 @@ label.seg { display: inline-flex; }
 }
 .lang button.on { background: var(--sel); color: var(--fg); }
 
-/* casillas y opciones: propias, no las del sistema */
+/* checkboxes and options: our own, not the system's */
 input[type="checkbox"]:not(.pick), input[type="radio"] {
   position: relative; flex: none; width: 18px; height: 18px; margin: 0; appearance: none; -webkit-appearance: none;
   border-radius: 5px; background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer;
@@ -109,7 +109,7 @@ input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .45; cu
 .swatch { flex: none; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line-strong);
   background: linear-gradient(135deg, var(--bg) 0 50%, var(--primary) 50% 100%); }
 
-/* lista desplegable propia (web/js/menu.js · dropdown): el <select> queda oculto con el valor */
+/* our own dropdown list (web/js/menu.js · dropdown): the <select> stays hidden holding the value */
 select.native { display: none !important; }
 .dd {
   display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: var(--h-md); padding: 0 var(--s3);
@@ -123,9 +123,9 @@ select.native { display: none !important; }
 .dd.open .chev { transform: rotate(180deg); }
 .dd > svg:first-child { flex: none; width: 16px; height: 16px; color: var(--fg-muted); }
 
-/* oscuro (2026-11-14): sin bordes ni grises claros. Los campos, con el gris oscuro de lo activo y sin línea (como la
-   caja de preguntas del agente); los grupos de opciones y pestañas, sin fondo y con la elegida en ese mismo gris
-   (como «Inicio» en la barra lateral) */
+/* dark (2026-11-14): no borders or light grays. Fields, with the dark gray of what is active and no line (like the
+   agent's question box); option groups and tabs, no background and the chosen one in that same gray
+   (like «Home» in the sidebar) */
 [data-theme="dark"] .input, [data-theme="dark"] .select, [data-theme="dark"] .area, [data-theme="dark"] .field {
   background: var(--surface-2); box-shadow: none; }
 [data-theme="dark"] .input:focus, [data-theme="dark"] .select:focus, [data-theme="dark"] .area:focus,

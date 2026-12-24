@@ -1,11 +1,11 @@
 "use strict";
-// Translay: el logo y las escenas del inicio toman el color del tema.
-//   themeTone()        tono (0–360) del color de énfasis y si el tema es oscuro
-//   tonePalette(tone)  los colores de las escenas: pastel en claro, pastel intenso en oscuro
-//   wordmark(box, px)  el logo: una onda de voz y «translay»
-// Lo que se anima se detiene con la pestaña oculta y con «reducir movimiento» queda quieto.
+// Translay: the logo and the home scenes take the theme's color.
+//   themeTone()        tone (0–360) of the accent color and whether the theme is dark
+//   tonePalette(tone)  the colors of the scenes: pastel in light, intense pastel in dark
+//   wordmark(box, px)  the logo: a voice wave and “translay”
+// What is animated stops with the tab hidden, and with "reduce motion" it stays still.
 
-const BRAND_HUE = 265;  // violeta: el tono propio de Translay cuando el énfasis es el del tema (neutro)
+const BRAND_HUE = 265;  // violet: Translay's own tone when the accent is the theme's (neutral)
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function hexHue(hex) {
@@ -13,7 +13,7 @@ function hexHue(hex) {
   if (!m) return null;
   const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255);
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  if (d < 0.08) return null;  // casi gris: sin tono propio
+  if (d < 0.08) return null;  // almost gray: no tone of its own
   const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return (h * 60 + 360) % 360;
 }
@@ -36,36 +36,36 @@ function tonePalette({ h, dark }) {
         cool: `hsl(${h - 40},50%,64%)` };
 }
 
-// un bucle de animación para todo lo de la marca: ~30 cuadros por segundo, quieto si no se ve
+// one animation loop for all the brand items: ~30 frames per second, still if not seen
 const brandLoops = new Set();
 let brandLast = 0;
 let brandRaf = 0;
 function brandTick(ms) {
-  brandRaf = brandLoops.size ? requestAnimationFrame(brandTick) : 0;  // sin nada animado, el bucle se detiene
+  brandRaf = brandLoops.size ? requestAnimationFrame(brandTick) : 0;  // with nothing animated, the loop stops
   if (document.hidden || ms - brandLast < 33) return;
   brandLast = ms;
   for (const f of brandLoops) {
     if (!f.alive()) { brandLoops.delete(f); continue; }
-    try { f(ms / 1000); } catch (e) { brandLoops.delete(f); console.error(e); }  // una que falla no frena a las demás
+    try { f(ms / 1000); } catch (e) { brandLoops.delete(f); console.error(e); }  // one that fails doesn't hold back the others
   }
 }
 function brandLoop(draw, alive) {
   draw.alive = alive;
-  if (reduceMotion.matches) { draw(4); return; }  // quieto: un cuadro
+  if (reduceMotion.matches) { draw(4); return; }  // still: one frame
   brandLoops.add(draw);
   if (!brandRaf) brandRaf = requestAnimationFrame(brandTick);
 }
 
-/* ------------------------------------------------------------ el logo
-   Una onda de voz (las barras de una voz hablando, centradas en el alto del texto) y «translay» en la letra de la app.
-   Las barras van en el color del tema (.wordmark .wave en layout.css); el texto, en el color del texto. */
-const WAVE = [0.44, 0.84, 0.6, 1, 0.44];  // alto de cada barra, en alto de las letras altas (t, l)
+/* ------------------------------------------------------------ the logo
+   A voice wave (the bars of a voice speaking, centered on the text's height) and “translay” in the app's typeface.
+   The bars use the theme color (.wordmark .wave in layout.css); the text, the text color. */
+const WAVE = [0.44, 0.84, 0.6, 1, 0.44];  // height of each bar, in heights of the tall letters (t, l)
 
 function wordmark(box, px = 26) {
   const NS = "http://www.w3.org/2000/svg";
   const build = () => {
-    const asc = px * 0.72;              // alto de las letras altas (t, l) en Plus Jakarta Sans
-    const base = px * 0.98, mid = base - asc / 2;  // la onda, centrada con el texto en Y
+    const asc = px * 0.72;              // height of the tall letters (t, l) in Plus Jakarta Sans
+    const base = px * 0.98, mid = base - asc / 2;  // the wave, centered with the text in Y
     const bw = px * 0.13, gap = px * 0.08;
     const waveW = WAVE.length * bw + (WAVE.length - 1) * gap;
     const svg = document.createElementNS(NS, "svg");

@@ -1,52 +1,12 @@
-"""API HTTP (JSON) para integrar el traductor con otras apps, inicio de sesión y red local.
+"""HTTP API (JSON) to integrate the translator with other apps, sign-in and local network.
 
-Autenticación: Authorization: Bearer vt_…  (Ajustes → Acceso y API → Claves).
-Una clave sirve para todas las bibliotecas o para una; "lectura" o "escritura".
-Desde este mismo equipo, sin clave, la API responde como al dueño.
+Authentication: Authorization: Bearer vt_…  (Settings → Access and API → Keys).
+A key works for all libraries or for one; read or write.
+From this same computer, without a key, the API answers as it would to the owner.
 
-  GET    /api/v1                                  esta lista
-  GET    /api/v1/events                           eventos de los webhooks
-  GET    /api/v1/libraries                        bibliotecas
-  GET    /api/v1/libraries/{lib}                  una biblioteca
-  GET    /api/v1/libraries/{lib}/videos           ?collection=&limit=&offset=
-  GET    /api/v1/libraries/{lib}/collections
-  GET    /api/v1/libraries/{lib}/search?q=        en las transcripciones
-  POST   /api/v1/libraries/{lib}/import           {"urls": [...], "mode": "traducir|descargar", "priority": false,
-                                                   "lang": "auto|en|pt|it|ja|ko|es", "task": "translate|transcribe"}
-                                                   YouTube o Dropbox; lang "auto" (por defecto): se detecta;
-                                                   task: traducir y doblar, o solo transcribir (si falta, lo
-                                                   que está en el idioma propio de Ajustes solo se transcribe)
-  GET    /api/v1/libraries/{lib}/glossary         ·  PUT {"entries": [{"src", "dst"}]}
-  GET    /api/v1/videos/{id}                      datos (idioma y modo incluidos), avance y estado en la cola
-  PATCH  /api/v1/videos/{id}                      {"title": "…"}  le cambia el nombre
-  GET    /api/v1/videos/{id}/transcript           frases en su idioma (text) y traducidas (translation)
-  GET    /api/v1/videos/{id}/screen-text          texto escrito en el video: items [{start, end, box (x, y, w, h en
-                                           fracción del cuadro), kind (text, comment, code, command, link, email, handle, ui),
-                                           text, translation, bg, fg}], done
-  GET    /api/v1/videos/{id}/context?position=    todo el video en Markdown para un agente: datos, resumen,
-                                           transcripción con hora y persona, traducción y lo escrito en
-                                           pantalla; position (segundos) dice hasta dónde se vio
-  GET    /api/v1/videos/{id}/subtitles?lang=es  SRT: es (traducción) | orig o el código del idioma del video
-  GET    /api/v1/videos/{id}/summary              resumen: overview (de qué se trató), points [{t, text}], model,
-                                                   y state si se está haciendo (en cola, descargando, resumiendo)
-  POST   /api/v1/videos/{id}/summary              {"force": false}  lo pide (a la cola del resumen); force lo rehace
-  DELETE /api/v1/videos/{id}                      lo borra con sus archivos
-  GET    /api/v1/queue?library=                   cola
-  POST   /api/v1/queue                            {"video": id, "priority": false}
-  DELETE /api/v1/queue/{id}
-  POST   /api/v1/queue/pause  ·  /queue/resume    detiene o reanuda procesamiento y descargas (clave para todas las bibliotecas)
-  POST   /api/v1/exports                          {"videos": [...], "kinds": ["es_video", "srt_es", …],
-                                                   (también txt_es, txt_orig y summary: texto y resumen)
-                                                   "audio": "m4a|mp3|opus", "quality": "alta|media|liviana",
-                                                   "video": "original|480p|360p",
-                                                   "layout": "flat|channel|collection|playlist|folder",
-                                                   "folder": "nombre", "dest": "D:/Exportado"}  formato y calidad del
-                                                   audio, altura del video, carpetas del .zip («folder»: todo en
-                                                   una con ese nombre) y, solo el dueño desde este equipo, una carpeta
-                                                   donde dejar el resultado (sin «dest», se descarga)
-  GET    /api/v1/exports/{id}                     estado y enlace de descarga
+The routes are in ROUTES: `GET /api/v1`, web/api.html and the documentation table come from there.
 
-Inicio de sesión (la vista): POST /api/auth/login {password, vault?} · POST /api/auth/logout · GET /api/auth/me
+Sign-in (the interface): POST /api/auth/login {password, vault?} · POST /api/auth/logout · GET /api/auth/me
 """
 
 import asyncio
@@ -55,15 +15,71 @@ import re
 import socket
 import time
 
-from . import events, jsonio, langs
+from . import events, i18n, jsonio, langs, values
 from .auth import is_local
 from .exporter import KINDS, srt
 
+# method, path and what it does; the description goes through the language catalog (vt/i18n.py)
+ROUTES = [
+    ("GET", "/api/v1", "This list"),
+    ("GET", "/api/v1/events", "Webhook events"),
+    ("GET", "/api/v1/libraries", "Libraries the key can see"),
+    ("GET", "/api/v1/libraries/{lib}", "One library"),
+    ("GET", "/api/v1/libraries/{lib}/videos", "Its videos. `?collection=`, `limit` and `offset`"),
+    ("GET", "/api/v1/libraries/{lib}/collections", "Collections, playlists, channels and categories"),
+    ("GET", "/api/v1/libraries/{lib}/search?q=", "Searches transcripts, translations and comments"),
+    ("POST", "/api/v1/libraries/{lib}/import",
+     "Adds YouTube videos and playlists or Dropbox videos. `{\"urls\": […], \"mode\": \"translate|download\", "
+     "\"lang\": \"auto|en|pt|it|ja|ko|es\", \"task\": \"translate|transcribe\", \"priority\": false}`"),
+    ("GET", "/api/v1/libraries/{lib}/glossary", "The glossary entries"),
+    ("PUT", "/api/v1/libraries/{lib}/glossary", "Replaces the glossary. `{\"entries\": [{\"src\": \"…\", \"dst\": "
+                                                "\"…\"}]}`"),
+    ("GET", "/api/v1/videos/{id}", "Details (including language and mode), progress and state in the queue"),
+    ("PATCH", "/api/v1/videos/{id}", "Renames it. `{\"title\": \"…\"}`"),
+    ("DELETE", "/api/v1/videos/{id}", "Deletes the video with its files"),
+    ("GET", "/api/v1/videos/{id}/transcript",
+     "Sentences in their language (`text`) and translated (`translation`), with speaker and comments"),
+    ("GET", "/api/v1/videos/{id}/screen-text",
+     "Text written in the video, with its place in the frame, kind, translation and colors"),
+    ("GET", "/api/v1/videos/{id}/context?position=",
+     "The whole video in Markdown for an agent: details, summary, transcript, translation and on-screen text. "
+     "`position` (seconds) says how far it was watched"),
+    ("GET", "/api/v1/videos/{id}/subtitles?lang=",
+     "SRT subtitles: the target language code for the translation, or `orig`"),
+    ("GET", "/api/v1/videos/{id}/summary",
+     "The summary (`overview`, `points`, `model`) and its state while it is being made"),
+    ("POST", "/api/v1/videos/{id}/summary", "Requests it. `{\"force\": true}` makes it again"),
+    ("GET", "/api/v1/queue?library=", "The queue"),
+    ("POST", "/api/v1/queue", "Adds a video to the queue. `{\"video\": \"…\", \"priority\": false}`"),
+    ("DELETE", "/api/v1/queue/{id}", "Removes it from the queue"),
+    ("POST", "/api/v1/queue/pause",
+     "Stops processing and downloads (write key for all libraries)"),
+    ("POST", "/api/v1/queue/resume", "Resumes them"),
+    ("POST", "/api/v1/exports",
+     "Exports. `{\"videos\": […], \"kinds\": […], \"name\": \"…\", \"audio\": \"m4a|mp3|opus\", \"quality\": "
+     "\"high|medium|low\", \"video\": \"original|480p|360p\", \"layout\": "
+     "\"flat|channel|collection|playlist|folder\", \"folder\": \"…\"}`. The owner, from this computer, can leave it "
+     "in a folder with `dest`"),
+    ("GET", "/api/v1/exports/{id}", "State and, when finished, `url` to download"),
+]
 COOKIE = "vt_s"
 
 
+def _library(info: dict, acc) -> dict:
+    """A library: its owner also sees where it is and who gets in (`visibility`; `access` keeps the words from before)."""
+    if not acc.owner:
+        return {k: v for k, v in info.items() if k not in ("path", "access")}
+    a = info["access"]
+    return {**info, "visibility": a["mode"], "access": {**a, "mode": values.old(a["mode"]), "perm": values.old(a["perm"])}}
+
+
+def _status(j: dict | None, old=values.old) -> dict | None:
+    """The same job with its state in `status`; `state` keeps the word it had before 1.20 (vt/values.py)."""
+    return j and {**j, "status": j.get("state"), "state": old(j.get("state"))}
+
+
 class CollectorWS:
-    """WebSocket de mentira: la API reutiliza la lógica de la sesión y junta sus respuestas."""
+    """Fake WebSocket: the API reuses the session logic and collects its replies."""
 
     def __init__(self):
         self.msgs: list[dict] = []
@@ -77,7 +93,7 @@ class CollectorWS:
 
 
 class Admin:
-    """Acceso, claves, webhooks y red local (lo que el dueño maneja en Ajustes)."""
+    """Access, keys, webhooks and local network (what the owner manages in Settings)."""
 
     def __init__(self, auth, hooks, port: int):
         self.auth, self.hooks, self.port = auth, hooks, port
@@ -92,7 +108,7 @@ class Admin:
                 ips.add(info[4][0])
         except OSError:
             pass
-        try:  # la que sale a la red (sin enviar nada)
+        try:  # the one that goes out to the network (without sending anything)
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.connect(("10.255.255.255", 1))
             ips.add(s.getsockname()[0])
@@ -106,7 +122,7 @@ class Admin:
         return bool(self.auth.data.get("network"))
 
     async def set_network(self, on: bool):
-        """Escuchar también en la red local (otros equipos y celulares de la misma red)."""
+        """Also listen on the local network (other computers and phones on the same network)."""
         for srv in self._lan:
             srv.close()
         self._lan = []
@@ -115,7 +131,7 @@ class Admin:
                 try:
                     self._lan.append(await self.server.listen(ip, self.port))
                 except OSError as e:
-                    print(f"[red] {ip}:{self.port}: {e}", flush=True)
+                    print(f"[network] {ip}:{self.port}: {e}", flush=True)
         if self.auth.data.get("network") != on:
             self.auth.data["network"] = on
             self.auth._save()
@@ -129,11 +145,11 @@ class Admin:
 class Api:
     def __init__(self, vaults, auth, processor, exporter, make_session):
         self.vaults, self.auth, self.processor, self.exporter = vaults, auth, processor, exporter
-        self._fails: dict[str, list[float]] = {}  # intentos fallidos por equipo (últimos 10 min)
-        self._login_sem = asyncio.Semaphore(2)  # scrypt pesa: como mucho dos a la vez
-        self.make_session = make_session  # (biblioteca, acceso) → Session con CollectorWS
+        self._fails: dict[str, list[float]] = {}  # failed attempts per device (last 10 min)
+        self._login_sem = asyncio.Semaphore(2)  # scrypt is heavy: at most two at once
+        self.make_session = make_session  # (library, access) → Session with CollectorWS
 
-    # ------------------------------------------------------------ sesión de la vista
+    # ------------------------------------------------------------- interface session
     async def auth_route(self, req):
         sub = req.path[len("/api/auth/"):]
         if sub == "login" and req.method == "POST":
@@ -141,17 +157,17 @@ class Api:
             ip = req.peer or ""
             now = time.time()
             fails = self._fails[ip] = [t for t in self._fails.get(ip, []) if now - t < 600]
-            if len(fails) >= 10:  # diez fallos en diez minutos: ese equipo espera
-                return 429, {"error": "demasiados intentos; espera unos minutos"}, {}
-            await asyncio.sleep(0.4)  # frena los intentos en ráfaga
-            async with self._login_sem:  # el hash corre aparte: el servidor sigue respondiendo
+            if len(fails) >= 10:  # ten failures in ten minutes: that device waits
+                return 429, {"error": i18n.t("too many attempts; wait a few minutes")}, {}
+            await asyncio.sleep(0.4)  # slows down bursts of attempts
+            async with self._login_sem:  # the hash runs apart: the server keeps responding
                 vault = str(body.get("vault", "") or "")
                 grant = await asyncio.get_running_loop().run_in_executor(
                     None, self.auth.verify, str(body.get("password", "")), vault)
             token = None if grant is False else self.auth.login("", vault, req.cookies.get(COOKIE, ""), grant)
             if not token:
                 fails.append(now)
-                return 401, {"error": "contraseña incorrecta"}, {}
+                return 401, {"error": i18n.t("wrong password")}, {}
             self._fails.pop(ip, None)
             return 200, {"ok": True}, {"Set-Cookie": f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; "
                                                      f"Max-Age={30 * 86400}"}
@@ -160,42 +176,42 @@ class Api:
             return 200, {"ok": True}, {"Set-Cookie": f"{COOKIE}=; Path=/; Max-Age=0"}
         if sub == "me":
             return 200, self.auth.access(req).public(), {}
-        return 404, {"error": "no existe"}, {}
+        return 404, {"error": i18n.t("not found")}, {}
 
     # ------------------------------------------------------------------- API v1
     async def route(self, req):
         acc = self.auth.access(req)
         if not acc.any:
-            return 401, {"error": "falta una clave de API válida (Authorization: Bearer vt_…)"}, {}
+            return 401, {"error": i18n.t("a valid API key is missing (Authorization: Bearer vt_…)")}, {}
         parts = [p for p in req.path[len("/api/v1"):].split("/") if p]
         m = req.method
         try:
             return await self._dispatch(req, acc, parts, m)
         except PermissionError as e:
-            return 403, {"error": str(e) or "sin permiso"}, {}
+            return 403, {"error": str(e) or i18n.t("not allowed")}, {}
         except (KeyError, LookupError) as e:
-            return 404, {"error": str(e).strip("'") or "no existe"}, {}
+            return 404, {"error": str(e).strip("'") or i18n.t("not found")}, {}
         except ValueError as e:
             return 400, {"error": str(e)}, {}
 
     def _vault(self, acc, lib: str, write: bool = False):
         v = self.vaults.get(lib)
         if v is None or not acc.can_view(lib):
-            raise LookupError("biblioteca no encontrada")
+            raise LookupError(i18n.t("library not found"))
         if write and not self._can_write(acc, lib):
-            raise PermissionError("esta clave es de solo lectura")
+            raise PermissionError(i18n.t("this key is read-only"))
         return v
 
     @staticmethod
     def _can_write(acc, lib) -> bool:
-        return acc.owner or acc.perm(lib) == "escritura"
+        return acc.owner or acc.perm(lib) == "write"
 
     def _video(self, acc, vid: str, write: bool = False):
         v = self.vaults.of(vid)
         if v is None or not acc.can_view(v.id):
-            raise LookupError("video no encontrado")
+            raise LookupError(i18n.t("video not found"))
         if write and not self._can_write(acc, v.id):
-            raise PermissionError("esta clave es de solo lectura")
+            raise PermissionError(i18n.t("this key is read-only"))
         return v
 
     def _video_public(self, v, vid: str) -> dict:
@@ -210,7 +226,7 @@ class Api:
         except Exception:
             out["progress"] = {"asr": 0, "dub": 0}
         j = self.processor._job(vid)
-        out["queue"] = {k: j.get(k) for k in ("state", "prio", "error", "dl")} if j else None
+        out["queue"] = _status({k: j.get(k) for k in ("state", "prio", "error", "dl")}) if j else None
         return out
 
     async def _session(self, vault, acc):
@@ -220,36 +236,32 @@ class Api:
 
     async def _dispatch(self, req, acc, p, m):
         if not p:
-            return 200, {"version": 1, "doc": __doc__.split("Inicio de sesión")[0].strip()}, {}
+            routes = [{"method": m, "path": path, "description": i18n.t(what)} for m, path, what in ROUTES]
+            return 200, {"version": 1, "routes": routes}, {}
         head = p[0]
         if head == "events":
-            return 200, events.CATALOG, {}
-        # ---------------------------------------------------------- bibliotecas
+            return 200, events.catalog(), {}
+        # ------------------------------------------------------------ libraries
         if head == "libraries":
             if len(p) == 1:
-                items = [i for i in self.vaults.public() if acc.can_view(i["id"])]
-                if not acc.owner:
-                    items = [{k: v for k, v in i.items() if k not in ("path", "access")} for i in items]
-                return 200, items, {}
+                return 200, [_library(i, acc) for i in self.vaults.public() if acc.can_view(i["id"])], {}
             v = self._vault(acc, p[1])
             if len(p) == 2:
-                info = v.info()
-                if not acc.owner:
-                    info = {k: x for k, x in info.items() if k not in ("path", "access")}
-                return 200, info, {}
+                return 200, _library(v.info(), acc), {}
             what = p[2]
             if what == "videos":
                 data = v.library.public()
-                coll = req.query.get("collection", "all")
+                coll = values.of(values.CATEGORIES, req.query.get("collection", "all"))
                 c = next((x for x in data["collections"] if x["id"] == coll), None)
                 if c is None:
-                    raise LookupError("colección no encontrada")
+                    raise LookupError(i18n.t("collection not found"))
                 off, lim = int(req.query.get("offset", 0)), min(500, int(req.query.get("limit", 100)))
                 ids = c["items"][off:off + lim]
                 return 200, {"total": len(c["items"]), "offset": off,
                              "videos": [self._video_public(v, i) for i in ids if i in v.library.data["videos"]]}, {}
             if what == "collections":
-                return 200, [{k: c.get(k) for k in ("id", "name", "kind", "url", "channel")} | {"count": len(c["items"])}
+                return 200, [{k: c.get(k) for k in ("id", "name", "url", "channel")}
+                             | {"type": c.get("kind"), "kind": values.old(c.get("kind")), "count": len(c["items"])}
                              for c in v.library.public()["collections"]], {}
             if what == "search":
                 sess = await self._session(v, acc)
@@ -261,16 +273,16 @@ class Api:
                 body = req.json() or {}
                 urls = [str(u) for u in body.get("urls") or ([body["url"]] if body.get("url") else [])]
                 if not urls:
-                    raise ValueError("faltan los enlaces (urls)")
-                mode = str(body.get("mode", ""))
-                if mode not in ("", "traducir", "descargar"):
-                    raise ValueError("mode: traducir o descargar")
+                    raise ValueError(i18n.t("the links are missing (urls)"))
+                mode = values.of(values.IMPORT, str(body.get("mode", "")))
+                if mode not in ("", "translate", "download"):
+                    raise ValueError("mode: translate or download")
                 lang = str(body.get("lang") or "auto")
                 if lang != "auto" and not langs.is_source(lang):
-                    raise ValueError("lang: auto o " + ", ".join(langs.SOURCES))
+                    raise ValueError("lang: auto or " + ", ".join(langs.SOURCES))
                 task = str(body.get("task") or "")
                 if task not in ("", "translate", "transcribe"):
-                    raise ValueError("task: translate o transcribe")
+                    raise ValueError("task: translate or transcribe")
                 sess = await self._session(v, acc)
                 await sess._batch(urls, "", True, bool(body.get("priority")), mode, lang=lang, tmode=task)
                 r = sess.ws.last("batch_added") or {}
@@ -283,7 +295,7 @@ class Api:
                     sess = await self._session(v, acc)
                     await sess._glossary({"type": "glossary_set", "entries": body.get("entries") or []})
                 return 200, {"entries": v.glossary.entries}, {}
-            raise LookupError("no existe")
+            raise LookupError(i18n.t("not found"))
         # ---------------------------------------------------------------- videos
         if head == "videos" and len(p) >= 2:
             vid = p[1]
@@ -296,7 +308,7 @@ class Api:
                 v = self._video(acc, vid, write=True)
                 title = str((req.json() or {}).get("title") or "").strip()
                 if not title:
-                    raise ValueError("falta el nombre (title)")
+                    raise ValueError(i18n.t("the name is missing (title)"))
                 sess = await self._session(v, acc)
                 await sess._library({"type": "lib_rename", "video": vid, "title": title})
                 return 200, self._video_public(v, vid), {}
@@ -313,17 +325,17 @@ class Api:
                 sums = self.exporter.summaries
                 if m == "POST":
                     if not self._can_write(acc, v.id):
-                        raise PermissionError("resumir requiere una clave de escritura")
+                        raise PermissionError(i18n.t("summarizing needs a write key"))
                     queued = sums is not None and sums.request(vid, bool((req.json() or {}).get("force")))
                     if not queued and not tr.data.get("summary"):
-                        raise ValueError("este video aún no tiene transcripción")
-                    return 202, {"id": vid, "state": sums.state(vid) if sums else None}, {}
+                        raise ValueError(i18n.t("this video has no transcript yet"))
+                    return 202, {"id": vid, "state": _status(sums.state(vid)) if sums else None}, {}
                 return 200, {"id": vid, **(tr.data.get("summary") or {}),
-                             "state": sums.state(vid) if sums else None}, {}
+                             "state": _status(sums.state(vid)) if sums else None}, {}
             if p[2] == "screen-text":
                 st = self.processor.screen.public(vid) if self.processor.screen else None
                 if st is None:
-                    raise LookupError("este video aún no tiene texto en pantalla")
+                    raise LookupError(i18n.t("this video has no on-screen text yet"))
                 return 200, {"id": vid, **st}, {}
             if p[2] == "context":
                 from .videocontext import markdown
@@ -336,16 +348,16 @@ class Api:
             if p[2] == "subtitles":
                 lang = req.query.get("lang", langs.target())
                 if lang == langs.target() and tr.lang != langs.target() and not tr.translates:
-                    raise LookupError("este video solo se transcribe: pide lang=orig")
+                    raise LookupError(i18n.t("this video is only transcribed: ask for lang=orig"))
                 field = "translation" if lang == langs.target() and tr.lang != langs.target() else "text"
                 return 200, srt(tr.segments, field), {
                     "Content-Type": "application/x-subrip; charset=utf-8"}
-            raise LookupError("no existe")
-        # ------------------------------------------------------------------ cola
+            raise LookupError(i18n.t("not found"))
+        # ----------------------------------------------------------------- queue
         if head == "queue":
             if len(p) == 1 and m == "GET":
                 lib = req.query.get("library")
-                jobs = [j for j in self.processor.public()["jobs"] if acc.can_view(j.get("lib") or "principal")
+                jobs = [_status(j) for j in self.processor.public()["jobs"] if acc.can_view(j.get("lib") or "principal")
                         and (not lib or (j.get("lib") or "principal") == lib)]
                 q = self.processor.public()
                 return 200, {"paused": q["paused"], "current": q["current"] if acc.owner else None,
@@ -358,14 +370,14 @@ class Api:
                 return 202, {"queued": vid}, {}
             if len(p) == 2 and p[1] in ("pause", "resume") and m == "POST":
                 if not (acc.owner or all(self._can_write(acc, v.id) for v in self.vaults.all())):
-                    raise PermissionError("pausar la cola requiere una clave de escritura para todas las bibliotecas")
+                    raise PermissionError(i18n.t("pausing the queue needs a write key for all libraries"))
                 self.processor.set_paused(p[1] == "pause")
                 return 200, {"paused": p[1] == "pause"}, {}
             if len(p) == 2 and m == "DELETE":
                 self._video(acc, p[1], write=True)
                 self.processor.remove(p[1])
                 return 200, {"removed": p[1]}, {}
-        # ------------------------------------------------------------ exportar
+        # -------------------------------------------------------------- export
         if head == "exports":
             if len(p) == 1 and m == "POST":
                 body = req.json() or {}
@@ -376,29 +388,29 @@ class Api:
                 if not kinds:
                     raise ValueError("kinds: " + ", ".join(KINDS))
                 if body.get("dest") and not (acc.owner and acc.local):
-                    raise PermissionError("solo el dueño, desde este equipo, exporta a una carpeta del equipo")
+                    raise PermissionError(i18n.t("only the owner, from this computer, can export to a folder on it"))
                 job = self.exporter.add(vids, kinds, str(body.get("name", ""))[:120], str(body.get("audio") or "m4a"),
                                         str(body.get("layout") or "flat"), str(body.get("folder", ""))[:120],
-                                        str(body.get("quality") or "alta"), str(body.get("video") or "original"),
+                                        values.of(values.QUALITY, str(body.get("quality") or "high")), str(body.get("video") or "original"),
                                         str(body.get("dest") or ""))
-                return 202, {"id": job["id"], "state": job["state"]}, {}
+                return 202, _status({"id": job["id"], "state": job["state"]}, values.old_export), {}
             if len(p) == 2 and m == "GET":
                 j = next((x for x in self.exporter.public()["jobs"] if x["id"] == p[1]), None)
-                if j is not None and not acc.owner:  # solo exportaciones de videos que se pueden ver
+                if j is not None and not acc.owner:  # only exports of videos that can be seen
                     vs = [self.vaults.of(v) for v in j.get("videos") or []]
                     if not vs or not all(v is not None and acc.can_view(v.id) for v in vs):
                         j = None
                 if j is None:
-                    raise LookupError("exportación no encontrada")
-                return 200, j, {}
-        raise LookupError("no existe")
+                    raise LookupError(i18n.t("export not found"))
+                return 200, _status(j, values.old_export), {}
+        raise LookupError(i18n.t("not found"))
 
 
 _UPLOAD = re.compile(r"/api/(?:upload|thumb|capture)/([A-Za-z0-9_-]{8,128})(?:/(?:end|[0-9]{1,9}))?")
 
 
 def make_guard(auth, vaults):
-    """Quién puede pedir cada archivo: los de una biblioteca, quien puede verla."""
+    """Who can request each file: the ones of a library, whoever can see it."""
 
     def guard(req):
         p = req.path
@@ -410,21 +422,21 @@ def make_guard(auth, vaults):
         elif p.startswith(("/thumb/", "/exports/", "/chan/")):
             ok = auth.access(req).any
         elif p.startswith(("/api/upload/", "/api/thumb/", "/api/capture/")):
-            m = _UPLOAD.fullmatch(p)  # tal cual la usa la subida: ni una barra de más, que cambiaría de qué video se habla
+            m = _UPLOAD.fullmatch(p)  # exactly as the upload uses it: one extra slash would mean another video
             if not m:
-                return 400, "id invalido"
+                return 400, "invalid id"
             acc, v = auth.access(req), vaults.home(m[1], req.query.get("lib"))
             if v.library.twins([m[1]]):
-                return 400, "id invalido"
-            # reemplazar el archivo de un video que ya lo tiene es borrarlo: solo el dueño. Una grabación (capture) lo
-            # revisa con su estado (vt/capture.py)
+                return 400, "invalid id"
+            # replacing the file of a video that already has one is deleting it: owner only. A recording (capture)
+            # checks it with its status (vt/capture.py)
             what = {"upload": "media", "thumb": "thumb"}.get(p.split("/")[2])
             ok = acc.can_import(v.id) and (acc.owner or not what or not v.taken(m[1], what))
-            req.vault, req.owner = v, acc.owner  # la subida escribe ahí: no vuelve a preguntar cuál es
+            req.vault, req.owner = v, acc.owner  # the upload writes there: it doesn't ask again which one it is
         elif p.startswith("/api/"):
             ok = auth.access(req).owner
         else:
-            return None  # la página (html, css, js) es pública: muestra el inicio de sesión si hace falta
-        return None if ok else (403, "Sin acceso")
+            return None  # the page (html, css, js) is public: it shows the sign-in if needed
+        return None if ok else (403, i18n.t("No access"))
 
     return guard

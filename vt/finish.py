@@ -1,21 +1,22 @@
-"""Pasada final de cada video: personas y voces fijas, con el video completo a la vista.
+"""Final pass of each video: fixed people and voices, with the whole video in view.
 
-Mientras el video se procesa, cada frase se asigna a una persona en el momento (vt/speakers.SpeakerTracker) y su
-voz de referencia va mejorando con lo que llega: rápido para verlo ya, pero (medido en tools/lab/diarize.py)
-  · personas mal contadas: Databricks (3 personas) quedó en 1; el stream de poteto (2) en 3, una de una sola frase;
-  · la voz cambia a lo largo del video: la referencia de una persona se reemplazó 203 veces en un video, y las
-    primeras frases se doblaron con la de los primeros segundos.
+While the video is processed, each sentence is assigned to a person on the spot (vt/speakers.SpeakerTracker) and their
+reference voice keeps improving with what arrives: fast enough to watch right away, but (measured in
+tools/lab/diarize.py)
+  · people miscounted: Databricks (3 people) ended up as 1; poteto's stream (2) as 3, one with a single sentence;
+  · the voice changes along the video: one person's reference was replaced 203 times in one video, and the
+    first sentences were dubbed with the one from the first seconds.
 
-Al terminar (vt/fit.Fitter, antes de ajustar las frases a tiempo):
-  1. huellas    cada frase con su audio original (WeSpeaker, CPU; las largas en ventanas de 3 s)
-  2. grupos     agrupamiento aglomerativo de todo el video (speakers.recluster); los grupos chicos van al más
-                parecido, y la misma persona con otro micrófono vuelve a ser una (un grupo chico muy parecido a uno
-                grande, o dos grupos parecidos que hablan en tramos distintos sin alternarse). Cada grupo conserva el
-                número de la persona con la que más coincide, y el número que desaparece le pasa su nombre y su voz
-                elegida en «Personas» (carry_choices).
-  3. voz fija   la referencia de cada persona se elige entre todas sus frases (speakers.pick_reference): completas,
-                de 3-8 s, limpias, sin otra persona pegada y parecidas a su huella promedio.
-  4. redoblar   lo hace el que llama: toda frase cuya persona o referencia cambió (dub["ref"] distinto).
+On finishing (vt/fit.Fitter, before fitting the sentences to time):
+  1. voiceprints  each sentence with its original audio (WeSpeaker, CPU; long ones in 3 s windows)
+  2. groups       agglomerative clustering of the whole video (speakers.recluster); small groups go to the most
+                  similar one, and the same person with another microphone becomes one again (a small group very
+                  similar to a large one, or two similar groups that talk in different stretches without
+                  alternating). Each group keeps the number of the person it overlaps most with, and the number that
+                  disappears hands over its name and its voice chosen in «People» (carry_choices).
+  3. fixed voice  each person's reference is chosen among all their sentences (speakers.pick_reference): complete,
+                  3-8 s, clean, without another person stuck to them and similar to their average voiceprint.
+  4. re-dubbing   done by the caller: every sentence whose person or reference changed (a different dub["ref"]).
 """
 
 from __future__ import annotations
@@ -25,12 +26,12 @@ import numpy as np
 from .jsonio import write_json
 from .speakers import SR, embed_long, pick_reference, recluster
 
-FINAL = 1  # versión de la pasada de personas (tr.data["people_pass"]): subirla vuelve a correrla
+FINAL = 1  # version of the people pass (tr.data["people_pass"]): raising it runs it again
 
 
 def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
-    """Reagrupa las personas del video y fija la voz de cada una. Devuelve {changed: ids que cambiaron de persona,
-    people: cuántas, refs: {persona: archivo}, moved: {número que se unió a otro: el que queda}}. No dobla nada."""
+    """Regroups the people of the video and fixes each one's voice. Returns {changed: ids that changed person,
+    people: how many, refs: {person: file}, moved: {number merged into another: the one that stays}}. Dubs nothing."""
     run = getattr(tr, "run", 0)
     segs = sorted(tr.segments, key=lambda s: s["start"])
     emb, keep = [], []
@@ -40,13 +41,13 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
         emb.append(e)
         if e is not None:
             keep.append(len(emb) - 1)
-    if not keep or getattr(tr, "run", 0) != run:  # «Volver a transcribir» mientras se oía el audio: estas frases ya no están
+    if not keep or getattr(tr, "run", 0) != run:  # "Transcribe again" while listening: these sentences are gone
         return {"changed": [], "people": 0, "refs": {}, "moved": {}}
     E = np.array([emb[i] for i in keep], np.float32)
     dur = np.array([segs[i]["end"] - segs[i]["start"] for i in keep])
     lab = recluster(E, dur, starts=np.array([segs[i]["start"] for i in keep]))
     old = [vv.tracker.resolve(segs[i].get("speaker")) for i in keep]
-    # cada grupo nuevo toma el número viejo con el que más tiempo comparte (sin repetir)
+    # each new group takes the old number it shares the most time with (no repeats)
     share: dict[tuple[int, int], float] = {}
     for g, o, d in zip(lab, old, dur):
         if o is not None:
@@ -64,17 +65,17 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
     moved, revoiced = carry_choices(tr, share, ids)
     new = {segs[i]["id"]: ids[int(g)] for i, g in zip(keep, lab)}
     changed = []
-    for i, s in enumerate(segs):  # sin huella (muy corta): la persona de la frase anterior
+    for i, s in enumerate(segs):  # no voiceprint (very short): the person of the previous sentence
         p = new.get(s["id"])
         if p is None:
             prev = next((new[x["id"]] for x in reversed(segs[:i]) if x["id"] in new), None)
             p = prev if prev is not None else s.get("speaker")
         if p != s.get("speaker"):
             changed.append(s["id"])
-        elif p in revoiced and s.get("dub"):  # misma persona, pero ahora con la voz elegida de la que se le unió
-            s["dub"]["voice"] = None  # fit._redub la dobla de nuevo (compara dub["voice"] con la persona)
+        elif p in revoiced and s.get("dub"):  # same person, but now with the chosen voice of the one merged into them
+            s["dub"]["voice"] = None  # fit._redub dubs it again (it compares dub["voice"] with the person)
         s["speaker"] = p
-    # huellas y referencias nuevas
+    # new voiceprints and references
     tk = vv.tracker
     tk.speakers, tk.alias, tk.refs = [], {}, {}
     refs = {}
@@ -91,7 +92,7 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
         for k in ks:
             i = keep[k]
             s = segs[i]
-            # sin otra persona pegada (la referencia arrastraría su voz)
+            # without another person stuck to it (the reference would drag their voice along)
             if any(abs(x["start"] - s["end"]) < 0.25 or abs(s["start"] - x["end"]) < 0.25
                    for x in segs[max(0, i - 1):i + 2] if x is not s and x["speaker"] != p):
                 continue
@@ -101,7 +102,7 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
             tk.refs[p] = [(score, x, t) for _, x, t in chosen]
             refs[p] = vv.save_reference(p)
     tk._next = max([s["id"] for s in tk.speakers] + [tk._next - 1]) + 1
-    # las referencias viejas de personas que ya no existen quedan sin uso
+    # the old references of people who no longer exist are left unused
     vv.meta = {k: v for k, v in vv.meta.items() if not k.isdigit() or int(k) in by_person}
     write_json(vv.meta_path, vv.meta)
     vv.short = []
@@ -111,11 +112,12 @@ def regroup(tr, vv, embedder, audio: np.ndarray) -> dict:
 
 
 def carry_choices(tr, share: dict[tuple[int, int], float], ids: dict[int, int]) -> tuple[dict[int, int], set[int]]:
-    """Una persona que se une a otra (la misma con otro micrófono) se lleva lo elegido en «Personas»: su nombre y su
-    voz pasan al número que queda si ese no tenía, y las voces que apuntaban a ella apuntan al que queda.
+    """A person who is merged into another (the same one with another microphone) takes along what was chosen in
+    «People»: their name and voice move to the number that stays if it didn't have them, and the voices that pointed
+    to them point to the one that stays.
 
-    share: segundos de cada (grupo nuevo, número viejo); ids: número que toma cada grupo nuevo. Devuelve ({número viejo
-    que desaparece: número al que pasó}, números cuya voz elegida cambió)."""
+    share: seconds of each (new group, old number); ids: the number each new group takes. Returns ({old number
+    that disappears: number it moved to}, numbers whose chosen voice changed)."""
     kept = set(ids.values())
     best: dict[int, tuple[float, int]] = {}
     for (g, o), d in share.items():
@@ -132,7 +134,7 @@ def carry_choices(tr, share: dict[tuple[int, int], float], ids: dict[int, int]) 
             if str(o) in d:
                 v = d.pop(str(o))
                 d.setdefault(str(n), v)
-    for k, v in list(vmap.items()):  # «usar la voz de» una persona que se unió a otra: la de la que queda
+    for k, v in list(vmap.items()):  # "use the voice of" a merged person: use that of the one who stays
         if isinstance(v, str) and v.isdigit() and int(v) in moved:
             vmap[k] = str(moved[int(v)])
         if vmap[k] == k:

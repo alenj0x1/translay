@@ -1,18 +1,18 @@
-"""La tarjeta NVIDIA a su velocidad mientras trabaja: reconocer, traducir y la voz (Resources.clock) y el modelo del agente.
+"""The NVIDIA card at its speed while it works: recognizing, translating and voice (Resources.clock) and the agent's model.
 
-El driver elige el reloj según la carga que ve, y las tandas cortas de llama-server por Vulkan no le parecen carga:
-una RTX 4060 leía y escribía a ~1.600 MHz pudiendo ir a ~2.700, y nvidia-smi daba «en reposo» como motivo
-(tools/lab/revise_speed.py). `with hold():` abre un dispositivo D3D11 mínimo en la tarjeta y pide lo mismo que los
-juegos con baja latencia (NvAPI_D3D_SetSleepMode con lowLatencyBoost): no bajar el reloj mientras exista. No guarda nada
-en la configuración del driver y termina LINGER_S después del último bloque (la voz se pide frase por frase, y abrirlo
-cuesta 0,4 s), o solo si la app se cierra.
+The driver picks the clock from the load it sees, and llama-server's short batches over Vulkan don't look like load:
+an RTX 4060 read and wrote at ~1,600 MHz when it could go at ~2,700, and nvidia-smi gave «idle» as the reason
+(tools/lab/revise_speed.py). `with hold():` opens a minimal D3D11 device on the card and asks for the same as
+low-latency games do (NvAPI_D3D_SetSleepMode with lowLatencyBoost): don't lower the clock while it exists. It saves
+nothing in the driver configuration and ends LINGER_S after the last block (the voice is requested sentence by
+sentence, and opening it costs 0.4 s), or on its own if the app closes.
 
-A más reloj, más calor: Ajustes › Rendimiento › Uso de la tarjeta gráfica lo decide (LEVELS, `set_level`). Con un tope
-de temperatura, se suelta al llegar a él y se vuelve a pedir COOL_BY grados más abajo; si no se puede leer la
-temperatura, no se pide.
+More clock, more heat: Settings › Performance › Graphics card use decides it (LEVELS, `set_level`). With a temperature
+cap, it is released on reaching it and requested again COOL_BY degrees below; if the temperature can't be read, it
+is not requested.
 
-Solo Windows con NVIDIA; en cualquier otro equipo, o si algo falla, no hace nada: el trabajo sigue a la velocidad que
-elija el driver.
+Only Windows with NVIDIA; on any other computer, or if something fails, it does nothing: the work continues at the
+speed the driver chooses.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from contextlib import contextmanager
 
 NVIDIA = 0x10DE
 _INITIALIZE, _SET_SLEEP_MODE = 0x0150E828, 0xAC1CA9E0  # nvapi_interface.h
-_SYSTEM32 = 0x00000800  # LOAD_LIBRARY_SEARCH_SYSTEM32: nunca una copia que esté junto a la app
+_SYSTEM32 = 0x00000800  # LOAD_LIBRARY_SEARCH_SYSTEM32: never a copy sitting next to the app
 
 
 class _SleepMode(ctypes.Structure):  # NV_SET_SLEEP_MODE_PARAMS_V1 (nvapi.h)
@@ -40,7 +40,7 @@ class _AdapterDesc(ctypes.Structure):  # DXGI_ADAPTER_DESC1
 
 
 def _call(obj, index: int, *args, types=(), res=ctypes.c_long):
-    """Un método de un objeto COM por su lugar en la tabla."""
+    """A method of a COM object by its slot in the table."""
     table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
     return ctypes.WINFUNCTYPE(res, ctypes.c_void_p, *types)(table[index])(obj, *args)
 
@@ -64,7 +64,7 @@ def _nvidia_adapter():
                 return None
             desc = _AdapterDesc()
             ok = _call(adapter, 10, ctypes.byref(desc), types=(ctypes.c_void_p,)) >= 0  # GetDesc1
-            if ok and desc.vendor == NVIDIA and not desc.flags & 2:  # 2: por software
+            if ok and desc.vendor == NVIDIA and not desc.flags & 2:  # 2: software
                 return adapter
             _release(adapter)
     finally:
@@ -73,20 +73,20 @@ def _nvidia_adapter():
 
 
 class _Boost:
-    """El pedido vivo: un dispositivo D3D11 en la tarjeta NVIDIA con lowLatencyBoost."""
+    """The live request: a D3D11 device on the NVIDIA card with lowLatencyBoost."""
 
     def __init__(self):
         self.device = None
-        nvapi = ctypes.CDLL("nvapi64.dll", winmode=_SYSTEM32)  # OSError sin driver de NVIDIA
+        nvapi = ctypes.CDLL("nvapi64.dll", winmode=_SYSTEM32)  # OSError without an NVIDIA driver
         query = nvapi.nvapi_QueryInterface
         query.restype, query.argtypes = ctypes.c_void_p, [ctypes.c_uint]
         init, set_mode = query(_INITIALIZE), query(_SET_SLEEP_MODE)
         if not init or not set_mode or ctypes.CFUNCTYPE(ctypes.c_int)(init)() != 0:
-            raise OSError("NVAPI no disponible")
+            raise OSError("NVAPI is not available")
         self._set = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)(set_mode)
         adapter = _nvidia_adapter()
         if not adapter:
-            raise OSError("sin tarjeta NVIDIA")
+            raise OSError("no NVIDIA card")
         try:
             create = ctypes.WinDLL("d3d11.dll", winmode=_SYSTEM32).D3D11CreateDevice
             create.restype = ctypes.c_long
@@ -94,13 +94,13 @@ class _Boost:
                                ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
             device = ctypes.c_void_p()
             if create(adapter, 0, None, 0, None, 0, 7, ctypes.byref(device), None, None) < 0:
-                raise OSError("sin dispositivo D3D11")
+                raise OSError("no D3D11 device")
         finally:
             _release(adapter)
         self.device = device
         try:
             if not self.renew():
-                raise OSError("el driver rechazó el pedido")
+                raise OSError("the driver rejected the request")
         except BaseException:
             self.close()
             raise
@@ -122,11 +122,11 @@ class _Boost:
 
 
 def _thermometer():
-    """Una función que da los °C de la tarjeta NVIDIA más caliente, por NVML (el mismo dato de nvidia-smi, sin un proceso)."""
+    """A function that gives the °C of the hottest NVIDIA card, via NVML (the same data as nvidia-smi, without a process)."""
     nvml = ctypes.CDLL("nvml.dll", winmode=_SYSTEM32)
     count = ctypes.c_uint()
     if nvml.nvmlInit_v2() or nvml.nvmlDeviceGetCount_v2(ctypes.byref(count)):
-        raise OSError("NVML no disponible")
+        raise OSError("NVML is not available")
     cards = []
     for i in range(count.value):
         card = ctypes.c_void_p()
@@ -142,23 +142,23 @@ def _thermometer():
     return read
 
 
-# nivel: (tope en °C para pedir el reloj: 0 nunca, None sin tope; descanso de la cola por segundo trabajado)
+# level: (cap in °C to request the clock: 0 never, None no cap; queue rest per second worked)
 LEVELS = {1: (0, 1.0), 2: (0, 0.0), 3: (60, 0.0), 4: (65, 0.0), 5: (None, 0.0)}
 DEFAULT = 3
 COOL_BY = 3
-CHECK_S = 1.0  # cada cuánto se mira la temperatura
+CHECK_S = 1.0  # how often the temperature is checked
 LINGER_S = 2.0
-RENEW_S = 30.0  # cada cuánto se repite el pedido: si el driver se reinició, el anterior ya no existe
-RETRY_S = 600.0  # y cuánto se espera para volver a intentar después de un fallo
+RENEW_S = 30.0  # how often the request is repeated: if the driver restarted, the previous one no longer exists
+RETRY_S = 600.0  # and how long to wait before trying again after a failure
 _cond = threading.Condition()
 _holders = 0
 _thread: threading.Thread | None = None
 _level = DEFAULT
-_read = None  # el termómetro, abierto la primera vez que hace falta
+_read = None  # the thermometer, opened the first time it is needed
 
 
 def set_level(level: int):
-    """Cuánto se le pide a la tarjeta (LEVELS). Rige enseguida, también a mitad de un trabajo."""
+    """How much is asked of the card (LEVELS). Takes effect right away, even in the middle of a job."""
     global _level
     with _cond:
         _level = level if level in LEVELS else DEFAULT
@@ -166,7 +166,7 @@ def set_level(level: int):
 
 
 def rest() -> float:
-    """Segundos de descanso por cada segundo que la cola usa la tarjeta (Resources.rest)."""
+    """Seconds of rest for each second the queue uses the card (Resources.rest)."""
     return LEVELS[_level][1]
 
 
@@ -178,13 +178,13 @@ def _temperature() -> int | None:
         return _read()
     except Exception as e:  # noqa: BLE001
         if _read is None:
-            print(f"[reloj] sin la temperatura de la tarjeta: {type(e).__name__} {e}", flush=True)
+            print(f"[clock] no card temperature: {type(e).__name__} {e}", flush=True)
             _read = lambda: None  # noqa: E731
         return None
 
 
 def _allowed(hot: bool = False) -> bool:
-    """¿Se puede pedir el reloj ahora? `hot`: se acaba de soltar por calor y tiene que enfriarse COOL_BY grados."""
+    """Can the clock be requested now? `hot`: it was just released due to heat and has to cool COOL_BY degrees."""
     top = LEVELS[_level][0]
     if not top:
         return top is None
@@ -193,11 +193,11 @@ def _allowed(hot: bool = False) -> bool:
 
 
 def _open():
-    """El pedido nuevo, o None si no se pudo (queda en el registro)."""
+    """The new request, or None if it couldn't be done (it goes to the log)."""
     try:
         return _Boost()
-    except Exception as e:  # noqa: BLE001 — es una mejora de velocidad: sin ella todo sigue igual
-        print(f"[reloj] el driver decide la velocidad de la tarjeta: {type(e).__name__} {e}", flush=True)
+    except Exception as e:  # noqa: BLE001 — it's a speed improvement: without it everything works the same
+        print(f"[clock] the driver decides the card's speed: {type(e).__name__} {e}", flush=True)
         return None
 
 
@@ -205,7 +205,7 @@ def _close(boost):
     try:
         boost.close()
     except Exception as e:  # noqa: BLE001
-        print(f"[reloj] al soltarlo: {type(e).__name__} {e}", flush=True)
+        print(f"[clock] on release: {type(e).__name__} {e}", flush=True)
 
 
 def _alive(boost) -> bool:
@@ -216,8 +216,8 @@ def _alive(boost) -> bool:
 
 
 def _run():
-    """Único hilo que habla con el driver: si el driver se cuelga, se detiene él y no el trabajo que pidió el reloj."""
-    hot = False  # se soltó por calor: no se pide otra vez hasta que se enfríe
+    """The only thread that talks to the driver: if the driver hangs, it stops and not the job that asked for the clock."""
+    hot = False  # released due to heat: not requested again until it cools
     while True:
         with _cond:
             _cond.wait_for(lambda: _holders and LEVELS[_level][0] != 0)
@@ -234,7 +234,7 @@ def _run():
         while True:
             with _cond:
                 if not _holders and not _cond.wait_for(lambda: _holders, LINGER_S):
-                    break  # nadie lo usa hace LINGER_S
+                    break  # nobody has used it for LINGER_S
                 level = _level
                 _cond.wait_for(lambda: not _holders or _level != level, CHECK_S)
             if not _allowed():
@@ -249,18 +249,18 @@ def _run():
 
 @contextmanager
 def hold():
-    """La tarjeta no baja su reloj durante el bloque. Varios a la vez, o seguidos, comparten el mismo pedido. Nunca espera
-    al driver: el trabajo empieza enseguida y el reloj sube en cuanto responde."""
+    """The card doesn't lower its clock during the block. Several at once, or in a row, share the same request. It never
+    waits for the driver: the work starts right away and the clock rises as soon as it responds."""
     global _holders, _thread
     with _cond:
         _holders += 1
         if _thread is None and sys.platform == "win32":
-            t = threading.Thread(target=_run, name="reloj", daemon=True)
+            t = threading.Thread(target=_run, name="clock", daemon=True)
             try:
                 t.start()
                 _thread = t
-            except RuntimeError as e:  # el sistema no da más hilos: el trabajo sigue sin el reloj, y se intenta la próxima
-                print(f"[reloj] {e}", flush=True)
+            except RuntimeError as e:  # the system gives no more threads: the work continues without the clock, and the next one tries
+                print(f"[clock] {e}", flush=True)
         _cond.notify_all()
     try:
         yield

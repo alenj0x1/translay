@@ -1,5 +1,5 @@
-"""El agente de cada video (vt/agent.py, vt/videocontext.py, vt/llm.py): contexto, búsqueda, citas propias,
-sugerencias. Sin modelos: lo que decide qué lee el modelo y cómo se citan las respuestas."""
+"""The agent of each video (vt/agent.py, vt/videocontext.py, vt/llm.py): context, search, its own citations,
+suggestions. No models: what decides what the model reads and how the answers are cited."""
 
 import json
 import sys
@@ -43,7 +43,7 @@ def test_elements_dedupe_and_typing():
     els = videocontext.elements(SCREEN)
     assert [e["kind"] for e in els] == ["command", "code"]
     assert els[0]["times"] == [90, 91]
-    assert els[1]["text"].endswith("return json.loads(path)")  # el bloque escrito en vivo, en su versión completa
+    assert els[1]["text"].endswith("return json.loads(path)")  # the block written live, in its complete version
 
 
 def test_markdown_has_times_translation_and_position(tr):
@@ -55,9 +55,9 @@ def test_markdown_has_times_translation_and_position(tr):
 
 def test_context_full_or_fragments(tr):
     full, mode = agent.context({"title": "Funnel"}, tr, None, "", budget=10_000)
-    assert mode == "completo" and "[2:00]" in full
+    assert mode == "full" and "[2:00]" in full
     part, mode = agent.context({"title": "Funnel"}, tr, None, "¿Cuánto dura la prueba?", budget=120)
-    assert mode == "fragmentos" and "30" in part
+    assert mode == "fragments" and "30" in part
 
 
 def test_search_finds_spanish_question_in_translation(tr):
@@ -69,10 +69,10 @@ def test_search_finds_spanish_question_in_translation(tr):
 def test_cite_adds_the_moment(tr):
     out = agent.cite("La prueba dura 30 días después de una oferta por tiempo limitado.", tr)
     assert "[1:22]" in out
-    assert agent.cite("Hola, ¡con gusto!", tr) == "Hola, ¡con gusto!"            # nada que citar
-    assert agent.cite("Ya está citado [0:40].", tr) == "Ya está citado [0:40]."   # no repite
+    assert agent.cite("Hola, ¡con gusto!", tr) == "Hola, ¡con gusto!"            # nothing to cite
+    assert agent.cite("Ya está citado [0:40].", tr) == "Ya está citado [0:40]."   # doesn't repeat
     code = "```\ndef load(path):\n```"
-    assert agent.cite(code, tr) == code                                           # el código queda igual
+    assert agent.cite(code, tr) == code                                           # the code stays the same
 
 
 def test_messages_put_context_first_and_question_last(tr):
@@ -80,7 +80,7 @@ def test_messages_put_context_first_and_question_last(tr):
                              tone="respuestas cortas")
     assert msgs[0]["role"] == "system" and "You are Lumi" in msgs[0]["content"] and "Latin American Spanish" in msgs[0]["content"] and "respuestas cortas" in msgs[0]["content"]
     assert msgs[-1]["content"].startswith("(The person is at minute 0:30") and "¿Qué ejemplo usa?" in msgs[-1]["content"] and msgs[-1]["content"].endswith("(Answer in Latin American Spanish.)")
-    # la posición no va en el sistema: así el servidor reutiliza lo ya leído entre preguntas
+    # the position doesn't go in the system prompt: that way the server reuses what it already read between questions
     assert "0:30" not in msgs[0]["content"]
 
 
@@ -129,3 +129,39 @@ def test_answers_and_descriptions_follow_the_app_language():
     langs.set_ui("es")
     assert "Transcripción" in markdown({"title": "Demo"}, T(), ui="es") and "Transcript" in markdown({"title": "Demo"}, T())
     assert ag.clean_description("In this video, the host explains caching.") == "The host explains caching."
+
+
+def test_the_description_is_written_again_in_another_language(tmp_path, monkeypatch):
+    from vt import agent as ag, agentsvc, langs
+
+    assert ag.language_of("Ensina a preparar pão em casa, com os passos do preparo e do forno.") == "pt"  # language-guard: ok
+    assert ag.language_of("Explica cómo se forma un recuerdo y por qué el sueño ayuda.") == "es"  # language-guard: ok
+    assert ag.language_of("It explains how a memory is formed and why sleep helps.") == "en"
+    assert ag.language_of("GPU") == ""
+
+    video = {"title": "Bread", "description": "Ensina a preparar pão em casa, com os passos do preparo."}  # language-guard: ok
+
+    class T:
+        data = {"summary": {"overview": "Explica cómo hacer pan en casa y los pasos del horneado.", "lang": "es"}}  # language-guard: ok
+        segments, lang, target, translates = [{"text": "Welcome to the kitchen."}], "en", "es", True
+
+    lib = type("L", (), {"data": {"videos": {"v": video}}, "set_field": lambda self, vid, **kw: video.update(kw)})()
+    vault = type("V", (), {"library": lib, "store": type("S", (), {"open": lambda self, vid: T()})()})()
+    asked, sent = [], []
+
+    class Srv:
+        def chat(self, msgs, **kw):
+            asked.append(msgs)
+            return {"text": "How to bake bread at home, from the dough to the oven."}
+
+    svc = agentsvc.AgentService(tmp_path, vaults=type("Vs", (), {"of": lambda self, vid: vault})(),
+                                prefs=type("P", (), {"values": {}})(), notify=sent.append, hw=lambda: {"gpu": {}})
+    monkeypatch.setattr(svc, "_small_server", lambda: (Srv(), None))
+    monkeypatch.setattr(langs, "_ui", "en")
+    svc._describe("v")  # neither the description nor the summary is in English: the model writes it
+    assert len(asked) == 1 and video["description_lang"] == "en" and video["description"].startswith("How to bake")
+    svc._describe("v")  # already in the app's language
+    assert len(asked) == 1
+    monkeypatch.setattr(langs, "_ui", "es")
+    svc._describe("v")  # the summary is in Spanish: its first sentences do, without the model
+    assert len(asked) == 1 and video["description"].startswith("Explica cómo") and sent[-1]["type"] == "video_description"  # language-guard: ok

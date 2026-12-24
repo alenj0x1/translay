@@ -1,10 +1,10 @@
 ---
-// La portada de Translay (/ y /es/): una página propia fuera de Starlight con el diseño de la app (web/css/tokens.css:
-// oscuro neutro, sin bordes, Plus Jakarta Sans y JetBrains Mono, el énfasis violeta). El fondo de toda la página es
-// un viaje hecho con las escenas de caracteres de la app: del logo al atardecer, del mar a las medusas y al fondo
-// marino en el pie, a medida que se baja. Cada función se demuestra con piezas vivas hechas como en la app
-// (demos.ts); el código de las escenas, el logo, la estrella y los patrones es el de la app (web/js), incrustado al
-// compilar. Textos y datos en copy.ts; estilos en landing.css; novedades del CHANGELOG; versión de src/data/version.json.
+// Translay's landing page (/ and /es/): a standalone page outside Starlight with the app's design (web/css/tokens.css:
+// neutral dark, no borders, Plus Jakarta Sans and JetBrains Mono, the violet accent). The whole page background is
+// a journey made with the app's character scenes: from the logo to the sunset, from the sea to the jellyfish and to the
+// seabed in the footer, as you scroll down. Each feature is shown with live pieces built as in the app
+// (demos.ts); the code of the scenes, the logo, the star and the patterns is the app's (web/js), embedded at build
+// time. Texts and data in copy.ts; styles in landing.css; news from the CHANGELOG; version from src/data/version.json.
 import fs from "node:fs";
 import path from "node:path";
 import { getImage } from "astro:assets";
@@ -29,31 +29,31 @@ const home = (l: Lang) => base + (l === "es" ? "es/" : "");
 const gh = "https://github.com/alenj0x1/translay";
 const latest = `${gh}/releases/latest`;
 
-// el código de la app, tal cual: el logo, las escenas, la estrella del agente y el patrón de cada biblioteca
+// the app's code, as is: the logo, the scenes, the agent's star and each library's pattern
 const web = path.join(process.cwd(), "..", "web");
 const read = (f: string) => fs.readFileSync(path.join(web, f), "utf8");
-// el patrón de cada biblioteca vive en vaultlook.js (antes en vaults.js)
+// each library's pattern lives in vaultlook.js (formerly in vaults.js)
 const vaultsJs = ["js/vaultlook.js", "js/vaults.js"].filter((f) => fs.existsSync(path.join(web, f))).map(read).join("\n");
 const pick = (re: RegExp) => { const m = re.exec(vaultsJs); if (!m) throw new Error(`web/js: ${re}`); return m[0]; };
 const appJs = [
-  "var t = (s) => s, i18nTrack = (x) => x, prefs = {};",  // lo que star.js espera de la app
+  "var t = (s) => s, i18nTrack = (x) => x, prefs = {};",  // what star.js expects from the app
   read("js/brand.js"), read("js/scenes.js"), read("js/star.js"),
-  pick(/const ASCII_RAMP = [^\n]*\n/), pick(/function asciiField\([\s\S]*?\r?\n}\r?\n/),  // \r?: los checkouts de Windows tienen CRLF
+  pick(/const ASCII_RAMP = [^\n]*\n/), pick(/function asciiField\([\s\S]*?\r?\n}\r?\n/),  // \r?: Windows checkouts have CRLF
 ].join("\n");
 const starCss = read("css/components/star.css") + read("css/components/carousel.css");
 
-// capturas reales de la app, en tamaño web (si falta una, la del reproductor)
-const shots = import.meta.glob<{ default: ImageMetadata }>("../../assets/capturas/*.webp", { eager: true });
+// real screenshots of the app, at web size (if one is missing, the player's)
+const shots = import.meta.glob<{ default: ImageMetadata }>("../../assets/screenshots/*/*.webp", { eager: true });
 const shot = async (name: string, width = 1600) => {
-  const src = (shots[`../../assets/capturas/${name}.webp`] ?? shots[`../../assets/capturas/reproductor${name.endsWith("-claro") ? "-claro" : ""}.webp`]).default;
+  const src = (shots[`../../assets/screenshots/${lang}/${name}.webp`] ?? shots[`../../assets/screenshots/${lang}/player${name.endsWith("-light") ? "-light" : ""}.webp`]).default;
   return (await getImage({ src, width: Math.min(width, src.width), format: "webp" })).src;
 };
-const pair = async (name: string, width = 1600) => ({ dark: await shot(name, width), light: await shot(`${name}-claro`, width) });
-const heroShot = await pair("inicio");
-const phone = await pair("movil-inicio", 520);
+const pair = async (name: string, width = 1600) => ({ dark: await shot(name, width), light: await shot(`${name}-light`, width) });
+const heroShot = await pair("home");
+const phone = await pair("mobile-home", 520);
 const tour = await Promise.all(c.tour.tabs.map(async ([id, label]) => ({ id, label, ...(await pair(id)) })));
 
-// novedades: la última versión publicada del CHANGELOG, «Added» / «Agregado»
+// news: the latest published version of the CHANGELOG, «Added» / «Agregado»
 const changelog = fs.readFileSync(path.join(process.cwd(), "..", lang === "es" ? "CHANGELOG.es.md" : "CHANGELOG.md"), "utf8").replace(/\r\n/g, "\n");
 const rel = /^## (\d+\.\d+\.\d+) · (\d{4}-\d{2}-\d{2})\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(changelog);
 const relVersion = rel?.[1] ?? version.version;
@@ -75,7 +75,7 @@ const data = {
   t: { copied: c.install.copied, copy: c.install.copy, good: c.perf.good, edge: c.perf.edge, yes: c.perf.yes, noVoice: c.perf.noVoice, takes: c.perf.takes("X") },
 };
 const target = lang === "es" ? "es" : "en";
-const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
+const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];  // language-guard: ok
 ---
 <html lang={lang} data-theme="dark">
 <head>
@@ -90,7 +90,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
   <link rel="alternate" hreflang="es" href={home("es")} />
   <style is:inline set:html={`@font-face{font-family:"JetBrains Mono";font-weight:400;font-display:swap;src:url(${mono400}) format("woff2")}@font-face{font-family:"JetBrains Mono";font-weight:500;font-display:swap;src:url(${mono500}) format("woff2")}` + starCss} />
   <script is:inline>
-    // antes de pintar: el tema de la documentación y el color de énfasis elegido aquí (violeta la primera vez)
+    // before painting: the documentation's theme and the accent color chosen here (violet the first time)
     (() => {
       const root = document.documentElement;
       let t = "", a = "";
@@ -102,7 +102,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
   </script>
 </head>
 <body class="lp">
-  <!-- el fondo de toda la página: un viaje por las escenas de la app (demos.ts › viaje) -->
+  <!-- the whole page background: a journey through the app's scenes (demos.ts › trip) -->
   <canvas class="bg-scene" id="bg" aria-hidden="true"></canvas>
   <div class="depth" id="depth" aria-hidden="true"><span>{c.depth}</span><b>0 m</b></div>
 
@@ -136,7 +136,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
   <main>
     <section class="hero">
       <div class="wrap hero-in">
-        <a class="ver" href={`${docs}changelog/`}><span>{c.hero.version} {version.version}</span><span class="ver-sep"></span><span>{c.hero.whatsNew}</span><Icon name="arrow-right" size={14} /></a>
+        <a class="view" href={`${docs}changelog/`}><span>{c.hero.version} {version.version}</span><span class="ver-sep"></span><span>{c.hero.whatsNew}</span><Icon name="arrow-right" size={14} /></a>
         <h1 class="h-hero">{c.hero.t1}<br /><em>{c.hero.t2}</em></h1>
         <p class="lede">{c.hero.lede}</p>
         <div class="cta">
@@ -161,8 +161,8 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
     </section>
 
     <div id="features">
-      <!-- 1 · doblaje: un reproductor de muestra con su transcripción, sus personas y cómo encaja cada frase -->
-      <section class="sec" id="doblaje">
+      <!-- 1 · dubbing: a sample player with its transcript, its people and how each sentence fits -->
+      <section class="sec" id="dubbing">
         <div class="wrap">
           <div class="sec-head"><h2>{c.player.t1}<br /><em>{c.player.t2}</em></h2><p>{c.player.sub}</p></div>
           <div class="pl" id="pl">
@@ -214,7 +214,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
                   <p>{c.player.summaryLead}</p>
                   <ul class="sum-points">{c.player.summaryPoints.map(([t, p]: any) => <li><button type="button" class="moment" data-at={t}><span class="t">▶ {fmt(t)}</span>{p}</button></li>)}</ul>
                 </div>
-                <div class="chips">{c.agent.chips.map(([q]: any, i: number) => <button type="button" class="chip" data-chip={i} data-jump="agente"><Icon name="sparkles" size={14} />{q}</button>)}</div>
+                <div class="chips">{c.agent.chips.map(([q]: any, i: number) => <button type="button" class="chip" data-chip={i} data-jump="agent"><Icon name="sparkles" size={14} />{q}</button>)}</div>
               </div>
               <div class="pl-next" data-ppane="2" hidden>
                 {c.player.next.map(([title, ch, dur, col]: any, i: number) => (
@@ -251,8 +251,8 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
         </div>
       </section>
 
-      <!-- 2 · el texto del video: una diapositiva con lo que se lee, traducido encima, y lo que se puede hacer con cada texto -->
-      <section class="sec" id="pantalla">
+      <!-- 2 · the text in the video: a slide with what is read, translated on top, and what can be done with each text -->
+      <section class="sec" id="screen">
         <div class="wrap split">
           <div class="split-text">
             <h2>{c.screen.t1}<br /><em>{c.screen.t2}</em></h2>
@@ -280,8 +280,8 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
         </div>
       </section>
 
-      <!-- 3 · el agente: su conversación y el creador de la estrella, los dos en vivo -->
-      <section class="sec" id="agente">
+      <!-- 3 · the agent: its conversation and the star creator, both live -->
+      <section class="sec" id="agent">
         <div class="wrap">
           <div class="sec-head"><h2>{c.agent.t1}<br /><em>{c.agent.t2}</em></h2><p>{c.agent.sub}</p></div>
           <div class="ag">
@@ -306,8 +306,8 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
         </div>
       </section>
 
-      <!-- 4 · bibliotecas: cada una con su patrón de caracteres, y la búsqueda en todo lo dicho -->
-      <section class="sec" id="bibliotecas">
+      <!-- 4 · libraries: each one with its character pattern, and search over everything said -->
+      <section class="sec" id="libraries">
         <div class="wrap">
           <div class="sec-head"><h2>{c.libs.t1}<br /><em>{c.libs.t2}</em></h2><p>{c.libs.sub}</p></div>
           <div class="libs">
@@ -336,7 +336,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
         </div>
       </section>
 
-      <!-- 5 · agregar, la cola y exportar -->
+      <!-- 5 · add, the queue and export -->
       <section class="sec" id="flow">
         <div class="wrap">
           <div class="sec-head"><h2>{c.flow.t1}<br /><em>{c.flow.t2}</em></h2><p>{c.flow.sub}</p></div>
@@ -364,7 +364,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
       </section>
     </div>
 
-    <!-- cómo funciona: una frase que pasa por las cinco etapas -->
+    <!-- how it works: a sentence going through the five stages -->
     <section class="sec" id="how">
       <div class="wrap">
         <div class="sec-head"><h2>{c.how.t1}<br /><em>{c.how.t2}</em></h2><p>{c.how.sub}</p></div>
@@ -387,7 +387,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
       </div>
     </section>
 
-    <!-- hazlo tuyo: el fondo de esta página, la escena y el color -->
+    <!-- make it yours: this page's background, the scene and the color -->
     <section class="sec" id="custom">
       <div class="wrap">
         <div class="custom card">
@@ -411,7 +411,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
       </div>
     </section>
 
-    <!-- capturas reales, sin nada detrás -->
+    <!-- real screenshots, with nothing behind -->
     <section class="sec" id="tour">
       <div class="wrap">
         <div class="sec-head"><h2>{c.tour.t1}<br /><em>{c.tour.t2}</em></h2><p>{c.tour.sub}</p></div>
@@ -518,7 +518,7 @@ const plangs = [["en", "English"], ["es", "Español"], ["pt", "Português"]];
     </section>
   </main>
 
-  <!-- el pie: el fondo del mar, donde termina el viaje -->
+  <!-- the footer: the seabed, where the journey ends -->
   <footer class="foot">
     <div class="wrap foot-in">
       <div class="foot-brand">

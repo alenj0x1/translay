@@ -1,4 +1,4 @@
-# solo entra lo que copia el Dockerfile
+# only what the Dockerfile copies gets in
 .git
 .venvs
 .pytest_cache
@@ -11,4 +11,4 @@ tools
 tests
 docs
 *.md
-iniciar.bat
+start.bat

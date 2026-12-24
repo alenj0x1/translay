@@ -7,7 +7,7 @@ sidebar:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Whisper and the translator run in the server on CTranslate2; the voice runs in its own process with torch. All three share the same GPU. The memory and timing figures on this page are from an 8 GB RTX 4060 with the "Máxima calidad" (Maximum quality) profile; for smaller computers, see [Profiles by hardware](#profiles-by-hardware).
+Whisper and the translator run in the server on CTranslate2; the voice runs in its own process with torch. All three share the same GPU. The memory and timing figures on this page are from an 8 GB RTX 4060 with the "Maximum quality" profile; for smaller computers, see [Profiles by hardware](#profiles-by-hardware).
 
 ## Measured memory
 
@@ -44,7 +44,7 @@ The [summary](../summary/) takes a longer turn: `Resources.exclusive` holds the 
 
 Short batches in turns don't look like load to the NVIDIA driver: it reported the card as idle and left an RTX 4060 at about 1,500 MHz of its 2,700 while the queue worked. On a dedicated card, every turn (recognizing, translating and the voice) can ask to keep the clock up (`Resources.clock`, `vt/gpuclock.py`; how it asks is explained in [the final pass](../agent/)). The request is released 2 s after the last turn.
 
-A faster clock also means a hotter card, so the person decides with **Uso de la tarjeta gráfica** ([Performance](../../guide/performance/#limits)), from 1 to 5:
+A faster clock also means a hotter card, so the person decides with **Graphics card use** ([Performance](../../guide/performance/#limits)), from 1 to 5:
 
 - **1 and 2** never ask: the driver decides. At 1 the queue also rests as long as each turn took (`Resources.run_queued`). It rests without giving up its turn, and stops resting the moment someone asks for something, so the video you are watching never waits.
 - **3 and 4** ask only while the card is below 60 or 65 °C. When it reaches that temperature the request is released, and it is made again 3 °C lower. The temperature comes from the driver (NVML) once a second. Without that reading nothing is asked. It is a point to slow down at, not a hard limit: a long turn can go a few degrees over.
@@ -65,23 +65,23 @@ And with each level, on 240 s of an interview with the full-quality profile, fro
 
 | Level | Time | Use of the card | Usual temperature | Highest |
 |---|---|---|---|---|
-| 1 · Mínimo (Minimum) | 426 s | 28% | 49 °C | 60 °C |
-| 2 · Bajo (Low) | 197 s | 49% | 55 °C | 61 °C |
-| 3 · Equilibrado (Balanced, the default) | 150 s | 62% | 58 °C | 67 °C |
-| 4 · Alto (High) | 130 s | 72% | 63 °C | 68 °C |
-| 5 · Máximo (Maximum) | 118 s | 78% | 66 °C | 72 °C |
+| 1 · Minimum | 426 s | 28% | 49 °C | 60 °C |
+| 2 · Low | 197 s | 49% | 55 °C | 61 °C |
+| 3 · Balanced (the default) | 150 s | 62% | 58 °C | 67 °C |
+| 4 · High | 130 s | 72% | 63 °C | 68 °C |
+| 5 · Maximum | 118 s | 78% | 66 °C | 72 °C |
 
 "Use of the card" is how busy it was times its clock, against its highest one while working. These numbers (`GPU_LEVELS` in `vt/profiles.py`) are the ones the slider shows; level 5 matches the speed measured for each profile.
 
 ## Unified memory (DGX Spark)
 
-On machines like the NVIDIA DGX Spark (GB10) the GPU has no VRAM of its own: it uses system RAM, and `nvidia-smi` reports the memory as `[N/A]`. Without knowing how much memory it has, Translay treated the GPU as if it didn't exist: Rendimiento (Performance) showed "Muy forzado" (Very strained) at 0.02× and the automatic profile picked "Subtítulos ligeros" (Light subtitles).
+On machines like the NVIDIA DGX Spark (GB10) the GPU has no VRAM of its own: it uses system RAM, and `nvidia-smi` reports the memory as `[N/A]`. Without knowing how much memory it has, Translay treated the GPU as if it didn't exist: Performance showed "Very strained" at 0.02× and the automatic profile picked "Light subtitles".
 
 `vt/hardware.py` detects it when the memory isn't reported **and** the addressing mode (`nvidia-smi --query-gpu=addressing_mode`, queried separately so as not to break old drivers) is `ATS` or `HMM`. The GPU is marked `unified` and its memory is the RAM the process can use, capped by the container limit if there is one. `TRANSLAY_UNIFIED_MEMORY=1` or `0` forces the detection. A GPU with its own VRAM never enters this mode, even if the driver says `ATS` (like the GH200).
 
 With unified memory, profiles and warnings use that memory, and the [light idle](#idle-mode) happens together with the deep one, at 120 s: moving the models to RAM frees nothing.
 
-Turns and one-sentence-at-a-time voice are kept. Measured on a GB10 with "Máxima calidad", on the same video, 6 min per configuration:
+Turns and one-sentence-at-a-time voice are kept. Measured on a GB10 with "Maximum quality", on the same video, 6 min per configuration:
 
 | Configuration | Speed |
 |---|---|
@@ -110,7 +110,7 @@ There are three shortcuts:
 - **When opening a video.** If the video is missing something, the queue requests all three models as soon as `watch` arrives, without waiting for the first sentence. From deep idle, the voice takes ~15 s to be ready.
 - **When pausing the queue with nothing in view.** If no video is processing in the tab and none is open in the queue, it waits up to 30 s for what was in progress to finish and goes to deep idle immediately.
 
-The state (`reposo`, `cargando` or `activo`: idle, loading or active) reaches all tabs with the `power` message, and the server logs it to the console as `[recursos] reposo → cargando`.
+The state (`idle`, `loading` or `active`: idle, loading or active) reaches all tabs with the `power` message, and the server logs it to the console as `[resources] reposo → cargando`.
 
 ### Waking up
 
@@ -140,22 +140,22 @@ On Windows, `vt/gpu.py` also registers the `bin` folders of the `nvidia-cublas-c
 | Voice with OmniVoice, 16 steps | 0.27 s of GPU per second of audio. |
 | Translation with `opus-big` | 52 ms per sentence (median). |
 
-If a voice takes more than 5 s, the queue logs it to the console (`[cola] voz 42s tardó 7.3s`): it is almost always the GPU overflowed into shared memory.
+If a voice takes more than 5 s, the queue logs it to the console (`[queue] voice 42s took 7.3s`): it is almost always the GPU overflowed into shared memory.
 
 
 ## Profiles by hardware
 
-At startup, `vt/hardware.py` detects the GPU (with `nvidia-smi`), the RAM and the CPU, with no new dependencies. If the computer has the NVIDIA driver but `nvidia-smi` doesn't answer or CUDA doesn't respond (a busy driver, right after turning the computer on), it asks twice more, three seconds apart, before starting without GPU, and then leaves an `arranque.gpu` line in `app.log`; on Linux it also reads the container limits (cgroups). `vt/profiles.py` picks the profile using the table of speeds measured in the [hardware labs](../../development/testing/#hardware-labs): the most complete one whose speed is enough to watch live (1× or more) with the available VRAM, RAM and threads, trimmed by the limits in Ajustes (Settings). What is passed on the command line wins over the profile. The usage guide is in [Performance](../../guide/performance/).
+At startup, `vt/hardware.py` detects the GPU (with `nvidia-smi`), the RAM and the CPU, with no new dependencies. If the computer has the NVIDIA driver but `nvidia-smi` doesn't answer or CUDA doesn't respond (a busy driver, right after turning the computer on), it asks twice more, three seconds apart, before starting without GPU, and then leaves an `arranque.gpu` line in `app.log`; on Linux it also reads the container limits (cgroups). `vt/profiles.py` picks the profile using the table of speeds measured in the [hardware labs](../../development/testing/#hardware-labs): the most complete one whose speed is enough to watch live (1× or more) with the available VRAM, RAM and threads, trimmed by the limits in Settings. What is passed on the command line wins over the profile. The usage guide is in [Performance](../../guide/performance/).
 
 | Profile | Whisper | Translator | Voice | Peak VRAM | Committed RAM |
 |---|---|---|---|---|---|
-| Máxima calidad (Maximum quality) | large-v3-turbo fp16, beam 5 | opus-big | OmniVoice, 16 steps | ~4.6 GB | ~12 GB |
-| Equilibrado (Balanced) | large-v3-turbo int8_float16 | opus-big int8_float16 | OmniVoice, 8 steps | ~3.5 GB | ~11 GB |
-| Ligero (Light) | small int8_float16, beam 3 | opus-base int8 | OmniVoice, 8 steps | ~3.3 GB | ~10.7 GB |
-| Solo subtítulos (Subtitles only) | large-v3-turbo int8_float16 | opus-big | — | ~1.9 GB | ~3.5 GB |
-| Subtítulos ligeros (Light subtitles) | small int8, beam 3 | opus-base int8 | — | ~0.6 GB | ~2.2 GB |
+| Maximum quality | large-v3-turbo fp16, beam 5 | opus-big | OmniVoice, 16 steps | ~4.6 GB | ~12 GB |
+| Balanced | large-v3-turbo int8_float16 | opus-big int8_float16 | OmniVoice, 8 steps | ~3.5 GB | ~11 GB |
+| Light | small int8_float16, beam 3 | opus-base int8 | OmniVoice, 8 steps | ~3.3 GB | ~10.7 GB |
+| Subtitles only | large-v3-turbo int8_float16 | opus-big | — | ~1.9 GB | ~3.5 GB |
+| Light subtitles | small int8, beam 3 | opus-base int8 | — | ~0.6 GB | ~2.2 GB |
 
-When a profile doesn't fit in VRAM, the Windows driver doesn't fail: it overflows into shared memory and most sentences come out just as fast, but some go from 0.3 s to 15–40 s. `vt/perf.py` counts those sentences (more than 6 times the recent median) and reports it in Rendimiento.
+When a profile doesn't fit in VRAM, the Windows driver doesn't fail: it overflows into shared memory and most sentences come out just as fast, but some go from 0.3 s to 15–40 s. `vt/perf.py` counts those sentences (more than 6 times the recent median) and reports it in Performance.
 
 ## RAM and CPU limits
 

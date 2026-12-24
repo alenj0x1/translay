@@ -1,15 +1,15 @@
-"""El agente de cada video: conversar con todo lo que se sabe de él (lo que se dice y lo que se ve).
+"""The agent of each video: chatting with everything known about it (what is said and what is seen).
 
-  context(...)        lo que el modelo lee del video: entero si entra en su presupuesto de tokens; si no
-                      (equipos chicos), el resumen, el tramo donde va la persona y los fragmentos que más
-                      se parecen a la pregunta (búsqueda propia por palabras, sobre la traducción y el original)
-  messages(...)       la conversación para el modelo: instrucciones (con el tono y el nombre que elige la
-                      persona), el contexto primero (se reutiliza entre preguntas: caché del servidor) y al
-                      final la posición y la pregunta
-  suggestions(...)    preguntas sugeridas según el video (sin modelo: por lo que contiene)
-  stamps(text)        los [m:ss] de una respuesta, para volverlos enlaces al momento
+  context(...)        what the model reads about the video: all of it if it fits in its token budget; if not
+                      (small computers), the summary, the stretch where the person is and the fragments most
+                      similar to the question (our own word search, over the translation and the original)
+  messages(...)       the conversation for the model: instructions (with the tone and name the person
+                      chooses), the context first (reused between questions: server cache) and at the
+                      end the position and the question
+  suggestions(...)    suggested questions based on the video (no model: from what it contains)
+  stamps(text)        the [m:ss] marks of an answer, to turn them into links to that moment
 
-Las horas van como [m:ss] (vt/videocontext.py) y el modelo las cita igual.
+Times are written as [m:ss] (vt/videocontext.py) and the model cites them the same way.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ import math
 import re
 from collections import Counter
 
-from . import langs
+from . import i18n, langs
 from .videocontext import elements, markdown, stamp
 
-CHARS_PER_TOKEN = 3.6     # español e inglés con los tokenizadores de estos modelos (medido en el laboratorio)
-CHUNK_S = 45.0            # fragmentos para la búsqueda
+CHARS_PER_TOKEN = 3.6     # Spanish and English with the tokenizers of these models (measured in the lab)
+CHUNK_S = 45.0            # fragments for the search
 DEFAULT_NAME = "Translay"
 
-# en inglés (los modelos siguen mejor las instrucciones así) con la orden de responder en el idioma de la app;
-# medido con tools/lab/lang_adherence.py
+# in English (models follow instructions better that way) with the order to reply in the app's language;
+# measured with tools/lab/lang_adherence.py
 SYSTEM = """You are {name}, the assistant for one video inside Translay. You answer questions about THIS video using only the material below (timestamped transcript, translation, text shown on screen, the summary and the person's notes).
 
 Rules:
@@ -52,13 +52,13 @@ def _terms(text: str) -> list[str]:
     for w in _WORD.findall(text.lower()):
         if w in _STOP or len(w) < 3:
             continue
-        out.append(w[:6])  # raíz corta: «configuración» y «configurar» se encuentran
+        out.append(w[:6])  # short root: «configuración» and «configurar» match
     return out
 
 
 def chunks(tr, screen: dict | None = None, size: float = CHUNK_S) -> list[dict]:
-    """Fragmentos de ~45 s: [{start, end, text}] con el original, la traducción y lo escrito en pantalla
-    en ese tramo."""
+    """Fragments of ~45 s: [{start, end, text}] with the original, the translation and the on-screen text
+    of that stretch."""
     segs = sorted(tr.segments, key=lambda s: s["start"])
     els = elements(screen)
     out, cur = [], None
@@ -81,7 +81,7 @@ def chunks(tr, screen: dict | None = None, size: float = CHUNK_S) -> list[dict]:
 
 
 def search(parts: list[dict], query: str, k: int = 8) -> list[dict]:
-    """BM25 sobre los fragmentos (original + traducción): los k que más se parecen a la pregunta."""
+    """BM25 over the fragments (original + translation): the k most similar to the question."""
     q = _terms(query)
     if not q or not parts:
         return []
@@ -104,10 +104,10 @@ def search(parts: list[dict], query: str, k: int = 8) -> list[dict]:
 
 def context(info: dict, tr, screen: dict | None, question: str = "", position: float | None = None,
             budget: int = 6000) -> tuple[str, str]:
-    """(texto, modo): «completo» si todo el video entra en `budget` tokens; si no, «fragmentos»."""
+    """(text, mode): "full" if the whole video fits in `budget` tokens; if not, "fragments"."""
     full = markdown(info, tr, screen, None)
     if tokens_estimate(full) <= budget:
-        return full, "completo"
+        return full, "full"
     parts = chunks(tr, screen)
     head = [f"# {info.get('title') or tr.data.get('name') or ''}".strip()]
     if info.get("duration"):
@@ -126,7 +126,7 @@ def context(info: dict, tr, screen: dict | None, question: str = "", position: f
             continue
         cost = tokens_estimate(p["text"])
         if cost > left:
-            # no entra entero (equipos con poca memoria): sus renglones que más se parecen a la pregunta
+            # it doesn't fit whole (computers with little memory): its lines most similar to the question
             lines = sorted(p["lines"], key=lambda ln: -len(q & set(_terms(ln))))
             keep = []
             for ln in lines:
@@ -142,15 +142,15 @@ def context(info: dict, tr, screen: dict | None, question: str = "", position: f
     chosen.sort(key=lambda p: p["start"])
     body = "\n\n".join(p["text"] for p in chosen)
     return (f"{text}\n\n## Related parts of the video (not the full transcript)\n\n{body}\n",
-            "fragmentos")
+            "fragments")
 
 
 def messages(info: dict, tr, screen: dict | None, question: str, history: list[dict] | None = None,
              position: float | None = None, budget: int = 6000, name: str = "", tone: str = "",
              lang: str | None = None) -> tuple[list, str]:
-    """Mensajes para el modelo. El contexto va primero y sin la posición (así el servidor reutiliza lo
-    ya procesado entre preguntas); la posición y la pregunta, al final. lang: idioma de la respuesta
-    (por defecto, el de la app)."""
+    """Messages for the model. The context goes first and without the position (so the server reuses what
+    was already processed between questions); the position and the question, at the end. lang: language of
+    the answer (by default, the app's)."""
     ctx, mode = context(info, tr, screen, question + " " + " ".join(h["content"] for h in (history or [])[-2:]),
                         position, budget)
     tone = tone.strip()
@@ -158,10 +158,10 @@ def messages(info: dict, tr, screen: dict | None, question: str, history: list[d
                            tone=f"\n\nHow to answer (the person asked for this): {tone}" if tone else "")
     msgs = [{"role": "system", "content": f"{system}\n\n---\n\n{ctx}"}]
     msgs += [{"role": h["role"], "content": h["content"]} for h in (history or [])[-6:]]
-    # sin corchetes: con ellos el modelo la copiaba al comienzo de la respuesta como si fuera una cita
+    # no square brackets: with them the model copied it at the start of the answer as if it were a citation
     where = f"(The person is at minute {stamp(position)} of the video.)\n" if position is not None else ""
-    # el idioma, también al final: los modelos chicos siguen el idioma de la pregunta más que el de las instrucciones
-    # (tools/lab/lang_adherence.py: pidiendo inglés con la pregunta en español, 0 de 5 sin este recordatorio)
+    # the language, also at the end: small models follow the question's language more than the instructions'
+    # (tools/lab/lang_adherence.py: asking for English with the question in Spanish, 0 of 5 without this reminder)
     msgs.append({"role": "user", "content": f"{where}{question}\n\n(Answer in {langs.PROMPT[lang or langs.ui()]}.)"})
     return msgs, mode
 
@@ -170,7 +170,7 @@ _THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 
 
 def clean(text: str) -> str:
-    """La respuesta sin el razonamiento oculto que algunos modelos escriben (<think>…</think>)."""
+    """The answer without the hidden reasoning that some models write (<think>…</think>)."""
     return _THINK.sub("", text).strip()
 
 
@@ -178,14 +178,14 @@ _SENT = re.compile(r"[^.!?\n]+[.!?]*", re.U)
 
 
 def cite(answer: str, tr, screen: dict | None = None, min_score: float = 4.0) -> str:
-    """Citas propias: a cada frase de la respuesta que no trae su momento se le agrega el [m:ss] del
-    tramo del video que más se le parece (búsqueda por palabras sobre la traducción y el original).
-    Así cita bien hasta un modelo chico, que casi nunca escribe las horas solo. Una frase que no se
-    parece a nada del video (un saludo, una conclusión propia) queda sin cita."""
+    """Our own citations: each sentence of the answer that doesn't carry its moment gets the [m:ss] of the
+    stretch of the video most similar to it (word search over the translation and the original).
+    This way even a small model cites well, though it almost never writes the times on its own. A sentence
+    that resembles nothing in the video (a greeting, a conclusion of its own) stays uncited."""
     segs = sorted(tr.segments, key=lambda s: s["start"])
     if not segs or not answer.strip():
         return answer
-    # unidades de dos frases seguidas: una idea suele cruzar el corte de una frase
+    # units of two consecutive sentences: an idea often crosses a sentence boundary
     units = [{"start": a["start"], "pair": (a, b), "text": f"{a.get('text', '')} {a.get('translation') or ''} "
                                                           f"{b.get('text', '')} {b.get('translation') or ''}"}
              for a, b in zip(segs, segs[1:] + segs[-1:])]
@@ -218,7 +218,7 @@ def cite(answer: str, tr, screen: dict | None = None, min_score: float = 4.0) ->
                 sc = score(d)
                 if sc > best:
                     best, at, win = sc, u["start"], u
-            if win and win.get("pair"):  # del par, la frase que más se parece (lo dicho puede estar en la segunda)
+            if win and win.get("pair"):  # of the pair, the most similar sentence (what was said may be in the second one)
                 a, b = win["pair"]
                 sa, sb = (score(Counter(_terms(f"{x.get('text', '')} {x.get('translation') or ''}"))) for x in (a, b))
                 at = b["start"] if sb > sa else a["start"]
@@ -243,29 +243,29 @@ def stamps(text: str) -> list[float]:
 
 
 def suggestions(info: dict, tr, screen: dict | None, position: float | None = None, n: int = 4) -> list[dict]:
-    """Sugerencias según lo que tiene el video (sin modelo: al instante): [{q, action?}]. «summary» pide
-    el resumen de la app (vt/summaries.py), con sus puntos y minutos."""
+    """Suggestions based on what the video has (no model: instant): [{q, action?}]. «summary» requests
+    the app's summary (vt/summaries.py), with its points and minutes."""
     els = elements(screen)
     kinds = Counter(e["kind"] for e in els)
     dur = float(info.get("duration") or 0)
     out = []
     lead = []
     if not tr.data.get("summary") and tr.segments:
-        lead.append({"q": "Generar el resumen del video", "action": "summary"})
+        lead.append({"q": i18n.t("Generate the video summary"), "action": "summary"})
     if position and dur and 0.1 < position / dur < 0.9:
-        out.append("¿Qué me falta por ver desde donde voy?")
+        out.append(i18n.t("What do I still have left to watch from here?"))
     if kinds["command"]:
-        out.append("¿Qué comandos se usan y para qué sirve cada uno?")
+        out.append(i18n.t("Which commands are used and what does each one do?"))
     if kinds["code"]:
         e = next(e for e in els if e["kind"] == "code")
-        out.append(f"Explícame el código que aparece en [{stamp(e['start'])}]")
+        out.append(i18n.t("Explain the code shown at [{time}]", time=stamp(e["start"])))
     if kinds["link"]:
-        out.append("¿Qué enlaces o recursos menciona el video?")
+        out.append(i18n.t("Which links or resources does the video mention?"))
     speakers = {s.get("speaker") for s in tr.segments if s.get("speaker") is not None}
     if len(speakers) > 1:
-        out.append("¿Qué opina cada persona que habla?")
-    out += ["¿Cuáles son las ideas principales?", "Dame 3 preguntas para repasar lo que vi",
-            "¿Qué términos técnicos se usan y qué significan?"]
+        out.append(i18n.t("What does each speaker think?"))
+    out += [i18n.t("What are the main ideas?"), i18n.t("Give me 3 questions to review what I watched"),
+            i18n.t("Which technical terms are used and what do they mean?")]
     seen, final = set(), []
     for q in out:
         if q not in seen:
@@ -274,17 +274,32 @@ def suggestions(info: dict, tr, screen: dict | None, position: float | None = No
     return (lead + final)[:n]
 
 
-# ------------------------------------------------------------------ descripción corta (bajo el título)
-DESCRIBE_CHARS = 6000  # lo que lee el modelo chico: el inicio y tramos repartidos por todo el video
+# ------------------------------------------------------------------ short description (under the title)
+DESCRIBE_CHARS = 6000  # what the small model reads: the beginning and stretches spread across the whole video
+
+
+# words that give a short text's language away (the ones the three languages share don't count)
+_GIVEAWAY = {
+    "en": {"the", "and", "of", "to", "is", "in", "how", "with", "for", "its", "an", "on", "that", "from", "about"},
+    "es": {"el", "los", "las", "y", "del", "en", "con", "una", "un", "cómo", "su", "sus", "es", "al", "sobre", "más"},  # language-guard: ok
+    "pt": {"o", "os", "as", "e", "do", "da", "dos", "das", "em", "no", "na", "com", "uma", "um", "são", "ao", "não"},  # language-guard: ok
+}
+
+
+def language_of(text: str) -> str:
+    """The language of a short text the agent wrote (en, es or pt), or "" when it can't be told."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    hits = sorted(((sum(w in g for w in words), code) for code, g in _GIVEAWAY.items()), reverse=True)
+    return hits[0][1] if hits[0][0] > hits[1][0] else ""
 
 
 def describe_messages(info: dict, tr, lang: str | None = None) -> list[dict]:
-    """El pedido de la descripción corta: una o dos frases que digan de qué trata el video, en el idioma
-    de la app (o `lang`)."""
+    """The request for the short description: one or two sentences saying what the video is about, in the
+    app's language (or `lang`)."""
     lines = [(s.get("translation") or s.get("text") or "").strip() for s in tr.segments]
     lines = [x for x in lines if x]
     body = " ".join(lines)
-    if len(body) > DESCRIBE_CHARS:  # mitad del inicio (de qué trata) y mitad repartida (hacia dónde va)
+    if len(body) > DESCRIBE_CHARS:  # half from the beginning (what it is about) and half spread out (where it is heading)
         head, rest, picked = [], [], 0
         for x in lines:
             if picked > DESCRIBE_CHARS // 2:
@@ -312,7 +327,7 @@ _VIDEO_START = re.compile(r"^((en )?(este|el) video|(in )?this video|the video|(
 
 
 def clean_description(text: str, limit: int = 260) -> str:
-    """La descripción lista para mostrar: sin razonamiento, rótulos ni comillas, y cortada en una frase."""
+    """The description ready to show: no reasoning, labels or quotes, and cut at a sentence."""
     t = " ".join(clean(text).split())
     t = _LEAD.sub("", t).strip(" \"'«»“”")
     t = _VIDEO_START.sub("", t)
@@ -326,7 +341,7 @@ def clean_description(text: str, limit: int = 260) -> str:
 
 
 def first_sentences(text: str, limit: int = 240) -> str:
-    """Las primeras frases de un texto largo (la visión general del resumen) que caben en limit."""
+    """The first sentences of a long text (the summary's overview) that fit within limit."""
     out = ""
     for s in re.findall(r"[^.!?]+[.!?]+", " ".join(text.split())):
         if out and len(out) + len(s) > limit:

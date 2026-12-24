@@ -7,7 +7,7 @@ sidebar:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Besides what is said, a video often has text written in it: titles, signs, slides, captions burned into the image, comments in a programming course. Translay reads that text, translates it and shows the Spanish on top of the original, in the same place and with the same colors, as if it were part of the video. Code, commands and links stay as they are: translating `return data` or `pip install requests` would break what you are watching. How to turn it on or off: [Preferences › Audio y subtítulos](../../guide/preferences/).
+Besides what is said, a video often has text written in it: titles, signs, slides, captions burned into the image, comments in a programming course. Translay reads that text, translates it and shows the Spanish on top of the original, in the same place and with the same colors, as if it were part of the video. Code, commands and links stay as they are: translating `return data` or `pip install requests` would break what you are watching. How to turn it on or off: [Settings › Audio and subtitles](../../guide/preferences/).
 
 It runs on the CPU, in parallel with speech recognition and voice, with a quarter of the threads: on a busy screen recording it reads about twice as fast as real time, and much faster on videos where the text changes little. The GPU only translates.
 
@@ -50,7 +50,7 @@ Results are saved in batches every 15 s of video, so a long video can be watched
 | Hashtag | `#rtgfx4all` | No |
 | Interface | Tabs, bookmarks and menus of a shared screen, `^X Exit`, a drawn keyboard | No |
 
-Code is recognized by a score: symbols, operators, calls, names shaped like code (`camelCase`, `snake_case`, `a.b.c`), keywords, an editor's line numbers, data dumps, file names, Dockerfile instructions and terminal lines (a prompt anywhere, `ls -l` permissions, «program: error»). In a block where most lines are code, the doubtful ones (`data`, `else`) are code too. A comment at the end of a code line (`return data  # parsed settings`) is split off and translated on its own.
+Code is recognized by a score: symbols, operators, calls, names shaped like code (`camelCase`, `snake_case`, `a.b.c`), keywords, an editor's line numbers, data dumps, file names, Dockerfile instructions and terminal lines (a prompt anywhere, `ls -l` permissions, "program: error"). In a block where most lines are code, the doubtful ones (`data`, `else`) are code too. A comment at the end of a code line (`return data  # parsed settings`) is split off and translated on its own.
 
 Some types need more than the words, so a rule can also receive where the line is: its height, how confident the reading was and how many small texts the frame has. Small text in a frame full of small text is a screen's interface (a browser's sidebar); the same size in an animation with few texts is content. When the frame shows a terminal, short lines next to it with the same font are terminal too: in a listing, `is` or `for` are file names.
 
@@ -80,4 +80,4 @@ Each translated element is a flat box with the original background color and the
 
 ## When exporting
 
-The video in Spanish carries the same boxes burned into the image: `vt/screentext.py` writes them as ASS subtitles (a box drawn in the background color and the text with its color and size) and FFmpeg burns them with `subtitles`. Burning means re-encoding the video with H.264, even in «original» quality.
+The video in Spanish carries the same boxes burned into the image: `vt/screentext.py` writes them as ASS subtitles (a box drawn in the background color and the text with its color and size) and FFmpeg burns them with `subtitles`. Burning means re-encoding the video with H.264, even in "original" quality.

@@ -1,24 +1,24 @@
-"""Doblaje a tiempo: las frases que no caben en su tiempo se dicen con menos palabras, no más rápido.
+"""Timed dubbing: sentences that don't fit in their time are said with fewer words, not faster.
 
-Al doblar, cada frase va a su ritmo natural (vt/dub.py); la que no cabe hasta la frase siguiente se acelera y
-queda marcada en su voz (`dub.natural` > `dub.slot`). Cuando el video termina de procesarse (Processor.on_done),
-el modelo del agente (vt/agentsvc.py) propone versiones más cortas de esas traducciones, con las frases anteriores
-como contexto, y se elige una:
+When dubbing, each sentence goes at its natural pace (vt/dub.py); one that doesn't fit before the next one is sped up
+and marked in its voice (`dub.natural` > `dub.slot`). When the video finishes processing (Processor.on_done),
+the agent's model (vt/agentsvc.py) proposes shorter versions of those translations, with the previous sentences
+as context, and one is chosen:
 
-  1. presupuesto   el espacio de la frase (hasta la siguiente) y cuántas sílabas caben a ese ritmo
-                   (vt/syllables.py, en proporción a lo que duraría el borrador).
-  2. candidatos    N versiones en una sola respuesta, con ejemplos de cómo acortar (pedir un largo en palabras no
-                   basta: Javorský et al., IWSLT 2025, arXiv 2506.04855; lo que funciona son ejemplos cortos y
-                   varias muestras elegidas por largo y calidad).
-  3. elección      el motor de voz estima cuánto duraría cada una con esa voz (sin generar audio); el traductor
-                   puntúa qué tan fiel es al original (Translator.score). Gana la más fiel de las que caben y
-                   llenan su espacio, y el modelo confirma que dice todo lo de la completa; si ninguna cabe o falta
-                   una idea, queda la completa. Se descartan las que pierden un nombre, un número o un término que el
-                   borrador conserva tal cual del original (código, marcas).
-  4. voz           la frase se vuelve a doblar con la versión elegida (las demás siguen como estaban).
+  1. budget        the sentence's room (up to the next one) and how many syllables fit at that pace
+                   (vt/syllables.py, in proportion to how long the draft would last).
+  2. candidates    N versions in a single reply, with examples of how to shorten (asking for a length in words isn't
+                   enough: Javorský et al., IWSLT 2025, arXiv 2506.04855; what works is short examples and
+                   several samples chosen by length and quality).
+  3. choice        the voice engine estimates how long each one would last with that voice (without generating audio);
+                   the translator scores how faithful it is to the original (Translator.score). The most faithful of
+                   those that fit and fill their room wins, and the model confirms it says everything the full one does;
+                   if none fits or an idea is missing, the full one stays. Those that lose a name, a number or a term
+                   the draft keeps verbatim from the original (code, brands) are discarded.
+  4. voice         the sentence is dubbed again with the chosen version (the others stay as they were).
 
-La traducción original queda en `fit.draft` («Ver traducción completa» la vuelve a poner) y una frase corregida a
-mano (vt/session_edit.py) nunca se reescribe. Cualquier traducción nueva (glosario, otro traductor) borra el ajuste.
+The original translation stays in `fit.draft` («Use the full translation» puts it back) and a sentence corrected by
+hand (vt/session_edit.py) is never rewritten. Any new translation (glossary, another translator) erases the adjustment.
 """
 
 import re
@@ -32,20 +32,20 @@ from pathlib import Path
 from . import diag, hardware
 from .syllables import count as syllables
 
-TIGHT = 1.15       # a su ritmo dura más que esto × su espacio: se acorta. Hasta ×1,15 el motor la dice algo más rápido
-                    # (dub.MAX_SPEEDUP) sin que se note; quien dobla prefiere apurar un poco antes que cambiar el texto
-BUDGET = 1.05       # lo que puede durar una versión, a ritmo natural, respecto del espacio
-MIN_SCORE = -2.4    # fidelidad mínima absoluta (log-prob media del traductor; una frase sin relación da ~-3,8)
-MAX_DROP = 0.9      # y relativa: a lo sumo esto por debajo del borrador (tools/lab/fit_fidelity.py)
-FILL = 0.8          # una versión «llena su espacio» si dura al menos esto de él
-CLOSE = 0.5         # «casi tan fiel» = hasta esto por debajo de la más fiel
+TIGHT = 1.15       # at its pace it lasts more than this × its room: it gets shortened. Up to ×1.15 the engine says it a bit faster
+                    # (dub.MAX_SPEEDUP) without it being noticeable; whoever dubs would rather rush a little than change the text
+BUDGET = 1.05       # how long a version may last, at natural pace, relative to the room
+MIN_SCORE = -2.4    # absolute minimum fidelity (translator's mean log-prob; an unrelated sentence gives ~-3.8)
+MAX_DROP = 0.9      # and relative: at most this much below the draft (tools/lab/fit_fidelity.py)
+FILL = 0.8          # a version «fills its room» if it lasts at least this much of it
+CLOSE = 0.5         # «almost as faithful» = up to this much below the most faithful one
 CANDIDATES = 4
-VERIFY_ROUNDS = 3   # versiones de una frase que se verifican antes de quedarse con la completa
-CONTEXT = 2         # frases anteriores que ve el modelo
+VERIFY_ROUNDS = 3   # versions of a sentence that are verified before settling for the full one
+CONTEXT = 2         # previous sentences the model sees
 MAX_PER_VIDEO = 400
-BATCH = 60          # frases por tanda del modelo (~1,3 s cada una en una RTX 4060)
-SLICE_S = 60.0      # segundos seguidos con la GPU para sí: luego le toca a la cola (Fitter._ask)
-MEASURE_ROWS = 16   # frases por llamada al estimar y puntuar sus versiones (Fitter._measure)
+BATCH = 60          # sentences per model batch (~1.3 s each on an RTX 4060)
+SLICE_S = 60.0      # consecutive seconds with the GPU to itself: then it's the queue's turn (Fitter._ask)
+MEASURE_ROWS = 16   # sentences per call when estimating and scoring their versions (Fitter._measure)
 
 _EXAMPLES = [
     ("And what I want to talk about today is basically how we went about building this thing.",
@@ -63,7 +63,7 @@ _NAMES = {"es": "Latin American Spanish", "pt": "Brazilian Portuguese", "en": "E
 
 
 def tight(seg: dict) -> bool:
-    """¿La voz de esta frase tuvo que acelerarse para caber? (y se puede acortar)"""
+    """Did this sentence's voice have to speed up to fit? (and can it be shortened)"""
     d = seg.get("dub") or {}
     nat, slot = d.get("natural"), d.get("slot")
     return bool(nat and slot and nat > slot * TIGHT and seg.get("translation") and not seg.get("manual")
@@ -83,7 +83,7 @@ def prompt(src: str, draft: str, target: int, before: list[tuple[str, str]], lan
     if before:
         ctx = "Previous lines of the video:\n" + "\n".join(f"- {o} → {t}" for o, t in before) + "\n\n"
     n = syllables(draft, lang)
-    # la instrucción va al final (tools/lab/lang_adherence.py: los modelos la siguen mejor ahí)
+    # the instruction goes at the end (tools/lab/lang_adherence.py: models follow it better there)
     text = (f"A video is being dubbed into {name}. Each dubbed line must be spoken in about the same time as the "
             f"original line, so a translation that is too long has to be said with a few words less. The meaning comes "
             f"first: the viewer must understand exactly what the speaker said.\n\n"
@@ -109,11 +109,11 @@ def parse(text: str) -> list[str]:
     return out[:CANDIDATES + 2]
 
 
-_TERM = r"[\w+#](?:[\w.+#-]*[\w+#])?"  # palabras y términos de código («Node.js», «C#», «npm»), sin el punto final
+_TERM = r"[\w+#](?:[\w.+#-]*[\w+#])?"  # words and code terms («Node.js», «C#», «npm»), without the final period
 
 
 def _keep(src: str, draft: str) -> set[str]:
-    """Lo que el borrador conserva tal cual del original (nombres, código, marcas) y los números: debe seguir."""
+    """What the draft keeps verbatim from the original (names, code, brands) and the numbers: it must remain."""
     s = {w.lower() for w in re.findall(_TERM, src)}
     keep = {w.lower() for w in re.findall(_TERM, draft) if len(w) > 1 and w.lower() in s and not w.isdigit()}
     keep |= set(re.findall(r"\d+", draft))
@@ -133,9 +133,9 @@ def verified(answer: str) -> bool:
 
 
 def missing_prompt(src: str, full: str, short: str) -> list[dict]:
-    """Qué idea falta. A la pregunta de sí o no el modelo casi siempre dice que sí; al pedirle que escriba la que falta
-    encuentra pérdidas que dejaba pasar («todo profesional siempre lo ha soñado»), aunque también señala matices: por
-    eso un rechazo prueba otra versión antes de volver a la completa (tools/lab/verify_short.py)."""
+    """Which idea is missing. To a yes-or-no question the model almost always says yes; when asked to write the missing
+    one it finds losses it used to let through («todo profesional siempre lo ha soñado»), although it also flags nuances:
+    that's why a rejection tries another version before going back to the full one (tools/lab/verify_short.py)."""
     text = (f"Original: {src}\nFull translation: {full}\nShorter version: {short}\n\nThe shorter version replaces the "
             f"full translation in a dub. Fillers, repetitions, hedges and wording don't matter. Is there an idea of the "
             f"full translation (a statement, reason, condition, example, who does it, a negation, a number, a name) that "
@@ -147,7 +147,7 @@ def nothing_missing(answer: str) -> bool:
     return (answer or "").strip(" *\"«").upper().startswith("NONE")
 
 
-# cantidades escritas con palabras: «miles de millones en ingresos» quedaba «mil millones»
+# quantities written in words: «miles de millones en ingresos» ended up as «mil millones»
 _QTY = re.compile(r"\b(?:(?:miles|cientos|decenas) de (?:millones|miles)|mil millones|mil milhões|bilhões|bilhão|milhões|"
                   r"milhão|millones|millón|billones|billón|miles|milhares|mil|cientos|centenares|centenas|decenas|dezenas|"
                   r"docenas|dúzias)\b", re.I)
@@ -165,14 +165,14 @@ def keeps(src: str, draft: str, cand: str) -> bool:
 def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] | None, draft_secs: float,
            slot: float, src: str = "", draft_score: float | None = None,
            skip: set[str] | None = None) -> tuple[str, dict] | None:
-    """La versión que dice lo mismo en el tiempo de la frase, o None (queda la traducción completa).
+    """The version that says the same in the sentence's time, or None (the full translation stays).
 
-    Solo cuentan las que conservan nombres, números y términos y son casi tan fieles como el borrador (puntaje del
-    traductor). De las que caben, la más fiel entre las que llenan su espacio: se quita lo mínimo (antes ganaba la
-    más fiel a secas y el modelo recortaba de más: las acortadas duraban el 73 % de su espacio y dejaban silencios).
-    Si ninguna cabe, queda la completa: recortar sin llegar a caber quitaba matices («Thank you so much» → «Gracias»;
-    tools/lab/final_check.py) y la completa cabe igual algo más rápida, con la siguiente frase entrando justo después.
-    skip: versiones que la verificación ya rechazó."""
+    Only those that keep names, numbers and terms and are almost as faithful as the draft count (translator's
+    score). Of those that fit, the most faithful among those that fill their room: the minimum is removed (before, the
+    plain most faithful one won and the model cut too much: shortened ones lasted 73% of their room and left silences).
+    If none fits, the full one stays: cutting without managing to fit removed nuances («Thank you so much» → «Gracias»;
+    tools/lab/final_check.py) and the full one fits anyway a bit faster, with the next sentence coming in right after.
+    skip: versions the verification already rejected."""
     rows = []
     for i, (c, s) in enumerate(zip(cands, secs)):
         sc = scores[i] if scores else 0.0
@@ -184,9 +184,9 @@ def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] 
     if not rows:
         return None
     fits = [r for r in rows if r[1] <= slot * BUDGET]
-    if not fits:  # ninguna cabe: el sentido va primero
+    if not fits:  # none fits: meaning comes first
         return None
-    # de las que caben, las casi tan fieles como la mejor; de esas, la más fiel de las que llenan su espacio
+    # of those that fit, the ones almost as faithful as the best; of those, the most faithful of the ones that fill their room
     best = max(r[2] for r in fits)
     pool = [r for r in fits if r[2] >= best - CLOSE]
     full = [r for r in pool if r[1] >= slot * FILL] or pool
@@ -196,22 +196,22 @@ def choose(draft: str, cands: list[str], secs: list[float], scores: list[float] 
 
 def _vram_free() -> int:
     g = hardware._nvidia_smi()
-    return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else None  # None: sin dato
+    return g[0]["vram_free_mb"] if g and g[0].get("vram_free_mb") is not None else None  # None: no data
 
 
-ROOM_TRIES = 5  # turnos sin lugar en la gráfica (uno por minuto) antes de dejar la pasada para el próximo inicio
+ROOM_TRIES = 5  # turns without room on the graphics card (one per minute) before leaving the pass for the next start
 
 
 class NoRoom(RuntimeError):
-    """Otro programa ocupa la gráfica: la pasada queda pendiente (final_pending) y se retoma al abrir la app."""
+    """Another program is taking the graphics card: the pass stays pending (final_pending) and resumes when the app opens."""
 
 
-FINAL_PASS = 1  # la pasada final terminó (si la app se cierra en medio, resume() la retoma)
-MAX_OFFER = 5000  # videos por pedido de «Mejorar doblaje» (vt/session_library.py); más es un pedido equivocado
+FINAL_PASS = 1  # the final pass finished (if the app closes midway, resume() picks it up again)
+MAX_OFFER = 5000  # videos per «Improve dubbing» request (vt/session_library.py); more is a wrong request
 
 
 def needs_final(tr) -> bool:
-    """¿Le falta la pasada final, o la tiene de una versión anterior (FINAL_PASS)? Solo lo que se traduce y dobla."""
+    """Is it missing the final pass, or does it have one from an earlier version (FINAL_PASS)? Only what gets translated and dubbed."""
     try:
         done = int(tr.data.get("final_pass") or 0)
     except (TypeError, ValueError):
@@ -219,19 +219,19 @@ def needs_final(tr) -> bool:
     return bool(tr.translates) and done < FINAL_PASS
 
 
-FAIL_WAIT_S = 24 * 3600  # una pasada que falló no se repite sola (al abrir el video o la app) antes de esto
-FAIL_MAX = 3             # ni después de tantos fallos: queda para «Mejorar doblaje»
-ROOM_WAIT_S = 3600       # sin lugar en la gráfica (NoRoom) no es un fallo: solo espera
+FAIL_WAIT_S = 24 * 3600  # a pass that failed doesn't repeat on its own (on opening the video or the app) before this
+FAIL_MAX = 3             # nor after this many failures: it's left for «Improve dubbing»
+ROOM_WAIT_S = 3600       # no room on the graphics card (NoRoom) isn't a failure: it just waits
 
 
 def _locked(tr):
-    """El candado de la transcripción (vt/store.py), para cambiar `data` mientras otro hilo la guarda."""
+    """The transcript's lock (vt/store.py), for changing `data` while another thread saves it."""
     return getattr(tr, "_lock", None) or contextlib.nullcontext()
 
 
 def held_back(tr, now: float | None = None) -> bool:
-    """¿La pasada automática espera? Falló hace menos de FAIL_WAIT_S o FAIL_MAX veces (`final_fail`), o se quedó sin
-    lugar en la gráfica hace menos de ROOM_WAIT_S (`final_room`). «Mejorar doblaje» no espera."""
+    """Does the automatic pass wait? It failed less than FAIL_WAIT_S ago or FAIL_MAX times (`final_fail`), or it ran out
+    of room on the graphics card less than ROOM_WAIT_S ago (`final_room`). «Improve dubbing» doesn't wait."""
     now = time.time() if now is None else now
     fail = tr.data.get("final_fail")
     try:
@@ -243,32 +243,32 @@ def held_back(tr, now: float | None = None) -> bool:
 
 
 class Fitter:
-    """Acorta, al terminar cada video, las frases que no cupieron (una cola, de a un video)."""
+    """Shortens, when each video finishes, the sentences that didn't fit (a queue, one video at a time)."""
 
-    _lock = threading.Lock()  # quién entra a la cola (request): una sola pasada final por app
+    _lock = threading.Lock()  # who enters the queue (request): a single final pass per app
 
     def __init__(self, vaults, prefs, notify, agent, translator, dubber, res, gpu, tts_exec, url=lambda vid, u: u,
                  media=None):
         self.vaults, self.prefs, self.notify, self.agent = vaults, prefs, notify, agent
-        self.media = media  # vid → archivo con el audio original (para reagrupar las personas)
+        self.media = media  # vid → file with the original audio (to regroup the people)
         self.translator, self.dubber, self.res, self.url = translator, dubber, res, url
-        self.gpu, self.tts_exec = gpu, tts_exec  # los mismos hilos que la cola: un solo uso de la GPU y de la voz a la vez
+        self.gpu, self.tts_exec = gpu, tts_exec  # the same threads as the queue: a single use of the GPU and the voice at a time
         self._q: _queue.Queue = _queue.Queue()
         self._pending: set[str] = set()
-        self._drop: set[str] = set()  # las que hay que dejar: su video se vuelve a transcribir (drop)
-        # vid → ¿la cola está procesando otro video? (vt/app.py: processor.current). La pasada final es trabajo de
-        # fondo: mientras la cola trabaja, espera antes de cada uso de la GPU (_wait)
+        self._drop: set[str] = set()  # the ones to abandon: their video is being transcribed again (drop)
+        # vid → is the queue processing another video? (vt/app.py: processor.current). The final pass is background
+        # work: while the queue works, it waits before each use of the GPU (_wait)
         self.queue_busy = lambda vid: False
-        # vid → ¿ya está doblado entero y fuera de la cola? (vt/app.py). Un video que la cola procesa la pide al terminar
+        # vid → is it already fully dubbed and out of the queue? (vt/app.py). A video the queue processes requests it on finishing
         self.ready = lambda vid, busy=None, dub=None: True
-        self.queue_ids = lambda: set()  # (vt/app.py) los ids en la cola, una vez para toda la biblioteca
-        self.describe = None  # (vt/app.py) id de YouTube → completa su descripción si falta (vt/youtube.py)
+        self.queue_ids = lambda: set()  # (vt/app.py) the ids in the queue, once for the whole library
+        self.describe = None  # (vt/app.py) YouTube id → fills in its description if it's missing (vt/youtube.py)
         self._vid = ""
         threading.Thread(target=self._loop, daemon=True, name="ajuste").start()
 
     def resume(self):
-        """Las pasadas que quedaron a medias o sin empezar (la app se cerró antes) vuelven a la cola. Se reconocen por
-        el texto del archivo, sin abrir cada transcripción: un video terminado queda con `final_pending` (request)."""
+        """The passes left half done or not started (the app was closed before) go back to the queue. They're recognized
+        by the file's text, without opening each transcript: a finished video keeps `final_pending` (request)."""
         for v in self.vaults.all():
             for p in v.root.joinpath("transcripts").glob("*.json"):
                 try:
@@ -277,7 +277,7 @@ class Fitter:
                     continue
                 if ('"final_pending"' in raw or '"people_pass"' in raw) and '"final_pass"' not in raw:
                     if ('"final_fail"' in raw or '"final_room"' in raw) and self._held(p.stem):
-                        continue  # falló hace poco (o muchas veces): no se repite en cada inicio
+                        continue  # failed recently (or many times): it isn't repeated on every start
                     self.request(p.stem, mark=False)
 
     def _held(self, vid: str) -> bool:
@@ -288,9 +288,9 @@ class Fitter:
             return True
 
     def _wait(self, cancelled=lambda: False):
-        """Espera a que la cola termine el video que está procesando. Turnarse con ella no alcanza: cada paso de la
-        cola (reconocer, traducir, doblar) esperaba un turno entero más el cambio de modelos, y la primera voz de un
-        video nuevo llegaba a los 3 minutos."""
+        """Waits for the queue to finish the video it's processing. Taking turns with it isn't enough: each step of the
+        queue (recognize, translate, dub) waited a whole turn plus the model swap, and the first voice of a
+        new video arrived after 3 minutes."""
         while self.queue_busy(self._vid) and not cancelled():
             time.sleep(1.0)
 
@@ -302,49 +302,49 @@ class Fitter:
         return bool(self.prefs.values.get("dub_fit", True)) and self.dubber is not None
 
     def drop(self, vid: str):
-        """El video se vuelve a transcribir: su pasada en curso o en espera ya no vale y se detiene en la frase que
-        esté haciendo. Al terminar el video se pide otra."""
+        """The video is being transcribed again: its pass in progress or waiting no longer applies and stops at the
+        sentence it's working on. When the video finishes, another one is requested."""
         if vid in self._pending:
             self._drop.add(vid)
 
     def request(self, vid: str, mark: bool = True, fresh: bool = True) -> bool:
-        """fresh: el video se procesó de nuevo (Processor.on_done): sus fallos anteriores ya no cuentan (held_back).
-        offer() pide sin fresh: forzarla no borra los fallos hasta que una pasada termine."""
-        with self._lock:  # al abrir un video, «Mejorar doblaje» y el fin de la cola pueden pedirla a la vez
+        """fresh: the video was processed again (Processor.on_done): its previous failures no longer count (held_back).
+        offer() requests without fresh: forcing it doesn't erase the failures until a pass finishes."""
+        with self._lock:  # when a video is opened, «Improve dubbing» and the end of the queue can request it at the same time
             if not self.enabled() or vid in self._pending:
                 return False
             self._pending.add(vid)
         try:
-            if mark:  # queda anotada en la transcripción: si la app se cierra antes de empezarla, resume() la encuentra
+            if mark:  # it stays noted in the transcript: if the app closes before starting it, resume() finds it
                 v = self.vaults.of(vid)
                 tr = v.store.open(vid) if v else None
                 if tr:
                     old = ("final_fail", "final_room") if fresh else ()
                     if not tr.data.get("final_pending") or "final_pass" in tr.data or any(k in tr.data for k in old):
-                        with _locked(tr):  # Transcript.save() de otro hilo recorre este mismo dict
+                        with _locked(tr):  # another thread's Transcript.save() iterates over this same dict
                             tr.data["final_pending"] = 1
-                            tr.data.pop("final_pass", None)  # un video vuelto a procesar: su pasada anterior ya no vale
+                            tr.data.pop("final_pass", None)  # a video processed again: its previous pass no longer applies
                             for k in old:
                                 tr.data.pop(k, None)
                         tr.save()
         except Exception:
-            self._pending.discard(vid)  # sin anotarla no queda «en espera» para siempre
+            self._pending.discard(vid)  # without noting it, it doesn't stay «waiting» forever
             raise
         self._q.put(vid)
         return True
 
     def state(self, vid: str, busy: set | None = None, dub: float | None = None) -> str:
-        """Para la biblioteca: "need" (le falta la pasada final y se puede pedir), "queued" (en espera o en curso) o "".
-        busy: los ids que la cola tiene en espera o procesando, calculados una vez para toda la biblioteca; dub: el
-        avance doblado que la biblioteca ya calculó (así no se calcula dos veces)."""
+        """For the library: "need" (it's missing the final pass and it can be requested), "queued" (waiting or in
+        progress) or "". busy: the ids the queue has waiting or processing, computed once for the whole library; dub: the
+        dubbed progress the library already computed (so it isn't computed twice)."""
         if vid in self._pending:
             return "queued"
         return "need" if self.wanted(vid, busy=busy, dub=dub) else ""
 
     def reason(self, vid: str, busy: set | None = None) -> str:
-        """Por qué no quedó en la cola (para el aviso de «Mejorar doblaje»): "waiting" (ya espera o se está
-        mejorando), "queue" (la cola lo procesa y la pide al terminar), "done" (ya la tiene o no se dobla) o
-        "unfinished" (le falta doblarse entero)."""
+        """Why it didn't end up in the queue (for the «Improve dubbing» notice): "waiting" (it's already waiting or being
+        improved), "queue" (the queue is processing it and requests it on finishing), "done" (it already has it or
+        isn't dubbed) or "unfinished" (it isn't fully dubbed yet)."""
         if vid in self._pending:
             return "waiting"
         if vid in (self.queue_ids() if busy is None else busy):
@@ -360,11 +360,11 @@ class Fitter:
         return "unfinished" if needs_final(tr) else "done"
 
     def wanted(self, vid: str, auto: bool = False, busy: set | None = None, dub: float | None = None) -> bool:
-        """¿Un video ya doblado necesita la pasada final? Los procesados antes de que existiera, con «Doblaje a tiempo»
-        apagado o con una pasada de una versión anterior. No los de solo transcribir ni los que la cola procesa.
-        auto (al abrir el video): tampoco los que fallaron hace poco o muchas veces (held_back).
-        Primero lo barato (biblioteca, cola, avance): nunca abre la transcripción de un video sin descargar (las
-        playlists importadas de miles quedarían todas en la caché del Store)."""
+        """Does an already dubbed video need the final pass? Those processed before it existed, with «Timed dubbing»
+        turned off or with a pass from an earlier version. Not transcribe-only ones, nor those the queue is processing.
+        auto (on opening the video): nor those that failed recently or many times (held_back).
+        The cheap checks first (library, queue, progress): it never opens the transcript of a video that isn't downloaded
+        (imported playlists with thousands would all end up in the Store's cache)."""
         if not self.enabled() or vid in self._pending:
             return False
         v = self.vaults.of(vid)
@@ -378,8 +378,9 @@ class Fitter:
         return needs_final(tr) and not (auto and held_back(tr))
 
     def offer(self, vid: str, auto: bool = False, busy: set | None = None) -> bool:
-        """Un video ya doblado que se abre (auto) o se elige en la biblioteca («Mejorar doblaje», que no espera a los
-        que fallaron): a la pasada final si le falta. Devuelve si quedó en la cola. busy: queue_ids una vez por pedido."""
+        """An already dubbed video that gets opened (auto) or chosen in the library («Improve dubbing», which doesn't wait
+        for those that failed): to the final pass if it's missing it. Returns whether it was queued. busy: queue_ids once
+        per request."""
         if not self.wanted(vid, auto=auto, busy=busy):
             return False
         return bool(self.request(vid, fresh=False))
@@ -389,33 +390,33 @@ class Fitter:
             self._one(self._q.get())
 
     def _one(self, vid: str):
-        """Una pasada de la cola de pasadas: cómo terminó queda anotado (_outcome) y la biblioteca se entera."""
+        """One pass of the pass queue: how it ended gets noted (_outcome) and the library finds out."""
         try:
             self.run(vid, cancelled=lambda: vid in self._drop)
             self._outcome(vid, None)
         except NoRoom:
-            self._outcome(vid, "final_room")  # queda con final_pending: se retoma más tarde (ya se avisó en la consola)
-        except Exception:  # noqa: BLE001 — un video que falla no frena a los demás; queda en app.log
-            diag.exception("ajuste.video")
-            if vid not in self._drop:  # la que se detuvo porque el video se rehace no cuenta como fallo del nuevo
+            self._outcome(vid, "final_room")  # stays with final_pending: resumed later (already reported in the console)
+        except Exception:  # noqa: BLE001 — a video that fails doesn't stop the rest; it's recorded in app.log
+            diag.exception("fit.video")
+            if vid not in self._drop:  # the one stopped because the video is being redone doesn't count as a failure of the new one
                 self._outcome(vid, "final_fail")
         finally:
             self._pending.discard(vid)
             if vid in self._drop:
                 self._drop.discard(vid)
-                try:  # se rehízo más rápido de lo que esta tardó en detenerse: su aviso se perdió
+                try:  # it was redone faster than this one took to stop: its notice got lost
                     if self.wanted(vid):
                         self.request(vid)
                 except Exception:  # noqa: BLE001
-                    diag.exception("ajuste.pedir")
-            try:  # la biblioteca deja de mostrarla en curso (o la ofrece de nuevo si quedó a medias)
+                    diag.exception("fit.request")
+            try:  # the library stops showing it as in progress (or offers it again if it was left half done)
                 self.notify({"type": "final_state", "videos": {vid: self.state(vid)}})
             except Exception:  # noqa: BLE001
-                diag.exception("ajuste.estado")
+                diag.exception("fit.state")
 
     def _outcome(self, vid: str, fail: str | None):
-        """Anota en la transcripción cómo terminó: un fallo (`final_fail` {n, t}) o sin lugar en la gráfica
-        (`final_room`) hacen esperar a la pasada automática (held_back); una pasada terminada borra los dos."""
+        """Notes in the transcript how it ended: a failure (`final_fail` {n, t}) or no room on the graphics card
+        (`final_room`) make the automatic pass wait (held_back); a finished pass erases both."""
         try:
             v = self.vaults.of(vid)
             tr = v.store.open(vid) if v else None
@@ -423,7 +424,7 @@ class Fitter:
                 return
             if fail is None and ("final_pass" not in tr.data or not ({"final_fail", "final_room"} & tr.data.keys())):
                 return
-            with _locked(tr):  # Transcript.save() de otro hilo recorre este mismo dict (el candado no es reentrante)
+            with _locked(tr):  # another thread's Transcript.save() iterates over this same dict (the lock isn't reentrant)
                 if fail is None:
                     tr.data.pop("final_fail", None)
                     tr.data.pop("final_room", None)
@@ -437,44 +438,44 @@ class Fitter:
                         n = 1
                     tr.data["final_fail"] = {"n": n, "t": round(time.time())}
             tr.save()
-        except Exception:  # noqa: BLE001 — anotarlo no debe frenar la cola de pasadas
-            diag.exception("ajuste.anotar")
+        except Exception:  # noqa: BLE001 — noting it must not stop the pass queue
+            diag.exception("fit.note")
 
     def run(self, vid: str, cancelled=lambda: False) -> dict:
-        """La pasada final del video: personas y voces fijas → traducción revisada → frases a tiempo → voz."""
+        """The video's final pass: fixed people and voices → reviewed translation → sentences on time → voice."""
         v = self.vaults.of(vid)
         if not v:
             return {}
         tr = v.store.open(vid)
         if cancelled():
             return {}
-        if not tr.translates:  # solo transcribir: no hay nada que ajustar
+        if not tr.translates:  # transcribe only: there's nothing to adjust
             if tr.data.pop("final_pending", None):
                 tr.save()
             return {}
-        # el canal ayuda a corregir nombres mal oídos («InSpace» por Latent Space)
+        # the channel helps fix misheard names («InSpace» for Latent Space)
         entry = (v.library.data.get("videos") or {}).get(vid) or {}
         self._channel = entry.get("channel") or ""
         self._vid = vid
-        self._title = tr.data.get("name") or entry.get("title") or ""  # los agregados en lote no lo guardan en la transcripción
+        self._title = tr.data.get("name") or entry.get("title") or ""  # the ones added in bulk don't save it in the transcript
         t0 = time.time()
         out: dict = {"t": {}}
         lap = [t0]
 
-        def mark(stage):  # cuánto tardó cada etapa
+        def mark(stage):  # how long each stage took
             now = time.time()
             out["t"][stage] = round(now - lap[0], 1)
             lap[0] = now
         if not tr.data.get("people_pass") and self.media:
             out["people"] = self._people(vid, tr, cancelled)
-            if cancelled():  # agrupó las frases de antes: las nuevas necesitan su propia pasada
+            if cancelled():  # it regrouped the earlier sentences: the new ones need their own pass
                 tr.data.pop("people_pass", None)
                 tr.save()
                 return out
         mark("people")
         plan = self.agent.final_plan() if self.agent.can_fit() else None
         if plan is None:
-            print(f"[final] {vid}: el modelo de este equipo no revisa ni acorta traducciones", flush=True)
+            print(f"[final] {vid}: this computer's model does not review or shorten translations", flush=True)
         else:
             out["revised"] = self._revise(vid, tr, plan, cancelled)
             out["plural"] = self._address(vid, tr, plan, cancelled)
@@ -494,14 +495,14 @@ class Fitter:
         print(f"[final] {vid}: {out}", flush=True)
         return out
 
-    # ------------------------------------------------------------ 1. personas
+    # ------------------------------------------------------------ 1. people
     def _people(self, vid: str, tr, cancelled=lambda: False) -> dict:
         from .finish import regroup
         from .processor import decode_audio
 
         try:
             path = self.media(vid)
-        except FileNotFoundError:  # sin el audio original (se borró la copia): las personas quedan como están
+        except FileNotFoundError:  # without the original audio (the copy was deleted): the people stay as they are
             return {}
         if not path or not path.exists():
             return {}
@@ -509,22 +510,22 @@ class Fitter:
         with self.dubber._lock:
             vv = self.dubber.voices(tr)
             res = regroup(tr, vv, self.dubber.embedder, audio)
-        if cancelled():  # el video se rehace: estas personas son de frases que ya no existen
+        if cancelled():  # the video is being redone: these people are from sentences that no longer exist
             return {}
         tr.save()
         by_id = {s["id"]: s for s in tr.segments}
         for sid in res["changed"]:
             self.notify({"type": "bg", "video": vid, "msg": {"type": "speaker", "id": sid,
                                                               "speaker": by_id[sid]["speaker"]}})
-        # la pestaña «Personas» se rehace con la lista final y sus voces nuevas
+        # the «People» tab is rebuilt with the final list and their new voices
         refs = {k: self.url(vid, f"/voices/{vid}/{m['file']}") for k, m in vv.meta.items() if m.get("file")}
         self.notify({"type": "bg", "video": vid, "msg": {
             "type": "people", "speaker_names": tr.data.get("speaker_names") or {},
             "voice_map": tr.data.get("voice_map") or {}, "voice_refs": refs, "redub": 0}})
-        print(f"[final] {vid}: {res['people']} personas, {len(res['changed'])} frases cambiaron de persona", flush=True)
+        print(f"[final] {vid}: {res['people']} people, {len(res['changed'])} sentences changed person", flush=True)
         return {"people": res["people"], "changed": len(res["changed"])}
 
-    # ------------------------------------------------------- 2. traducción fiel
+    # ------------------------------------------------------- 2. faithful translation
     def _revise(self, vid: str, tr, plan: dict, cancelled) -> int:
         from . import revise
 
@@ -535,21 +536,21 @@ class Fitter:
         title = getattr(self, "_title", "") or tr.data.get("name", "")
         if getattr(self, "_channel", ""):
             title += f" ({self._channel})"
-        # los nombres del video (descripción, etiquetas, glosario, texto en pantalla): «Omnigens» → Omnigent (vt/names.py)
+        # the video's names (description, tags, glossary, on-screen text): «Omnigens» → Omnigent (vt/names.py)
         from . import names as video_names
 
         vaults = getattr(self, "vaults", None)
         if vid.startswith("yt_") and getattr(self, "describe", None):
-            self.describe(vid[3:])  # los descargados antes de guardar la descripción
+            self.describe(vid[3:])  # those downloaded before the description was saved
         listed = video_names.video_names(vaults.of(vid) if vaults else None, vid, " ".join(s["text"] for s in order))
         prompts, asked = [], []
         for i, s in todo:
-            draft = (s.get("fit") or {}).get("draft") or s["translation"]  # lo ya acortado se revisa completo
+            draft = (s.get("fit") or {}).get("draft") or s["translation"]  # what was already shortened is reviewed in full
             asked.append((draft, s["translation"]))
             before = [x["text"] for x in order[max(0, i - revise.CONTEXT):i]]
             after = [] if revise.is_cut(s["text"]) else [x["text"] for x in order[i + 1:i + 1 + revise.AFTER]]
             prompts.append(revise.prompt(title, before, s["text"], draft, tr.lang, tr.target, after=after, names=listed))
-        print(f"[final] {vid}: revisando {len(todo)} traducciones", flush=True)
+        print(f"[final] {vid}: reviewing {len(todo)} translations", flush=True)
         done = 0
         for k in range(0, len(prompts), BATCH):
             if cancelled():
@@ -562,7 +563,7 @@ class Fitter:
                     continue
                 with tr._lock:
                     if s.get("manual") or s["translation"] != now:
-                        continue  # la editaste o se volvió a traducir mientras se revisaba: queda la de ahora
+                        continue  # you edited it or it was translated again while it was being reviewed: the current one stays
                     s["rev"] = {"draft": draft}
                     s.pop("fit", None)
                     s["translation"] = new
@@ -574,10 +575,10 @@ class Fitter:
         return done
 
     def _address(self, vid: str, tr, plan: dict, cancelled) -> int:
-        """El trato: una frase revisada que le habla a varios pasa a plural sin cambiar nada más. Lo dice el inglés
-        («you guys», «those of you») o, si puede ser al público («if you're watching this»), se le pregunta al modelo
-        (revise.several, tools/lab/address.py). El «you» general queda en «tú»: un solo trato por persona. Queda anotado
-        en rev["addr"] para no pedirlo de nuevo."""
+        """Form of address: a reviewed sentence that speaks to several people moves to the plural without changing
+        anything else. The English says so («you guys», «those of you») or, if it may be to the audience («if you're
+        watching this»), the model is asked (revise.several, tools/lab/address.py). The generic «you» stays as «tú»: one
+        form of address per person. It's noted in rev["addr"] so it isn't requested again."""
         from . import revise
 
         title = getattr(self, "_title", "") or tr.data.get("name", "")
@@ -603,14 +604,14 @@ class Fitter:
         items, done = [], 0
         with tr._lock:
             for (_, s), w in zip(todo, who):
-                # sin respuesta (se acabó el turno) o la frase cambió mientras tanto: se pregunta la próxima vez
+                # no answer (the turn ran out) or the sentence changed in the meantime: asked again next time
                 if w.strip() and s.get("rev") and s["translation"] == asked[s["id"]]:
                     s["rev"]["addr"] = "group" if revise.is_group(w) else "one"
             for s, ans in zip(group, fixed):
                 if s.get("manual") or s["translation"] != asked[s["id"]]:
                     continue
                 new = revise.clean(ans, s["translation"])
-                # solo si cambió lo que le habla al oyente: «estaba creando» → «estaban creando» cambiaba quién hace qué
+                # only if what speaks to the listener changed: «estaba creando» → «estaban creando» changed who does what
                 if new and new != s["translation"] and not s.get("manual") and revise.plural_only(s["translation"], new):
                     s["translation"] = new
                     items.append({"id": s["id"], "translation": new})
@@ -618,14 +619,14 @@ class Fitter:
         tr.save()
         if items:
             self.notify({"type": "bg", "video": vid, "msg": {"type": "translations", "items": items}})
-        print(f"[final] {vid}: {len(group)} frases le hablan a varios, {done} pasadas a plural", flush=True)
+        print(f"[final] {vid}: {len(group)} sentences address several people, {done} made plural", flush=True)
         return done
 
     def _ask(self, vid, prompts, plan, cancelled, **kw) -> list[str]:
-        # el modelo no cabe junto a Whisper, el traductor y la voz: corre con la GPU para sí (los demás duermen y
-        # vuelven al terminar) en turnos de SLICE_S como mucho. Entre turno y turno la GPU pasa por orden de llegada
-        # (FairLock) a la cola: el video que estás viendo no espera la pasada final de otro. Pasado el turno, sigue
-        # mientras nadie más espere la GPU (Resources.contended): cada turno cargaba y soltaba el modelo.
+        # the model doesn't fit alongside Whisper, the translator and the voice: it runs with the GPU to itself (the others
+        # sleep and come back when it finishes) in turns of SLICE_S at most. Between turns the GPU goes in arrival order
+        # (FairLock) to the queue: the video you're watching doesn't wait for another one's final pass. Once the turn is over, it
+        # keeps going while nobody else is waiting for the GPU (Resources.contended): each turn loaded and released the model.
         out: list[str] = []
         contended = getattr(self.res, "contended", None)
         misses = 0
@@ -637,10 +638,10 @@ class Fitter:
                                      partial(self.agent.complete, vid, prompts[len(out):], cancelled=cancelled,
                                              plan=plan, budget_s=SLICE_S, yield_now=contended, **kw),
                                      release=self.agent.unload, cancelled=cancelled)
-            if got is None:  # la gráfica no tiene lugar (otro programa): se reintenta sin frenar a la cola
+            if got is None:  # the graphics card has no room (another program): retried without stopping the queue
                 misses += 1
                 if misses > ROOM_TRIES:
-                    print(f"[final] {vid}: la gráfica no tiene lugar; la pasada queda para después", flush=True)
+                    print(f"[final] {vid}: no room on the graphics card; the pass waits", flush=True)
                     raise NoRoom(vid)
                 t0 = time.monotonic()
                 while time.monotonic() - t0 < 60 and not cancelled():
@@ -651,10 +652,10 @@ class Fitter:
             out += got
         return out + [""] * (len(prompts) - len(out))
 
-    # ------------------------------------------------- duración a ritmo natural
+    # ------------------------------------------------- duration at natural pace
     def _natural(self, tr, cancelled) -> dict[int, float]:
-        """Cuánto duraría cada frase con su voz y su texto de ahora (la del doblaje si no cambió; si no, la estima
-        el motor de voz sin generar audio)."""
+        """How long each sentence would last with its current voice and text (the dubbed one's if it didn't change; if it
+        did, the voice engine estimates it without generating audio)."""
         nat: dict[int, float] = {}
         todo: dict[int, list[dict]] = {}
         for s in tr.segments:
@@ -678,14 +679,14 @@ class Fitter:
                     nat[s["id"]] = x
         return nat
 
-    # --------------------------------------------------------- 3. frases a tiempo
+    # --------------------------------------------------------- 3. sentences on time
     def _fit(self, vid: str, tr, plan: dict, nat: dict[int, float], cancelled) -> dict:
         slot = {s["id"]: self.dubber.slot(tr, s) for s in tr.segments}
         todo = [s for s in tr.segments if s.get("translation") and not s.get("manual") and not s.get("fit")
                 and nat.get(s["id"]) and nat[s["id"]] > slot[s["id"]] * TIGHT][:MAX_PER_VIDEO]
         if not todo:
             return {"tight": 0, "fitted": 0}
-        print(f"[final] {vid}: {len(todo)} frases no caben en su tiempo", flush=True)
+        print(f"[final] {vid}: {len(todo)} sentences do not fit their time", flush=True)
         asked = {s["id"]: s["translation"] for s in todo}
         order = sorted(tr.segments, key=lambda s: s["start"])
         pos = {s["id"]: i for i, s in enumerate(order)}
@@ -705,9 +706,9 @@ class Fitter:
         done = 0
         rows = [(s, c) for s, c in ((s, parse(ans)) for s, ans in zip(todo, answers)) if c]
         secs, scores = self._measure(tr, vv, rows, cancelled)
-        # el puntaje del traductor no ve una idea entera que falta («still under patent so we can't tell you much»):
-        # el modelo confirma que la versión corta dice todo lo de la completa. Si no, se prueba la siguiente que quepa, y
-        # si ninguna pasa queda la completa
+        # the translator's score doesn't see a whole missing idea («still under patent so we can't tell you much»):
+        # the model confirms the short version says everything the full one does. If not, the next one that fits is tried, and
+        # if none passes, the full one stays
         picks: dict[int, tuple[str, dict]] = {}
         out: dict[int, set[str]] = {}
         left = [k for k in range(len(rows)) if secs.get(k)]
@@ -724,7 +725,7 @@ class Fitter:
             if not batch or cancelled():
                 break
             asks = [(rows[k][0], text) for k, text, _ in batch]
-            # las dos preguntas de cada versión en un solo turno: el modelo se carga una vez por ronda
+            # the two questions for each version in a single turn: the model is loaded once per round
             got = self._ask(vid, [q for s, text in asks for q in (
                 verify_prompt(s["text"], s["translation"], text, lang), missing_prompt(s["text"], s["translation"], text))],
                 plan, cancelled, max_tokens=40, temperature=0.0)
@@ -741,7 +742,7 @@ class Fitter:
             s = rows[k][0]
             with tr._lock:
                 if s.get("manual") or s["translation"] != asked[s["id"]]:
-                    continue  # la editaste (o cambió) mientras se acortaba: queda la tuya
+                    continue  # you edited it (or it changed) while it was being shortened: yours stays
                 s["fit"] = {"draft": s["translation"], **info}
                 s["translation"] = text
             nat[s["id"]] = info["natural"]
@@ -752,10 +753,10 @@ class Fitter:
         return {"tight": len(todo), "fitted": done}
 
     def _measure(self, tr, vv, rows: list[tuple[dict, list[str]]], cancelled) -> tuple[dict, dict]:
-        """Cuánto duraría cada versión con su voz y qué tan fiel es, en pocas llamadas: las versiones de cada persona
-        van juntas al motor de voz y los pares (original, versión) en tandas al traductor. De a una frase eran dos
-        llamadas por frase, cada una con su turno en la GPU. Devuelve {fila: [segundos]} y {fila: [puntaje del
-        borrador, puntajes de las versiones]}."""
+        """How long each version would last with its voice and how faithful it is, in few calls: each person's versions go
+        together to the voice engine and the (original, version) pairs in batches to the translator. One sentence at a
+        time was two calls per sentence, each with its own turn on the GPU. Returns {row: [seconds]} and
+        {row: [draft score, version scores]}."""
         secs: dict[int, list[float]] = {}
         by_spk: dict = {}
         for k, (s, cands) in enumerate(rows):
@@ -794,9 +795,9 @@ class Fitter:
                 i += n
         return secs, scores
 
-    # ------------------------------------------------------------- 4. voz final
+    # ------------------------------------------------------------- 4. final voice
     def _redub(self, vid: str, tr, cancelled) -> int:
-        """Vuelve a doblar lo que cambió: el texto, la persona o la referencia de su voz."""
+        """Dubs again what changed: the text, the person or their voice's reference."""
         vv = self.dubber.voices(tr)
         want = {}
         for s in tr.segments:
@@ -807,8 +808,8 @@ class Fitter:
         for s in tr.segments:
             d = s.get("dub") or {}
             if not s.get("translation") or s.get("manual") and d.get("text") == s["translation"]:
-                continue  # la que corregiste suena con la toma que elegiste
-            if str(s.get("speaker")) in chosen:  # una voz elegida a mano en «Personas»: su referencia es otra
+                continue  # the one you corrected sounds with the take you chose
+            if str(s.get("speaker")) in chosen:  # a voice chosen by hand in «People»: its reference is another one
                 stale = d.get("text") != s["translation"] or d.get("voice") != s.get("speaker")
             else:
                 stale = (d.get("text") != s["translation"] or d.get("voice") != s.get("speaker")
@@ -816,7 +817,7 @@ class Fitter:
             if stale:
                 todo.append(s)
         if todo:
-            print(f"[final] {vid}: doblando de nuevo {len(todo)} frases", flush=True)
+            print(f"[final] {vid}: dubbing {len(todo)} sentences again", flush=True)
         done = 0
         for s in sorted(todo, key=lambda x: x["start"]):
             if cancelled():

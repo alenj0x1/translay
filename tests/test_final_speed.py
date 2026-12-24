@@ -1,4 +1,4 @@
-"""Pasada final más rápida: el modelo sigue cargado mientras nadie espera la GPU y atiende varios pedidos a la vez."""
+"""Faster final pass: the model stays loaded while nobody is waiting for the GPU, and serves several requests at once."""
 
 import threading
 import time
@@ -45,7 +45,7 @@ def test_the_model_keeps_going_past_its_turn_while_nobody_waits(tmp_path):
     svc = _svc(tmp_path)
     svc._ensure = lambda vid, plan: _Srv()
     got = svc.complete("v", _prompts(20), plan=PLAN, budget_s=0.001, yield_now=lambda: False)
-    assert got == [f"P{i}" for i in range(20)]  # un solo turno: no se soltó el modelo a mitad
+    assert got == [f"P{i}" for i in range(20)]  # a single turn: the model wasn't released halfway
 
 
 def test_the_model_gives_the_gpu_back_when_someone_waits(tmp_path):
@@ -53,7 +53,7 @@ def test_the_model_gives_the_gpu_back_when_someone_waits(tmp_path):
     svc._ensure = lambda vid, plan: _Srv()
     got = svc.complete("v", _prompts(20), plan=PLAN, budget_s=0.001, yield_now=lambda: True)
     assert 1 <= len(got) < 20
-    # sin yield_now, como antes: el turno termina al acabarse el tiempo
+    # without yield_now, as before: the turn ends when the time runs out
     assert len(svc.complete("v", _prompts(20), plan=PLAN, budget_s=0.001)) < 20
 
 
@@ -61,7 +61,7 @@ def test_a_question_in_the_queue_ends_the_turn(tmp_path):
     svc = _svc(tmp_path)
     svc._ensure = lambda vid, plan: _Srv()
 
-    class Waiting:  # una pregunta en la fila (sin el hilo del agente que la tomaría)
+    class Waiting:  # a question in the line (without the agent thread that would take it)
         @staticmethod
         def empty():
             return False
@@ -80,12 +80,13 @@ def test_several_slots_answer_at_once_and_in_order(tmp_path):
 
 
 def test_a_batch_never_asks_for_more_context_than_there_is(tmp_path):
-    """Los pedidos a la vez comparten el contexto: ocho largos juntos lo desbordaban y esas frases quedaban sin revisar."""
-    long = [[{"role": "user", "content": "x" * 6000}]] * 8  # ~2000 tokens cada uno
+    """Simultaneous requests share the context: eight long ones together overflowed it and those sentences went
+    unreviewed."""
+    long = [[{"role": "user", "content": "x" * 6000}]] * 8  # ~2000 tokens each
     assert agentsvc.wave_size(long, 200, 8192) == 3
-    assert agentsvc.wave_size(long, 200, 1000) == 1  # al menos uno, aunque no quepa: el servidor dirá que no
+    assert agentsvc.wave_size(long, 200, 1000) == 1  # at least one, even if it doesn't fit: the server will say no
     assert agentsvc.wave_size(_prompts(8), 200, 8192) == 8
-    japanese = [[{"role": "user", "content": "あ" * 2000}]] * 8  # una letra, un token
+    japanese = [[{"role": "user", "content": "あ" * 2000}]] * 8  # one letter, one token
     assert agentsvc.wave_size(japanese, 200, 8192) == 3
     svc = _svc(tmp_path)
     srv = _Srv(slots=8)
@@ -110,8 +111,8 @@ def test_a_request_that_fails_in_a_batch_is_asked_again_alone(tmp_path):
 
 
 def test_the_rest_is_counted_per_batch(tmp_path, monkeypatch):
-    """Al 50 % descansa lo mismo que trabajó la tanda entera: pedidos a la vez descansando cada uno por su lado
-    dejaban la GPU trabajando sin pausa."""
+    """At 50% it rests as long as the whole batch worked: simultaneous requests resting each on their own left the
+    GPU working without pause."""
     svc = _svc(tmp_path, usage=50)
     srv = _Srv(slots=4, delay=0.1)
     svc._ensure = lambda vid, plan: srv
@@ -165,7 +166,7 @@ def test_the_gpu_knows_when_someone_waits_for_it():
     q = threading.Thread(target=lambda: res.run(("asr",), lambda: None))
     q.start()
     time.sleep(0.2)
-    assert res.contended()  # la cola espera su turno en el FairLock
+    assert res.contended()  # the queue waits its turn in the FairLock
     go.set()
     t.join(2)
     q.join(2)
@@ -174,7 +175,7 @@ def test_the_gpu_knows_when_someone_waits_for_it():
 
 def test_a_model_waiting_to_load_counts_as_waiting():
     res = Resources(None, None)
-    res._shared.clear()  # alguien tiene la GPU para sí
+    res._shared.clear()  # someone has the GPU to themselves
     t = threading.Thread(target=res._wait_shared)
     t.start()
     time.sleep(0.1)
@@ -226,7 +227,7 @@ def test_versions_are_measured_in_a_few_calls_and_land_on_their_sentence():
     for k, (s, cands) in enumerate(rows):
         assert secs[k] == [len(c) / 10 for c in cands]
         assert scores[k] == [-len(t) / 100 for t in [s["translation"]] + cands]
-    # 2 personas × 20 frases en tandas de MEASURE_ROWS, no 40 + 40 llamadas
+    # 2 people × 20 sentences in batches of MEASURE_ROWS, not 40 + 40 calls
     assert len(calls["voice"]) == 2 * -(-20 // fit.MEASURE_ROWS)
     assert {r for r, _ in calls["voice"]} == {"ref0", "ref1"}
     assert len(calls["mt"]) == -(-40 // fit.MEASURE_ROWS)

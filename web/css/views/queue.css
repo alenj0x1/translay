@@ -1,9 +1,9 @@
 /* =====================================================================
-   Cola: el panel (como las descargas del navegador) y su pantalla
-   .qitem: miniatura · título + avance + estado · acciones con ícono
+   Queue: the panel (like the browser's downloads) and its screen
+   .qitem: thumbnail · title + progress + status · icon actions
    ===================================================================== */
 
-/* algo en curso: un punto verde junto a «Cola» */
+/* something running: a green dot next to «Queue» */
 #queue-btn.busy::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 
 /* ------------------------------------------------------------ panel */
@@ -36,12 +36,12 @@
 .qbody .meter { height: 3px; }
 .qitem.held .meter > i { background: var(--fg-faint); }
 .qactions { display: flex; align-items: center; gap: 2px; }
-/* en el panel, las acciones son íconos (su nombre al pasar el mouse) */
+/* in the panel, the actions are icons (their name on mouse over) */
 .queue-pop .qactions .btn { width: var(--h-xs); padding: 0; background: transparent; color: var(--fg-muted); }
 .queue-pop .qactions .btn:hover { background: var(--surface-3); color: var(--fg); }
 .queue-pop .qactions .btn-text { display: none; }
 
-/* ------------------------------------------------------------ pantalla */
+/* ------------------------------------------------------------ screen */
 .qmain { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .qlist { list-style: none; margin: 0; padding: 6px; overflow-y: auto; min-height: 0; border-radius: var(--r-lg); background: var(--surface); align-self: start; max-height: 100%; }
 .qlist .qitem { grid-template-columns: 128px minmax(0, 1fr) auto; padding: var(--s3); }
@@ -54,7 +54,7 @@
   .qlist .qactions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
-/* ------------------------------------------------------------ importar (encabezado) */
+/* ------------------------------------------------------------ import (header) */
 .import-pop { width: 440px; display: grid; gap: var(--s3); padding: var(--s3); }
 .import-pop .field { width: 100%; }
 

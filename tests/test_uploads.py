@@ -1,5 +1,5 @@
-"""Subidas por HTTP (vt/uploads.py) con el servidor, el guardián y las bibliotecas de verdad, sobre carpetas de prueba: lo
-que se autoriza al empezar es donde se escribe al terminar.
+"""HTTP uploads (vt/uploads.py) with the real server, guard and libraries, over test folders: what is
+authorized at the start is where it gets written at the end.
 
     python -m pytest tests/test_uploads.py
 """
@@ -26,7 +26,7 @@ class World:
         self.a, self.b = self.vaults.main, self.vaults.create("B", str(tmp_path / "B"))
         self.up = Uploads(self.vaults, NS(values={}), lambda m: None)
 
-        async def convert(d, part, meta, st, cid, opts, register, auto=False):  # sin ffmpeg: lo recibido es el video
+        async def convert(d, part, meta, st, cid, opts, register, auto=False):  # no ffmpeg: what is received is the video
             out = d.parent / f"{cid}.mp4"
             out.write_bytes(part.read_bytes())
             register(out, None, 5.0)
@@ -40,7 +40,7 @@ class World:
         vault.library.register(vid, title="del dueño", media=f"/media/lib/{vid}.mp4", duration=60)
 
     def put(self, target, body, meanwhile=None, **access):
-        """El código de la respuesta. meanwhile: lo que pasa cuando la subida va por la mitad."""
+        """The response code. meanwhile: what happens when the upload is halfway."""
         server = AppServer({"/": Path(__file__).parents[1] / "web"}, {}, self.up.routes(),
                            guard=make_guard(NS(access=lambda r: Access(**access)), self.vaults))
 
@@ -73,7 +73,7 @@ def w(tmp_path):
 
 
 def guest(*vaults):
-    return {"perms": {v.id: "importar" for v in vaults}}
+    return {"perms": {v.id: "import" for v in vaults}}
 
 
 def test_a_guest_adds_a_video(w):
@@ -108,7 +108,7 @@ def test_a_file_left_in_the_folder_also_counts(w):
 
 @pytest.mark.parametrize("where", ["a", "b"])
 def test_what_changed_while_it_arrived_counts(w, where):
-    """El dueño agrega ese video, aquí o en otra biblioteca, mientras la subida del invitado sigue llegando."""
+    """The owner adds that video, here or in another library, while the guest's upload is still arriving."""
     vault = getattr(w, where)
     assert w.put(f"/api/upload/{VID}?name=x.webm", b"GUESTGUEST", lambda: w.own(vault), **guest(w.a)) == 409
     assert w.file(vault) == b"OWNER" and vault.library.data["videos"][VID]["media"] == f"/media/lib/{VID}.mp4"
@@ -135,7 +135,7 @@ def record(w, *parts, who, **q):
 def test_a_recording_of_a_guest(w):
     assert record(w, b"uno", b"dos", who=guest(w.a)) == [200, 200, 200]
     assert w.file(w.a, f"{CAP}.mp4") == b"unodos" and w.a.library.data["videos"][CAP]["title"] == "T"
-    assert record(w, b"uno", b"dos", who=guest(w.a)) == [200, 200, 200]  # la página la confirma otra vez
+    assert record(w, b"uno", b"dos", who=guest(w.a)) == [200, 200, 200]  # the page confirms it again
     assert w.file(w.a, f"{CAP}.mp4") == b"unodos"
 
 
@@ -143,7 +143,7 @@ def test_a_recording_of_a_guest(w):
 def test_a_recording_moved_to_another_library_is_not_started_again(w, keep_state):
     assert record(w, b"del dueno", who={"owner": True}) == [200, 200]
     assert w.vaults.move([CAP], w.b.id) == (1, 0)
-    if not keep_state:  # mudada con una versión anterior, que dejaba su estado atrás
+    if not keep_state:  # moved with a previous version, which left its state behind
         (w.b.root / "library" / "captures" / f"{CAP}.json").unlink()
     assert record(w, b"INVITADO", who=guest(w.a, w.b)) == [403, 403]
     assert w.file(w.b, f"{CAP}.mp4") == b"del dueno" and w.b.library.data["videos"][CAP]["title"] == "T"
@@ -158,7 +158,7 @@ def test_a_guest_does_not_add_to_a_recording_of_the_owner(w):
 def test_an_old_recording_without_an_author_is_the_owners(w):
     assert record(w, b"del dueno", who={"owner": True}) == [200, 200]
     f = w.a.root / "library" / "captures" / f"{CAP}.json"
-    f.write_text(json.dumps({"next": 1, "bytes": 9, "done": f"{CAP}.mp4"}), "utf-8")  # como lo guardaba 1.18.5
+    f.write_text(json.dumps({"next": 1, "bytes": 9, "done": f"{CAP}.mp4"}), "utf-8")  # as 1.18.5 saved it
     assert w.put(f"/api/capture/{CAP}/1", b"INVITADO", **guest(w.a)) == 403
     assert w.put(f"/api/capture/{CAP}/1", b"sigue", owner=True) == 200
 

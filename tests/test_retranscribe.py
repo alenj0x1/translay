@@ -1,4 +1,4 @@
-"""«Volver a transcribir»: lo reconocido se rehace desde el audio sin perder lo que escribió la persona."""
+""""Transcribe again": what was recognized is redone from the audio without losing what the person wrote."""
 
 import asyncio
 import threading
@@ -17,7 +17,7 @@ VID = "yt_prueba0001"
 
 
 def _old(tmp_path):
-    """Un video procesado antes: una corrección cuya frase va a quedar igual, otra que va a cambiar y dos comentarios."""
+    """A previously processed video: a fix whose sentence will stay the same, another that will change and two comments."""
     tr = Store(tmp_path / "transcripts").open(VID)
     tr.data.update(lang="en", target="es", speaker_names={"0": "Ana"}, voice_map={"0": "1"}, people_pass=1, final_pass=1)
     tr.data.pop("detect", None)
@@ -39,16 +39,16 @@ def test_what_the_person_wrote_comes_back_on_the_new_sentences(tmp_path):
     tr = _old(tmp_path)
     tr.restart()
     assert tr.segments == [] and tr.covered == [] and tr.comments == {} and tr.run == 1
-    assert not {"people_pass", "final_pass"} & tr.data.keys()  # personas y pasada final, de nuevo
+    assert not {"people_pass", "final_pass"} & tr.data.keys()  # people and final pass, again
     assert tr.data["speaker_names"] == {"0": "Ana"} and tr.data["voice_map"] == {"0": "1"}
 
     same, _ = tr.add_segment(0.1, 4.1, "Hello, and welcome.", "Hola y bienvenidos.")
-    assert same["translation"] == "Hola, bienvenidos." and same["manual"]  # antes de doblarla
+    assert same["translation"] == "Hola, bienvenidos." and same["manual"]  # before dubbing it
     first, _ = tr.add_segment(4.1, 7.0, "This is one.", "Esta es una.")
     second, _ = tr.add_segment(7.0, 12.0, "And this is another.", "Y esta es otra.")
     last, _ = tr.add_segment(12.2, 14.0, "Bye.", "Adiós.")
     assert not any(s.get("manual") for s in (first, second, last))
-    assert second["id"] > 3  # los números no se repiten: una voz vieja nunca suena en una frase nueva
+    assert second["id"] > 3  # numbers aren't repeated: an old voice never plays on a new sentence
     assert tr.settle()
     assert [c["text"] for c in tr.comments[str(second["id"])]] == ["revisar", "Corrección anterior: Mi corrección."]
     assert [c["text"] for c in tr.comments[str(last["id"])]] == ["final"]
@@ -58,9 +58,9 @@ def test_what_the_person_wrote_comes_back_on_the_new_sentences(tmp_path):
 def test_asking_twice_before_it_ends_loses_nothing(tmp_path):
     tr = _old(tmp_path)
     tr.restart()
-    tr.add_segment(0.1, 4.1, "Hello, and welcome.", "Hola y bienvenidos.")  # solo alcanzó la primera
+    tr.add_segment(0.1, 4.1, "Hello, and welcome.", "Hola y bienvenidos.")  # only got to the first
     tr.save()
-    tr = Store(tmp_path / "transcripts").open(VID)  # la app se cerró en medio
+    tr = Store(tmp_path / "transcripts").open(VID)  # the app closed midway
     tr.restart()
     seg, _ = tr.add_segment(0.0, 4.0, "Hello, and welcome.", "Hola y bienvenidos.")
     assert seg["translation"] == "Hola, bienvenidos."
@@ -81,7 +81,7 @@ def test_a_correction_in_another_language_stays_as_a_comment(tmp_path):
 
 
 def test_a_correction_kept_for_another_target_language_is_not_lost(tmp_path):
-    """Corregida con destino portugués, y después se pasó a español: está guardada en `alt`, no en la frase."""
+    """Fixed with Portuguese as the target, and then switched to Spanish: it is saved in `alt`, not in the sentence."""
     tr = _old(tmp_path)
     tr.use_target("pt")
     tr.set_translation(3, "Tchau, pessoal.", "manual")
@@ -89,7 +89,7 @@ def test_a_correction_kept_for_another_target_language_is_not_lost(tmp_path):
     tr.use_target("es")
     tr.restart()
     seg, _ = tr.add_segment(12.0, 14.0, "Bye.", "Adiós.")
-    assert seg["translation"] == "Adiós."  # no se pone en el idioma equivocado
+    assert seg["translation"] == "Adiós."  # isn't put in the wrong language
     tr.settle()
     texts = [c["text"] for c in tr.comments[str(seg["id"])]]
     assert "final" in texts and "Corrección anterior: Tchau, pessoal." in texts
@@ -118,12 +118,13 @@ def test_the_queue_places_the_comments_and_deletes_only_the_old_voices(tmp_path)
     assert {f.name for f in folder.iterdir()} == {f"{seg['id']}.es.wav", "fondo.wav"}
     assert sent and sent[0]["type"] == "comments" and sent[0]["comments"] == tr.comments
     assert "old_audio" not in tr.data
-    p._settle(VID, tr)  # un video terminado de siempre: no borra nada
+    p._settle(VID, tr)  # an ordinary finished video: deletes nothing
     assert len(list(folder.iterdir())) == 2 and len(sent) == 1
 
 
 def test_a_job_in_progress_starts_over_instead_of_mixing_both(tmp_path):
-    """Se pide mientras la cola lo procesa: lo que venía en camino no entra ni da el tramo por revisado."""
+    """It is requested while the queue is processing it: what was on its way neither goes in nor marks the stretch as
+    reviewed."""
     store = Store(tmp_path / "transcripts")
     tr = store.open(VID)
     tr.data.update(lang="en", target="es", mode="transcribe")
@@ -148,12 +149,12 @@ def test_a_job_in_progress_starts_over_instead_of_mixing_both(tmp_path):
     p.gpu, p.tts_exec, p.dubber, p.screen, p.notify = Now(), Now(), None, None, lambda m: None
     p.res = type("R", (), {"run_queued": staticmethod(lambda need, fn, *a: fn(*a)), "touch": staticmethod(lambda: None)})()
     p.translator = type("T", (), {"translate": staticmethod(lambda *a, **k: ""), "name_for": staticmethod(lambda c: "m")})()
-    p.data, p.focus, p.current, p.careful = {"jobs": [{"id": VID, "state": "procesando"}], "paused": False}, {"vid": None, "t": 0}, VID, False
+    p.data, p.focus, p.current, p.careful = {"jobs": [{"id": VID, "state": "processing"}], "paused": False}, {"vid": None, "t": 0}, VID, False
     p._last_note, p._broadcast, p.root = 0, lambda: None, tmp_path
     rng = np.random.default_rng(0)
     p._audio = (VID, (rng.normal(0, 0.2, 20 * SR)).astype(np.float32))
     assert p._process(VID, 0.0) is False
-    assert tr.segments == [] and tr.covered == []  # nada de la vuelta anterior
+    assert tr.segments == [] and tr.covered == []  # nothing from the previous round
     assert p._process(VID, 0.0) is True and tr.segments and tr.covered[0][0] <= 0.05
 
 
@@ -212,7 +213,7 @@ def test_without_its_audio_nothing_is_erased(tmp_path):
     asyncio.run(s._retranscribe(VID))
     assert len(tr.segments) == 3 and tr.run == 0 and added == []
     assert sent == [{"type": "retranscribing", "video": VID, "ok": False}]
-    for other in ("../../prefs", "yt_deotro00001", ""):  # nada fuera de las bibliotecas
+    for other in ("../../prefs", "yt_deotro00001", ""):  # nothing outside the libraries
         asyncio.run(s._retranscribe(other))
     assert len(sent) == 1
 
@@ -222,7 +223,7 @@ def test_it_empties_the_open_tabs_and_goes_to_the_queue(tmp_path):
     s, sent, added, dropped = _asked(tmp_path, tr)
     asyncio.run(s._retranscribe(VID))
     assert added == [VID] and dropped == [VID] and tr.run == 1
-    assert Store(tmp_path / "transcripts").open(VID).run == 1  # guardado: si la app se cierra, sigue
+    assert Store(tmp_path / "transcripts").open(VID).run == 1  # saved: if the app closes, it goes on
     full = next(m["msg"] for m in sent if m.get("type") == "bg")
     assert full["type"] == "transcript" and full["segments"] == [] and full["speaker_names"] == {"0": "Ana"}
     assert sent[-1] == {"type": "retranscribing", "video": VID, "ok": True}
@@ -230,8 +231,8 @@ def test_it_empties_the_open_tabs_and_goes_to_the_queue(tmp_path):
 
 def test_only_the_owner_can_ask_for_it():
     s = Session.__new__(Session)
-    for access in (Access(perms={"principal": "importar"}), Access(perms={"principal": "ver"}),
-                   Access(key={"id": "k"}, perms={"principal": "escritura"})):
+    for access in (Access(perms={"principal": "import"}), Access(perms={"principal": "view"}),
+                   Access(key={"id": "k"}, perms={"principal": "write"})):
         s.access = access
         assert not s._allowed("retranscribe", {"type": "retranscribe", "video": VID})
     s.access = Access(owner=True)
@@ -246,7 +247,7 @@ def test_what_a_tab_was_recognizing_is_not_added_to_the_new_transcript(tmp_path)
     s.res = type("R", (), {"run": staticmethod(lambda need, fn: fn())})()
     s.st = StreamingTranscriber(None, language="en")
 
-    def step():  # llega el pedido mientras Whisper trabaja
+    def step():  # the request arrives while Whisper is working
         tr.restart()
         s.st.start_t, s.st.final_t = 0.0, 9.0
         return []
@@ -266,7 +267,7 @@ def test_the_final_pass_in_progress_stops_and_another_one_follows(tmp_path):
     queued = []
     f._q = type("Q", (), {"put": staticmethod(queued.append)})()
 
-    def people(vid, t, cancelled):  # el pedido llega mientras agrupa las personas de la versión anterior
+    def people(vid, t, cancelled):  # the request arrives while it groups the people of the previous version
         f.drop(vid)
         tr.restart()
         t.data["people_pass"] = 1
@@ -275,15 +276,15 @@ def test_the_final_pass_in_progress_stops_and_another_one_follows(tmp_path):
     tr.data.pop("people_pass")
     f._one(VID)
     assert "people_pass" not in tr.data and "final_pass" not in tr.data
-    assert queued == [VID] and VID in f._pending and not f._drop  # la suya, para las frases nuevas
+    assert queued == [VID] and VID in f._pending and not f._drop  # its own, for the new sentences
     f._pending.clear()
-    f.drop(VID)  # sin pasada en curso no queda nada marcado
+    f.drop(VID)  # with no pass in progress nothing is left marked
     assert not f._drop
 
 
 def test_asking_while_the_people_are_grouped_leaves_that_step_for_the_new_sentences(tmp_path, monkeypatch):
-    """El pedido llega mientras se oyen las frases de antes: agruparlas buscaba después frases que ya no existen
-    (KeyError) y dejaba marcado que las personas de las nuevas ya estaban."""
+    """The request arrives while the earlier sentences are being listened to: grouping them then looked for sentences
+    that no longer exist (KeyError) and left it marked that the new ones' people were already done."""
     from vt import diag, processor
     from vt.dub import VideoVoices
 

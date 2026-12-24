@@ -1,17 +1,17 @@
-"""Papelera: lo que se borra (videos, una biblioteca vaciada o eliminada) se guarda 30 días.
+"""Trash: what gets deleted (videos, an emptied or removed library) is kept for 30 days.
 
-Nada se destruye al momento: los archivos se RENOMBRAN a la papelera, siempre dentro del
-mismo disco (es instantáneo y no puede quedar a medias: si un archivo está en uso, ese
-queda donde estaba y se anota), junto con lo necesario para devolverlos tal cual: datos
-de cada video, colecciones en que estaba y, si se eliminó una biblioteca, su configuración.
+Nothing is destroyed at once: files are RENAMED into the trash, always within the
+same disk (it is instant and cannot be left half done: if a file is in use, it
+stays where it was and is noted), together with what is needed to give them back as they were: the data
+of each video, the collections it was in and, if a library was removed, its configuration.
 
-  <biblioteca>/papelera/<id>/entry.json     qué es, cuándo, qué había
-  <biblioteca>/papelera/<id>/files/…        los archivos, con su ruta relativa
+  <library>/papelera/<id>/entry.json     what it is, when, what there was
+  <library>/papelera/<id>/files/…        the files, with their relative path
 
-Una biblioteca eliminada deja sus archivos en su propio disco
-(<carpeta>/.translay-eliminada-<id>/) y su entrada en la papelera de Principal
-(data/papelera), que es la que se lista. Al arrancar se vacía lo que tenga más de 30 días.
-Nunca se borra una entrada que no se pudo devolver entera.
+A removed library leaves its files on its own disk
+(<folder>/.translay-eliminada-<id>/) and its entry in Main's trash
+(data/papelera), which is the one listed. At startup, anything older than 30 days is emptied.
+An entry that could not be fully restored is never deleted.
 """
 
 import json
@@ -22,19 +22,19 @@ import time
 import uuid
 from pathlib import Path
 
-from . import clean, i18n, jsonio
+from . import clean, i18n, jsonio, values
 
 KEEP_DAYS = 30
-DIR = "papelera"
+DIR = "papelera"  # its name on disk doesn't change: libraries already have it
 _TID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
-_BODY = {"transcripts", "audio", "voices", "youtube", "library"}  # carpetas de donde sale (y adonde vuelve) un video
+_BODY = {"transcripts", "audio", "voices", "youtube", "library"}  # folders a video leaves from (and returns to)
 _SAFE_VID = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 
 
 def _rel_files(root: Path, vid: str) -> list[Path]:
-    """Archivos de un video dentro de su biblioteca (rutas relativas a la biblioteca)."""
+    """Files of a video inside its library (paths relative to the library)."""
     out = []
-    if not _SAFE_VID.fullmatch(vid):  # un id raro nunca apunta fuera de la biblioteca
+    if not _SAFE_VID.fullmatch(vid):  # a weird id never points outside the library
         return out
     for rel in (Path("transcripts") / f"{vid}.json", Path("transcripts") / f"{vid}.screen.json",
                 Path("transcripts") / f"{vid}.agent.json",
@@ -42,7 +42,7 @@ def _rel_files(root: Path, vid: str) -> list[Path]:
         if (root / rel).exists():
             out.append(rel)
     out += [Path("library") / "captures" / f.name for f in (root / "library" / "captures").glob(f"{vid}.*")]
-    # lo dañado que quedó aparte (vt/jsonio.py) también es del video: borrarlo del todo se lo lleva
+    # damaged files set aside (vt/jsonio.py) also belong to the video: deleting it for good takes them along
     out += [Path("transcripts") / f.name for f in (root / "transcripts").glob(f"{vid}.json*.broken-*")]
     folder, stem = (Path("youtube"), vid[3:]) if vid.startswith("yt_") else (Path("library"), vid)
     if (root / folder).is_dir():
@@ -52,7 +52,7 @@ def _rel_files(root: Path, vid: str) -> list[Path]:
 
 
 def _rename(src: Path, dst: Path) -> bool:
-    """Renombra (mismo disco: atómico). Si algo está en uso, no mueve nada y devuelve False."""
+    """Renames (same disk: atomic). If something is in use, moves nothing and returns False."""
     try:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if src.is_file():
@@ -70,21 +70,22 @@ def _write_json(path: Path, data: dict):
 
 class Trash:
     def __init__(self, root: Path, main: bool = False):
-        """main: la de Principal, la única que guarda bibliotecas eliminadas."""
-        self.root = root  # carpeta de la biblioteca
+        """main: Main's, the only one that keeps removed libraries."""
+        self.root = root  # library folder
         self.main = main
         self.dir = root / DIR
 
     def _read(self, d: Path) -> dict:
-        """Una entrada, sin nada que apunte fuera de su lugar: la carpeta de una biblioteca puede ser de otra persona, y
-        lo que diga aquí decide qué se mueve y qué se borra."""
+        """An entry, with nothing that points out of place: a library's folder may belong to someone else, and
+        what it says here decides what is moved and what is deleted."""
         e = jsonio.finite(jsonio.parse((d / "entry.json").read_text(encoding="utf-8")))
         if not isinstance(e, dict):
-            raise ValueError("entrada de papelera inválida")
+            raise ValueError("invalid trash entry")
         e["id"] = d.name
         for k in ("title", "vault_name", "kind"):
             if not isinstance(e.get(k), str):
                 e[k] = ""
+        e["kind"] = values.of(values.KINDS, e["kind"])
         if not isinstance(e.get("created"), (int, float)) or not 0 <= e["created"] < 1e11:
             e["created"] = d.stat().st_mtime
         for k, kind in (("videos", dict), ("memberships", dict), ("collections", list), ("files", list)):
@@ -95,17 +96,17 @@ class Trash:
         for m in e["videos"].values():
             if "position" in m:
                 m["position"] = jsonio.seconds(m["position"]) or 0
-        if e.get("kind") != "biblioteca":
+        if e.get("kind") != "library":
             e.pop("store", None)
             e["files"] = [f for f in e["files"] if jsonio.plain(f) and f.split("/")[0] in _BODY and "/" in f]
         else:
             root, store = Path(str(e.get("root") or "")), str(e.get("store") or "")
             e["files"] = [f for f in e["files"] if jsonio.plain(f) and "/" not in f]
             if not self.main or (store and Path(store) != root / f".translay-eliminada-{d.name}"):
-                raise ValueError("entrada de papelera inválida")
+                raise ValueError("invalid trash entry")
         return e
 
-    # ------------------------------------------------------------- guardar
+    # ------------------------------------------------------------- save
     def _new(self) -> tuple[str, Path]:
         tid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6]
         d = self.dir / tid
@@ -113,17 +114,17 @@ class Trash:
         return tid, d
 
     def videos(self, vault, vids: list[str], cleared: bool = False, busy=lambda vid: False) -> dict | None:
-        """Mueve a la papelera los videos (datos + archivos). cleared: se vació toda la biblioteca. busy: los que no se
-        pueden tocar ahora, que se quedan (la entrada dice cuáles se fueron)."""
+        """Moves the videos (data + files) to the trash. cleared: the whole library was emptied. busy: the ones that
+        cannot be touched now, which stay (the entry says which ones left)."""
         lib = vault.library
         vids = [v for v in vids if v in lib.data["videos"]]
         if not vids:
             return None
-        # reservados hasta que salen de la biblioteca: el que se está mudando o borrando no se toca
+        # reserved until they leave the library: one being moved or deleted is not touched
         with vault.store.leaving(vids, save=True, busy=lambda v: busy(v) or v not in lib.data["videos"]) as mine:
             vids = [v for v in vids if v in mine]
             if not vids:
-                raise ValueError(i18n.t("Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento."))
+                raise ValueError(i18n.t("That video is being moved, deleted or recorded. Try again in a moment."))
             entry = self._keep(vault, vids, cleared)
             lib.remove_many(vids)
         return entry
@@ -134,22 +135,22 @@ class Trash:
         rels = [rel for vid in vids for rel in _rel_files(self.root, vid)]
         moved, kept = [str(rel).replace("\\", "/") for rel in rels], []
         entry = {
-            "id": tid, "kind": "biblioteca-vaciada" if cleared else "videos", "created": time.time(),
+            "id": tid, "kind": "library-cleared" if cleared else "videos", "created": time.time(),
             "vault": vault.id, "vault_name": vault.name, "count": len(vids),
-            "title": (i18n.t("«{name}» vaciada", name=vault.name) if cleared else
+            "title": (i18n.t("“{name}” emptied", name=vault.name) if cleared else
                       (lib.data["videos"][vids[0]].get("title") or vids[0]) if len(vids) == 1
                       else i18n.t("{n} videos", n=len(vids))),
             "videos": {v: lib.data["videos"][v] for v in vids},
             "memberships": {c["id"]: [i for i in c["items"] if i in vids] for c in lib.data["collections"]},
             "collections": [dict(c) for c in lib.data["collections"]] if cleared else [],
             "files": moved,
-            "kept": kept,  # en uso al borrar: quedaron en su lugar
+            "kept": kept,  # in use when deleting: they stayed in place
         }
-        # la entrada, antes que los archivos: con el disco lleno no se mueve nada que después no se pueda devolver
+        # the entry before the files: with a full disk nothing is moved that could not be given back later
         try:
             _write_json(d / "entry.json", entry)
         except OSError:
-            shutil.rmtree(d, ignore_errors=True)  # recién creada y vacía
+            shutil.rmtree(d, ignore_errors=True)  # just created and empty
             raise
         for rel, name in zip(rels, list(moved)):
             if not _rename(self.root / rel, d / "files" / rel):
@@ -158,32 +159,32 @@ class Trash:
         if kept:
             try:
                 _write_json(d / "entry.json", entry)
-            except OSError:  # queda la de antes: al devolver, un archivo que no está en la papelera se salta
+            except OSError:  # the previous one stays: on restore, a file that is not in the trash is skipped
                 pass
         return entry
 
     def vault(self, v, own: tuple[str, ...]) -> dict:
-        """Una biblioteca eliminada: sus archivos se renombran dentro de su propia carpeta (mismo
-        disco, aunque sea externo) y la entrada va a esta papelera (la de Principal)."""
+        """A removed library: its files are renamed inside its own folder (same
+        disk, even if external) and the entry goes to this trash (Main's)."""
         tid, d = self._new()
         store = v.root / f".translay-eliminada-{tid}"
         store.mkdir(parents=True, exist_ok=True)
         moved, kept = [], []
         names = []
-        for name in (*own, DIR):  # también su propia papelera: vuelve con ella
-            # un patrón (lo dañado que quedó aparte, temporales) se busca; un nombre se toma tal cual
+        for name in (*own, DIR):  # also its own trash: it comes back with it
+            # a pattern (damaged files set aside, temporaries) is searched for; a name is taken as is
             names += sorted(p.name for p in v.root.glob(name)) if "*" in name else [name]
         for name in dict.fromkeys(names):
             p = v.root / name
             if p.exists():
                 (moved if _rename(p, store / name) else kept).append(name)
-        entry = {"id": tid, "kind": "biblioteca", "created": time.time(), "vault": v.id, "vault_name": v.name,
-                 "title": i18n.t("Biblioteca «{name}»", name=v.name), "root": str(v.root), "store": str(store),
+        entry = {"id": tid, "kind": "library", "created": time.time(), "vault": v.id, "vault_name": v.name,
+                 "title": i18n.t("Library “{name}”", name=v.name), "root": str(v.root), "store": str(store),
                  "count": len(v.library.data["videos"]), "meta": v.meta, "files": moved, "kept": kept}
         _write_json(d / "entry.json", entry)
         return entry
 
-    # ------------------------------------------------------------- consultar
+    # ------------------------------------------------------------ query
     def entries(self) -> list[dict]:
         out = []
         if not self.dir.is_dir():
@@ -202,13 +203,13 @@ class Trash:
     def _entry(self, tid: str) -> tuple[dict, Path]:
         d = self.dir / str(tid)
         if not _TID.match(str(tid)) or not (d / "entry.json").exists():
-            raise ValueError(i18n.t("El elemento ya no está en la papelera"))
+            raise ValueError(i18n.t("The item is no longer in the trash"))
         return self._read(d), d
 
-    # ------------------------------------------------------------- devolver
+    # ------------------------------------------------------------- restore
     def restore_videos(self, vault, tid: str, vaults=None) -> list[str]:
-        """Devuelve los videos a su biblioteca, con sus archivos y colecciones. Si alguno ya volvió
-        a estar en una biblioteca (lo importaste de nuevo), no se pisa: se avisa y la entrada queda."""
+        """Returns the videos to their library, with their files and collections. If any is already
+        back in a library (you imported it again), it is not overwritten: a notice is given and the entry stays."""
         e, d = self._entry(tid)
         lib = vault.library
         vids = list(e.get("videos", {}))
@@ -219,13 +220,15 @@ class Trash:
         clash = [vid for vid in vids if back(vid)]
         if clash:
             raise ValueError(
-                i18n.t("Ya hay una copia nueva de ese video en tus bibliotecas. Elimínala antes de restaurar la de la papelera.")
+                i18n.t("There’s already a newer copy of that video in your libraries. Delete it before restoring "
+                       "the one from the trash.")
                 if len(clash) == 1 else
-                i18n.t("Ya hay una copia nueva de {n} de esos videos en tus bibliotecas. Elimínala antes de restaurar la de la papelera.",
+                i18n.t("There are already newer copies of {n} of those videos in your libraries. Delete them before "
+                       "restoring the ones from the trash.",
                        n=len(clash)))
         with vault.store.leaving(vids, busy=back) as mine:
             if len(mine) < len(vids):
-                raise ValueError(i18n.t("Ese video se está mudando, borrando o grabando. Inténtalo de nuevo en un momento."))
+                raise ValueError(i18n.t("That video is being moved, deleted or recorded. Try again in a moment."))
             return self._restore(lib, e, d)
 
     def _restore(self, lib, e: dict, d: Path) -> list[str]:
@@ -235,18 +238,18 @@ class Trash:
             if not src or not src.exists():
                 continue
             folder, _, name = rel.partition("/")
-            dst = jsonio.inside(self.root / folder, name)  # esa carpeta puede ser un enlace a otra unidad
+            dst = jsonio.inside(self.root / folder, name)  # that folder may be a link to another drive
             if not dst:
                 left.append(rel)
                 continue
-            if dst.exists():  # algo lo recreó después de borrar (p. ej. una voz en camino): vale lo guardado
+            if dst.exists():  # something recreated it after deleting (e.g. a voice on its way): what was saved wins
                 shutil.rmtree(dst, ignore_errors=True) if dst.is_dir() else dst.unlink(missing_ok=True)
             if not _rename(src, dst):
                 left.append(rel)
         for vid, meta in e.get("videos", {}).items():
             lib.data["videos"][vid] = meta
         have = {c["id"] for c in lib.data["collections"]}
-        for c in e.get("collections", []):  # biblioteca vaciada: vuelven sus colecciones
+        for c in e.get("collections", []):  # emptied library: its collections come back
             if c["id"] not in have:
                 lib.data["collections"].append(c)
                 have.add(c["id"])
@@ -255,21 +258,21 @@ class Trash:
                 if vid not in c["items"]:
                     c["items"].append(vid)
         lib.save()
-        # nada se borra con archivos adentro: tampoco los que la entrada no nombraba
+        # nothing is deleted with files inside: not even the ones the entry did not name
         for p in (d / "files").rglob("*"):
             f = p.relative_to(d / "files").as_posix()
             if p.is_file() and not any(f == x or f.startswith(x + "/") for x in left):
                 left.append(f)
-        if left:  # en uso ahora: la entrada queda con lo que falta, para no perderlo
-            e.update(files=left, videos={}, collections=[], memberships={}, title=e["title"] + " (" + i18n.t("archivos pendientes") + ")")
+        if left:  # in use now: the entry keeps what is missing, so as not to lose it
+            e.update(files=left, videos={}, collections=[], memberships={}, title=e["title"] + " (" + i18n.t("pending files") + ")")
             _write_json(d / "entry.json", e)
         else:
             shutil.rmtree(d, ignore_errors=True)
         return vids
 
     def restore_vault_files(self, tid: str) -> dict:
-        """Devuelve los archivos de una biblioteca eliminada a su carpeta. Si en esa carpeta ya hay
-        otra biblioteca (creaste una con el mismo nombre), se devuelve a <carpeta>-restaurada."""
+        """Returns a removed library's files to its folder. If that folder already holds
+        another library (you created one with the same name), it is restored to <folder>-restaurada."""
         e, d = self._entry(tid)
         root = Path(e["root"])
         src_dir = Path(e["store"]) if e.get("store") else d / "files"
@@ -282,17 +285,17 @@ class Trash:
         root.mkdir(parents=True, exist_ok=True)
         left = [n for n in e.get("files", []) if (src_dir / n).exists() and not _rename(src_dir / n, root / n)]
         if left:
-            raise ValueError(i18n.t("Algunos archivos de la biblioteca están en uso. Ciérralos y vuelve a intentarlo."))
+            raise ValueError(i18n.t("Some library files are in use. Close them and try again."))
         if e.get("store"):
             shutil.rmtree(src_dir, ignore_errors=True)
         shutil.rmtree(d, ignore_errors=True)
         e["root"] = str(root)
         return e
 
-    # ------------------------------------------------------------- borrar del todo
+    # ------------------------------------------------------------- delete for good
     def purge(self, tid: str | None = None, everything: bool = False, older_than_days: float | None = None) -> int:
-        """Borra para siempre: una entrada (tid), todas (everything) o las más viejas que N días.
-        Sin ninguna de las tres, no borra nada."""
+        """Deletes forever: one entry (tid), all of them (everything) or those older than N days.
+        With none of the three, deletes nothing."""
         if not self.dir.is_dir() or not (tid or everything or older_than_days is not None):
             return 0
         n = 0
@@ -301,7 +304,7 @@ class Trash:
             try:
                 e = self._read(d)
             except (OSError, ValueError):
-                # ilegible (p. ej. un corte de luz al escribirla) o no es de aquí: solo su carpeta, según su fecha
+                # unreadable (e.g. a power cut while writing it) or not from here: only its folder, by its date
                 e = {"id": d.name, "created": d.stat().st_mtime}
             if tid and e.get("id") != tid:
                 continue
@@ -310,7 +313,7 @@ class Trash:
             if e.get("store"):
                 shutil.rmtree(e["store"], ignore_errors=True)
                 try:
-                    Path(e["root"]).rmdir()  # la carpeta de la biblioteca, si quedó vacía
+                    Path(e["root"]).rmdir()  # the library folder, if it was left empty
                 except OSError:
                     pass
             shutil.rmtree(d, ignore_errors=True)

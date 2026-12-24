@@ -7,14 +7,14 @@
 <title>Translay</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <script>
-  // tema antes de pintar (evita el destello claro en modo oscuro); luego manda la preferencia del servidor
+  // theme before painting (avoids the light flash in dark mode); then the server's preference rules
   (function () {
     var t = "";
     try { t = localStorage.getItem("vt-theme-block") || ""; } catch (e) {}
     if (t) t = /dark$/.test(t) ? "dark" : "light";
     document.documentElement.dataset.theme = t
       || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    // el color de énfasis de la última vez (web/js/home.js › applyAccent); la primera vez, el de fábrica (violeta)
+    // last time's accent color (web/js/home.js › applyAccent); the first time, the factory one (violet)
     var a = "#7d5ba6";
     try { a = localStorage.getItem("vt-accent") || a; } catch (e) {}
     if (/^#[0-9a-f]{6}$/i.test(a)) {
@@ -26,7 +26,7 @@
     }
   })();
 </script>
-<!-- estilos: fuente → tokens (temas) → base → componentes → distribución → vistas -->
+<!-- styles: font → tokens (themes) → base → components → layout → views -->
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
@@ -51,102 +51,102 @@
 <link rel="stylesheet" href="css/views/capture.css">
 <link rel="stylesheet" href="css/views/welcome.css">
 <link rel="stylesheet" href="css/patterns.css">
-<link rel="stylesheet" href="css/dark.css">  <!-- al final: las reglas del oscuro refinado ganan -->
+<link rel="stylesheet" href="css/dark.css">  <!-- last: the refined dark rules win -->
 </head>
 <body class="view-library layout-wide can-import">
 
-<!-- inicio de sesión: dueño desde otro equipo, o una biblioteca con contraseña (vt/auth.py) -->
+<!-- sign-in: the owner from another computer, or a library with a password (vt/auth.py) -->
 <section class="login" id="login" hidden>
   <div class="login-box">
-    <!-- de vuelta a la app (solo con acceso a algo): arriba, fuera del formulario -->
-    <button class="btn xs ghost login-back" id="login-back" type="button" data-icon="back" hidden>Volver</button>
+    <!-- back to the app (only with access to something): at the top, outside the form -->
+    <button class="btn xs ghost login-back" id="login-back" type="button" data-icon="back" hidden>Back</button>
     <div class="brand"><span class="wordmark" data-size="44">translay</span></div>
-    <h2 id="login-title">Iniciar sesión</h2>
+    <h2 id="login-title">Sign in</h2>
     <p class="login-sub" id="login-sub"></p>
     <form class="field login-form" id="login-form">
-      <input id="login-pw" type="password" placeholder="Contraseña" autocomplete="current-password" aria-label="Contraseña">
-      <button class="btn sm dark" type="submit" data-icon="check">Iniciar sesión</button>
+      <input id="login-pw" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
+      <button class="btn sm dark" type="submit" data-icon="check">Sign in</button>
     </form>
     <p class="login-err" id="login-err"></p>
     <div class="acts">
-      <button class="btn xs ghost" id="login-owner" type="button" data-icon="user" hidden>Iniciar sesión como propietario</button>
+      <button class="btn xs ghost" id="login-owner" type="button" data-icon="user" hidden>Sign in as owner</button>
     </div>
     <div class="login-public" id="login-public"></div>
   </div>
 </section>
 
-<!-- encabezado: el mismo en todas las vistas -->
+<!-- header: the same in every view -->
 <header class="bar">
   <div class="brand"><span class="wordmark" data-size="26">translay</span></div>
-  <button class="btn ghost icon side-btn" id="side-btn" type="button" data-icon="sidebar" title="Contraer la barra lateral" aria-label="Contraer la barra lateral"></button>
+  <button class="btn ghost icon side-btn" id="side-btn" type="button" data-icon="sidebar" title="Collapse the sidebar" aria-label="Collapse the sidebar"></button>
   <div class="vault-wrap">
-    <button class="btn vault-btn" id="vault-btn" type="button" aria-haspopup="true">Principal</button>
+    <button class="btn vault-btn" id="vault-btn" type="button" aria-haspopup="true">Main</button>
     <div class="popover vault-pop" id="vault-pop" hidden>
       <ul id="vault-list"></ul>
       <div class="vault-foot">
-        <button class="btn xs ghost" id="vault-new" type="button" data-icon="plus">Nueva biblioteca</button>
-        <button class="btn xs ghost" id="vault-manage" type="button" data-icon="grid">Ver todas</button>
+        <button class="btn xs ghost" id="vault-new" type="button" data-icon="plus">New library</button>
+        <button class="btn xs ghost" id="vault-manage" type="button" data-icon="grid">See all</button>
       </div>
     </div>
   </div>
   <form class="field search" id="lib-search" role="search">
     <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l3 3"/></svg>
-    <input id="lib-q" type="search" placeholder="Buscar en videos y transcripciones" spellcheck="false" aria-label="Buscar en videos, colecciones y transcripciones">
+    <input id="lib-q" type="search" placeholder="Search videos and transcripts" spellcheck="false" aria-label="Search videos, collections and transcripts">
   </form>
-  <!-- estado: solo se ve sin conexión o con algo puntual (buscando un video); el resto va en la Cola -->
-  <div class="status" id="status" data-state="busy" data-base="1"><i></i><span>conectando</span></div>
-  <!-- las formas de agregar, a la vista: grabar (donde se puede) y agregar (enlace, archivos, varios enlaces) -->
-  <button class="btn" id="rec-btn" type="button" data-icon="record" title="Grabar una pestaña, una ventana o la pantalla" hidden>Grabar</button>
+  <!-- status: only seen when offline or with something specific (looking up a video); the rest goes in the Queue -->
+  <div class="status" id="status" data-state="busy" data-base="1"><i></i><span>connecting</span></div>
+  <!-- the ways to add, in plain sight: record (where possible) and add (link, files, several links) -->
+  <button class="btn" id="rec-btn" type="button" data-icon="record" title="Record a tab, a window or the screen" hidden>Record</button>
   <div class="import-wrap">
-    <button class="btn dark" id="import-btn" type="button" data-icon="plus" aria-haspopup="true" title="Agregar videos">Agregar</button>
+    <button class="btn dark" id="import-btn" type="button" data-icon="plus" aria-haspopup="true" title="Add videos">Add</button>
     <div class="popover import-pop" id="import-pop" hidden>
       <form class="field" id="yt">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/></svg>
-        <input id="yt-url" type="text" placeholder="Enlace de YouTube o Dropbox" spellcheck="false" aria-label="Enlace de YouTube o Dropbox">
-        <button class="btn sm dark" id="import-go" type="submit" data-icon="plus">Agregar</button>
+        <input id="yt-url" type="text" placeholder="YouTube or Dropbox link" spellcheck="false" aria-label="YouTube or Dropbox link">
+        <button class="btn sm dark" id="import-go" type="submit" data-icon="plus">Add</button>
       </form>
-      <!-- traducir o solo transcribir lo que se agregue (no aparece en «Transcribir y resumir») -->
+      <!-- translate or only transcribe what is added (not shown in «Transcribe and summarize») -->
       <div class="import-task" id="import-task"></div>
       <div class="import-acts">
-        <label class="src-row" id="file-btn"><span class="src-ic" data-icon="upload"></span><strong>Subir archivos</strong><small>videos o audios</small><input id="file" type="file" accept="video/*,audio/*,.csv,text/csv" multiple hidden></label>
-        <button class="src-row" id="cap-btn" type="button" hidden><span class="src-ic" data-icon="record"></span><strong>Grabar pantalla</strong><small>pestaña, ventana o pantalla completa, con audio</small></button>
-        <button class="src-row" id="multi-btn" type="button"><span class="src-ic" data-icon="queue"></span><strong>Varios enlaces</strong><small>incluye playlists y canales</small></button>
+        <label class="src-row" id="file-btn"><span class="src-ic" data-icon="upload"></span><strong>Upload files</strong><small>videos or audios</small><input id="file" type="file" accept="video/*,audio/*,.csv,text/csv" multiple hidden></label>
+        <button class="src-row" id="cap-btn" type="button" hidden><span class="src-ic" data-icon="record"></span><strong>Record screen</strong><small>tab, window or full screen, with audio</small></button>
+        <button class="src-row" id="multi-btn" type="button"><span class="src-ic" data-icon="queue"></span><strong>Several links</strong><small>includes playlists and channels</small></button>
       </div>
     </div>
   </div>
   <div class="queue-wrap">
-    <button class="btn" id="queue-btn" type="button" data-icon="queue">Cola<span class="count" id="queue-badge" hidden></span></button>
+    <button class="btn" id="queue-btn" type="button" data-icon="queue">Queue<span class="count" id="queue-badge" hidden></span></button>
     <div class="popover queue-pop" id="queue-pop" hidden>
       <div class="queue-head"><span id="queue-state"></span>
         <div class="qhead-acts">
           <button class="btn xs" id="queue-toggle" type="button"></button>
-          <button class="btn xs" id="queue-full" type="button" data-icon="arrow" title="Abrir la pantalla de la Cola">Ver todo</button>
+          <button class="btn xs" id="queue-full" type="button" data-icon="arrow" title="Open the Queue screen">See all@@everything</button>
         </div>
       </div>
       <ul id="queue-list"></ul>
-      <button class="btn xs ghost" id="queue-clear" type="button" data-icon="check" hidden>Limpiar terminados</button>
+      <button class="btn xs ghost" id="queue-clear" type="button" data-icon="check" hidden>Clear finished</button>
     </div>
   </div>
-  <!-- botones fijos: siempre el mismo texto y lugar; el de la pantalla abierta se marca con su tono -->
-  <button class="btn" id="view" type="button" data-icon="grid">Biblioteca</button>
-  <button class="btn" id="prefs-btn" type="button" data-icon="gear">Ajustes</button>
-  <button class="btn" id="login-btn" type="button" data-icon="user" hidden>Iniciar sesión</button>
+  <!-- fixed buttons: always the same text and place; the open screen's is marked with its tone -->
+  <button class="btn" id="view" type="button" data-icon="grid">Library</button>
+  <button class="btn" id="prefs-btn" type="button" data-icon="gear">Settings</button>
+  <button class="btn" id="login-btn" type="button" data-icon="user" hidden>Sign in</button>
 </header>
 
-<!-- acciones del video abierto -->
+<!-- actions of the open video -->
 <div class="vbar" id="vbar">
   <div class="vhead"><div class="vtitle" id="file-name"></div><p class="vdesc" id="file-desc" hidden></p></div>
   <div class="vacts">
     <div class="save-wrap">
-      <button class="btn sm" id="save" type="button" data-icon="bookmark" title="Guardar en una colección">Guardar en…</button>
+      <button class="btn sm" id="save" type="button" data-icon="bookmark" title="Save to a collection">Save to…</button>
       <div class="popover" id="save-pop" hidden>
         <ul id="save-list"></ul>
-        <form class="inline-form" id="save-new"><input class="input" id="save-name" type="text" placeholder="Nueva colección" maxlength="80"><button class="btn sm" type="submit">Crear</button></form>
+        <form class="inline-form" id="save-new"><input class="input" id="save-name" type="text" placeholder="New collection" maxlength="80"><button class="btn sm" type="submit">Create</button></form>
       </div>
     </div>
-    <button class="btn sm" id="layout" type="button" data-icon="columns" title="Cambiar la vista">Ver dividido</button>
-    <button class="btn sm import-only" id="fetch-video" type="button" data-icon="film" title="Solo se descargó el audio. Descarga el video completo sin volver a traducirlo" hidden>Descargar video</button>
-    <button class="btn sm" id="export-btn" type="button" data-icon="download" title="Exportar">Exportar</button>
+    <button class="btn sm" id="layout" type="button" data-icon="columns" title="Change view">Split view</button>
+    <button class="btn sm import-only" id="fetch-video" type="button" data-icon="film" title="Only the audio was downloaded. Download the full video without translating it again" hidden>Download video</button>
+    <button class="btn sm" id="export-btn" type="button" data-icon="download" title="Export">Export</button>
   </div>
 </div>
 
@@ -160,12 +160,12 @@
       <div class="caption es-wide" id="cap-es-wide"><span class="c"></span></div>
       <div class="ready" id="ready" hidden><i></i><span></span><b><em></em></b></div>
       <div class="mini-acts">
-        <button class="ic sm" id="mini-back" type="button" data-icon="restore" aria-label="Volver al video" title="Volver al video"></button>
-        <button class="ic sm" id="mini-close" type="button" data-icon="x" aria-label="Cerrar" title="Cerrar"></button>
+        <button class="ic sm" id="mini-back" type="button" data-icon="restore" aria-label="Back to the video" title="Back to the video"></button>
+        <button class="ic sm" id="mini-close" type="button" data-icon="x" aria-label="Close" title="Close"></button>
       </div>
     </div>
     <div class="ctrl" id="ctrl">
-      <button class="ic" id="c-play" type="button" aria-label="Reproducir">
+      <button class="ic" id="c-play" type="button" aria-label="Play">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path class="solid i-play" d="M4.5 2.8v10.4l8.6-5.2z"/><g class="i-pause"><rect class="solid" x="3.8" y="2.8" width="2.8" height="10.4"/><rect class="solid" x="9.4" y="2.8" width="2.8" height="10.4"/></g></svg>
       </button>
       <span class="c-time" id="c-time">0:00 / 0:00</span>
@@ -180,21 +180,21 @@
         <i class="t-head" id="t-head"></i>
         <span class="t-tip" id="t-tip" hidden></span>
       </div>
-      <button class="c-speed" id="c-speed" type="button" title="Velocidad (Shift + &lt; / &gt;)"><span class="odo"><span></span></span></button>
+      <button class="c-speed" id="c-speed" type="button" title="Speed (Shift + &lt; / &gt;)"><span class="odo"><span></span></span></button>
       <div class="c-lang" id="c-lang">
-        <button class="c-lang-btn" id="c-lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Idioma"><span id="c-lang-name"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+        <button class="c-lang-btn" id="c-lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Language"><span id="c-lang-name"></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
         <div class="c-lang-menu" id="c-lang-menu" role="listbox" hidden></div>
       </div>
       <div class="vol">
-        <button class="ic" id="c-mute" type="button" data-icon="speaker" aria-label="Silenciar"></button>
-        <input type="range" id="c-vol" min="0" max="1" step="0.05" value="1" aria-label="Volumen">
+        <button class="ic" id="c-mute" type="button" data-icon="speaker" aria-label="Mute"></button>
+        <input type="range" id="c-vol" min="0" max="1" step="0.05" value="1" aria-label="Volume">
       </div>
-      <button class="ic" id="c-cc" type="button" data-icon="captions" aria-label="Subtítulos" title="Subtítulos (C)"></button>
-      <button class="ic" id="c-full" type="button" data-icon="fullscreen" aria-label="Pantalla completa"></button>
+      <button class="ic" id="c-cc" type="button" data-icon="captions" aria-label="Subtitles" title="Subtitles (C)"></button>
+      <button class="ic" id="c-full" type="button" data-icon="fullscreen" aria-label="Full screen"></button>
     </div>
   </section>
   <section class="pane">
-    <div class="tag chip">Traducido</div>
+    <div class="tag chip">Translated</div>
     <div class="screen">
       <video id="v-es" muted playsinline preload="auto"></video>
       <div class="st-layer" aria-hidden="true"></div>
@@ -206,10 +206,10 @@
 
 <section class="side" id="side">
   <nav class="side-tabs" id="side-tabs">
-    <button type="button" class="on" data-tab="transcript">Transcripción</button>
-    <button type="button" data-tab="summary">Resumen</button>
-    <button type="button" data-tab="upnext">Siguientes</button>
-    <button type="button" data-tab="people">Personas</button>
+    <button type="button" class="on" data-tab="transcript">Transcript</button>
+    <button type="button" data-tab="summary">Summary</button>
+    <button type="button" data-tab="upnext">Next</button>
+    <button type="button" data-tab="people">People</button>
   </nav>
   <ol class="transcript" id="transcript"></ol>
   <div class="agent" id="summary" hidden></div>  <!-- web/js/agentview.js -->
@@ -241,25 +241,25 @@
   <div class="prefs-body" id="prefs-body"></div>
 </section>
 
-<!-- cuenta e importar sesión de YouTube: se muestran dentro de la sección YouTube de Ajustes -->
+<!-- YouTube account and session import: shown inside the YouTube section of Settings -->
 <div id="stash" hidden><div class="pref yt-account" id="yt-account">
-  <span class="pref-label">Cuenta de YouTube</span>
+  <span class="pref-label">YouTube account</span>
   <div class="pref-ctl">
     <div class="acts" id="yt-acc-acts"></div>
     <small id="yt-acc-status"></small>
   </div>
 </div><div class="pref yt-import" id="yt-import">
-  <span class="pref-label">Importar sesión</span>
+  <span class="pref-label">Import session</span>
   <div class="pref-ctl">
-    <div class="acts"><span class="contents" id="yt-browsers"></span><label class="btn sm" data-icon="upload">Subir cookies.txt<input type="file" id="cookies-file" accept=".txt,text/plain" hidden></label></div>
+    <div class="acts"><span class="contents" id="yt-browsers"></span><label class="btn sm" data-icon="upload">Upload cookies.txt<input type="file" id="cookies-file" accept=".txt,text/plain" hidden></label></div>
     <small id="cookies-status"></small>
   </div>
 </div></div>
 
 <dialog class="dlg wide export-dlg" id="export-dlg">
   <form method="dialog" id="export-form">
-    <!-- arriba, qué se exporta; abajo, tres tarjetas: video, audio y texto (elegido 2026-11-14). Cada opción de una
-         tarjeta es una casilla (name=kind) con aspecto de opción: la exportación las lee igual que siempre -->
+    <!-- at the top, what is exported; below, three cards: video, audio and text. Each option of a card is a checkbox
+         (name=kind) that looks like an option: the export reads them as checkboxes -->
     <header class="ex-head">
       <div class="ex-thumb" id="export-thumb" aria-hidden="true"></div>
       <div class="ex-head-text"><h3 id="export-title"></h3><p class="dlg-sub" id="export-sub"></p></div>
@@ -268,7 +268,7 @@
       <section class="ex-tile" data-group="video">
         <div class="ex-tile-head" data-icon="film">Video<span class="ex-fmt">MP4</span></div>
         <div class="ex-chips">
-          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="es_video" checked><span>Doblado</span></label>
+          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="es_video" checked><span>Dubbed</span></label>
           <label class="ex-chip"><input type="checkbox" name="kind" value="orig_video"><span>Original</span></label>
         </div>
         <div class="ex-opt" id="export-video" hidden>
@@ -278,99 +278,101 @@
       <section class="ex-tile" data-group="audio">
         <div class="ex-tile-head" data-icon="music">Audio<span class="ex-fmt audio-fmt">M4A</span></div>
         <div class="ex-chips">
-          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="es_audio"><span>Doblado</span></label>
+          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="es_audio"><span>Dubbed</span></label>
           <label class="ex-chip"><input type="checkbox" name="kind" value="orig_audio"><span>Original</span></label>
         </div>
         <div class="ex-opt" id="export-audio" hidden>
           <div class="segs" id="export-fmt"><button class="seg on" type="button" data-fmt="m4a">M4A</button><button class="seg" type="button" data-fmt="mp3">MP3</button><button class="seg" type="button" data-fmt="opus">Opus</button></div>
-          <div class="segs" id="export-quality"><button class="seg on" type="button" data-q="alta">Alta</button><button class="seg" type="button" data-q="media">Media</button><button class="seg" type="button" data-q="liviana">Liviana</button></div>
+          <div class="segs" id="export-quality"><button class="seg on" type="button" data-q="high">High@@feminine</button><button class="seg" type="button" data-q="medium">Medium@@feminine</button><button class="seg" type="button" data-q="low">Lightweight</button></div>
         </div>
       </section>
       <section class="ex-tile" data-group="subs">
-        <div class="ex-tile-head" data-icon="captions">Subtítulos<span class="ex-fmt">SRT</span></div>
+        <div class="ex-tile-head" data-icon="captions">Subtitles<span class="ex-fmt">SRT</span></div>
         <div class="ex-chips">
-          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="srt_es"><span>Traducidos</span></label>
-          <label class="ex-chip"><input type="checkbox" name="kind" value="srt_orig"><span>Del original</span></label>
+          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="srt_es"><span>Translated@@plural</span></label>
+          <label class="ex-chip"><input type="checkbox" name="kind" value="srt_orig"><span>Original@@from the original</span></label>
         </div>
       </section>
       <section class="ex-tile" data-group="text">
-        <div class="ex-tile-head" data-icon="lines">Texto<span class="ex-fmt">TXT</span></div>
+        <div class="ex-tile-head" data-icon="lines">Text<span class="ex-fmt">TXT</span></div>
         <div class="ex-chips">
-          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="txt_es"><span>Traducido</span></label>
-          <label class="ex-chip"><input type="checkbox" name="kind" value="txt_orig"><span>Del original</span></label>
-          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="txt"><span>Bilingüe</span></label>
-          <label class="ex-chip"><input type="checkbox" name="kind" value="summary"><span>Resumen</span></label>
+          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="txt_es"><span>Translated</span></label>
+          <label class="ex-chip"><input type="checkbox" name="kind" value="txt_orig"><span>Original@@from the original</span></label>
+          <label class="ex-chip translate-only"><input type="checkbox" name="kind" value="txt"><span>Bilingual</span></label>
+          <label class="ex-chip"><input type="checkbox" name="kind" value="summary"><span>Summary</span></label>
         </div>
       </section>
     </div>
     <div class="ex-foot">
-      <div class="ex-row" id="export-layout" hidden><span class="label">Carpetas</span>
-        <div class="segs"><button class="seg on" type="button" data-layout="channel">Canales</button><button class="seg" type="button" data-layout="collection">Colecciones</button><button class="seg" type="button" data-layout="playlist">Playlists</button><button class="seg" type="button" data-layout="flat">Sin carpetas</button></div>
+      <div class="ex-row" id="export-layout" hidden><span class="label">Folders</span>
+        <div class="segs"><button class="seg on" type="button" data-layout="channel">Channels</button><button class="seg" type="button" data-layout="collection">Collections</button><button class="seg" type="button" data-layout="playlist">Playlists</button><button class="seg" type="button" data-layout="flat">No folders</button></div>
       </div>
-      <div class="ex-row" id="export-dest" hidden><span class="label">Guardar en</span>
-        <div class="segs"><button class="seg on" type="button" data-dest="ask">Preguntar</button><button class="seg" type="button" data-dest="folder" id="export-dest-folder" data-icon="folder">Elegir carpeta</button></div>
+      <div class="ex-row" id="export-dest" hidden><span class="label">Save to</span>
+        <div class="segs"><button class="seg on" type="button" data-dest="ask">Ask</button><button class="seg" type="button" data-dest="folder" id="export-dest-folder" data-icon="folder">Choose folder</button></div>
       </div>
     </div>
     <p class="dlg-note" id="export-note"></p>
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancelar</button>
-      <button class="btn dark" value="ok" type="submit" id="export-go" data-icon="download">Exportar</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn dark" value="ok" type="submit" id="export-go" data-icon="download">Export</button>
     </div>
   </form>
 </dialog>
 
 <dialog class="dlg" id="pl-dlg">
   <form method="dialog">
-    <h3>El enlace pertenece a una playlist</h3>
+    <h3>The link belongs to a playlist</h3>
     <div class="dlg-actions">
-      <button class="btn ghost" value="video" type="submit">Solo este video</button>
-      <button class="btn dark" value="playlist" type="submit" data-icon="queue">Agregar playlist</button>
+      <button class="btn ghost" value="video" type="submit">Only this video</button>
+      <button class="btn dark" value="playlist" type="submit" data-icon="queue">Add playlist</button>
     </div>
   </form>
 </dialog>
 
 <dialog class="dlg wide" id="multi-dlg">
   <form method="dialog" id="multi-form">
-    <h3>Agregar varios enlaces</h3>
-    <textarea class="area" id="multi-text" rows="8" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…&#10;https://youtu.be/…&#10;https://www.youtube.com/playlist?list=…"></textarea>
+    <h3>Add several links</h3>
+    <textarea class="area" id="multi-text" rows="8" spellcheck="false" placeholder="https://www.youtube.com/watch?v=…
+https://youtu.be/…
+https://www.youtube.com/playlist?list=…"></textarea>
     <div class="dlg-line">
       <p class="dlg-sub" id="multi-sum"></p>
-      <label class="btn xs ghost" data-icon="upload">Subir CSV<input id="multi-csv" type="file" accept=".csv,text/csv" multiple hidden></label>
+      <label class="btn xs ghost" data-icon="upload">Upload CSV<input id="multi-csv" type="file" accept=".csv,text/csv" multiple hidden></label>
     </div>
-    <label class="dlg-field owner-only"><span class="label">Guardar en</span><select class="select" id="multi-coll"></select></label>
+    <label class="dlg-field owner-only"><span class="label">Save to</span><select class="select" id="multi-coll"></select></label>
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancelar</button>
-      <button class="btn dark" value="ok" type="submit" id="multi-go" data-icon="plus">Agregar</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn dark" value="ok" type="submit" id="multi-go" data-icon="plus">Add</button>
     </div>
   </form>
 </dialog>
 
 <dialog class="dlg" id="vault-dlg">
   <form method="dialog" id="vault-form">
-    <h3 class="sr-only" id="vault-dlg-title">Nueva biblioteca</h3>
+    <h3 class="sr-only" id="vault-dlg-title">New library</h3>
     <div class="vpreview" id="vault-preview"></div>
     <div class="vpreview-acts">
-      <button class="btn sm ghost" id="vault-reshuffle" type="button" data-icon="shuffle">Otro patrón</button>
-      <button class="btn sm ghost" id="vault-random" type="button" data-icon="dice">Al azar</button>
+      <button class="btn sm ghost" id="vault-reshuffle" type="button" data-icon="shuffle">Another pattern</button>
+      <button class="btn sm ghost" id="vault-random" type="button" data-icon="dice">Random</button>
     </div>
-    <label class="dlg-row"><span class="label">Nombre</span>
-      <input class="input" id="vault-name" type="text" maxlength="60" placeholder="Ciencia, Comedia…" autocomplete="off"></label>
+    <label class="dlg-row"><span class="label">Name</span>
+      <input class="input" id="vault-name" type="text" maxlength="60" placeholder="Science, Comedy…" autocomplete="off"></label>
     <div class="dlg-row"><span class="label">Color</span><div class="vcolors" id="vault-colors"></div></div>
     <div class="dlg-row"><span class="label">Avatar</span><div class="vicons" id="vault-icons"></div></div>
-    <div class="dlg-row" id="vault-where"><span class="label">Ubicación</span>
+    <div class="dlg-row" id="vault-where"><span class="label">Location</span>
       <div class="segs" id="vault-where-segs">
-        <button class="seg" type="button" data-where="app" data-icon="library">En la carpeta de la app</button>
-        <button class="seg" type="button" data-where="folder" data-icon="folder">En otra carpeta</button>
+        <button class="seg" type="button" data-where="app" data-icon="library">In the app folder</button>
+        <button class="seg" type="button" data-where="folder" data-icon="folder">In another folder</button>
       </div>
       <div class="vfolder" id="vault-folder-row" hidden>
-        <input class="input" id="vault-folder" type="text" spellcheck="false" placeholder="D:\Videos\Ciencia">
-        <button class="btn sm" id="vault-pick" type="button" data-icon="folder">Elegir</button>
+        <input class="input" id="vault-folder" type="text" spellcheck="false" placeholder="D:\Videos\Science">
+        <button class="btn sm" id="vault-pick" type="button" data-icon="folder">Choose</button>
       </div>
     </div>
     <code class="vpath" id="vault-path" hidden></code>
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancelar</button>
-      <button class="btn dark" value="ok" type="submit" id="vault-go">Crear</button>
+      <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+      <button class="btn dark" value="ok" type="submit" id="vault-go">Create</button>
     </div>
   </form>
 </dialog>
@@ -378,11 +380,11 @@
 <dialog class="dlg vault-screen" id="vault-screen">
   <form method="dialog">
     <header class="vs-head">
-      <h3>Bibliotecas</h3>
+      <h3>Libraries</h3>
       <div class="acts">
-        <button class="btn sm ghost owner-only" id="vault-screen-folder" type="button" data-icon="folder">Abrir carpeta</button>
-        <button class="btn sm ghost owner-only" id="vault-screen-manage" type="button" data-icon="sliders">Administrar</button>
-        <button class="btn sm icon ghost" value="cancel" type="submit" data-icon="x" title="Cerrar" aria-label="Cerrar"></button>
+        <button class="btn sm ghost owner-only" id="vault-screen-folder" type="button" data-icon="folder">Open folder</button>
+        <button class="btn sm ghost owner-only" id="vault-screen-manage" type="button" data-icon="sliders">Manage</button>
+        <button class="btn sm icon ghost" value="cancel" type="submit" data-icon="x" title="Close" aria-label="Close"></button>
       </div>
     </header>
     <div class="vstage" id="vault-grid"></div>
@@ -391,27 +393,27 @@
 
 <dialog class="dlg wide" id="agent-dlg">
   <form method="dialog">
-    <h3>Personalizar el agente</h3>
+    <h3>Customize the agent</h3>
     <div class="agent-dlg-grid">
       <div class="set-rows agent-dlg-rows" id="agent-dlg-rows"></div>
       <div class="agent-dlg-preview" id="agent-dlg-preview"></div>
     </div>
     <div class="dlg-actions">
-      <button class="btn ghost" value="more" type="submit" data-icon="gear">Más ajustes</button>
-      <button class="btn dark" value="ok" type="submit">Listo</button>
+      <button class="btn ghost" value="more" type="submit" data-icon="gear">More settings</button>
+      <button class="btn dark" value="ok" type="submit">Done</button>
     </div>
   </form>
 </dialog>
 
-<!-- la primera vez: idioma, biblioteca, apariencia y agente (web/js/welcome.js); solo se cierra con sus botones -->
+<!-- the first time: language, library, appearance and agent (web/js/welcome.js); only its buttons close it -->
 <dialog class="dlg onboard" id="welcome-dlg" data-modal>
   <form method="dialog">
     <div class="segs wl-tabs" id="wl-tabs"></div>
     <div class="wl-body" id="wl-body"></div>
     <div class="dlg-actions">
-      <button class="btn ghost" id="wl-skip" type="button">Omitir</button>
+      <button class="btn ghost" id="wl-skip" type="button">Skip</button>
       <span class="spacer"></span>
-      <button class="btn ghost" id="wl-back" type="button">Atrás</button>
+      <button class="btn ghost" id="wl-back" type="button">Back@@step</button>
       <button class="btn dark" id="wl-next" type="button"></button>
     </div>
   </form>
@@ -422,7 +424,7 @@
     <h3 id="prompt-title"></h3>
     <input class="input" id="prompt-input" type="text" maxlength="80" autocomplete="off">
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancelar</button>
+      <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
       <button class="btn dark" value="ok" type="submit" id="prompt-ok"></button>
     </div>
   </form>
@@ -435,7 +437,7 @@
     <div class="vrows" id="plan-list"></div>
     <label class="plan-prune" id="plan-prune-row"><input class="check" type="checkbox" id="plan-prune"><span id="plan-prune-text"></span></label>
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancelar</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
       <button class="btn dark" value="ok" type="submit" id="plan-ok"></button>
     </div>
   </form>
@@ -448,7 +450,7 @@
     <label class="dlg-row" id="confirm-type-row"><span class="label" id="confirm-type" hidden></span>
       <input class="input" id="confirm-input" type="text" autocomplete="off" spellcheck="false" hidden></label>
     <div class="dlg-actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancelar</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
       <button class="btn danger" value="ok" type="submit" id="confirm-ok"></button>
     </div>
   </form>
@@ -456,21 +458,21 @@
 
 <dialog class="dlg cap-dlg" id="cap-dlg">
   <form method="dialog">
-    <h3>Grabar pantalla</h3>
+    <h3>Record screen</h3>
     <div class="cap-stage" id="cap-stage"><video id="cap-preview" muted playsinline></video><canvas id="cap-boxes"></canvas></div>
     <div class="dlg-line" id="cap-zone-row"><span class="cap-zone" id="cap-zone"></span>
-      <button class="btn xs ghost" id="cap-all" type="button" data-icon="fullscreen">Área completa</button></div>
+      <button class="btn xs ghost" id="cap-all" type="button" data-icon="fullscreen">Full area</button></div>
     <p class="dlg-note cap-warn" id="cap-warn"></p>
     <div class="cap-opts">
-      <div class="dlg-row"><span class="label">Calidad</span><div class="segs" id="cap-q"></div></div>
-      <div class="dlg-row" id="cap-fps-row"><span class="label">Cuadros por segundo</span>
+      <div class="dlg-row"><span class="label">Quality</span><div class="segs" id="cap-q"></div></div>
+      <div class="dlg-row" id="cap-fps-row"><span class="label">Frames per second</span>
         <div class="segs" id="cap-fps"><button class="seg" type="button" data-fps="30">30</button><button class="seg" type="button" data-fps="15">15</button></div></div>
     </div>
     <p class="dlg-note" id="cap-size"></p>
     <div class="dlg-actions">
-      <button class="btn ghost cap-other" id="cap-other" type="button" data-icon="monitor">Elegir otra</button>
-      <button class="btn ghost" value="cancel" type="submit">Cancelar</button>
-      <button class="btn dark" value="ok" type="submit" id="cap-go" data-icon="record">Grabar</button>
+      <button class="btn ghost cap-other" id="cap-other" type="button" data-icon="monitor">Choose another</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn dark" value="ok" type="submit" id="cap-go" data-icon="record">Record</button>
     </div>
   </form>
 </dialog>
@@ -480,12 +482,12 @@
   <span class="cap-time" id="cap-time"></span>
   <span class="cap-meta" id="cap-meta"></span>
   <span class="cap-live" id="cap-live"></span>
-  <button class="btn sm" id="cap-stop" type="button" data-icon="stop">Detener</button>
+  <button class="btn sm" id="cap-stop" type="button" data-icon="stop">Stop</button>
 </div>
 
 <div class="toast" id="toast" role="alert" hidden></div>
 
-<!-- scripts: componentes y tema primero; luego la app -->
+<!-- scripts: components and theme first; then the app -->
 <script src="i18n.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/ui.js"></script>
@@ -523,8 +525,8 @@
 <script src="js/route.js"></script>
 <script src="js/contextmenu.js"></script>
 <script src="js/capture.js"></script>
+<!-- while files are dragged over the window -->
+<div class="drop-zone" id="drop-zone" hidden><div><span class="src-ic" data-icon="upload"></span><strong>Drop to add</strong></div></div>
 <script>translateDom(); hydrateIcons();</script>
-<!-- al arrastrar archivos sobre la ventana -->
-<div class="drop-zone" id="drop-zone" hidden><div><span class="src-ic" data-icon="upload"></span><strong>Suelta para agregar</strong></div></div>
 </body>
 </html>

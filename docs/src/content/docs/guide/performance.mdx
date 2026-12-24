@@ -7,39 +7,39 @@ sidebar:
 
 import { Aside } from "@astrojs/starlight/components";
 
-Translay adapts to your machine. On startup it detects the GPU, RAM and CPU, and picks a **profile**: which recognition model, which translator and how the voice is generated. In **Ajustes › Rendimiento** (Settings › Performance) you see all of that, change the profile, set limits and read the warnings.
+Translay adapts to your machine. On startup it detects the GPU, RAM and CPU, and picks a **profile**: which recognition model, which translator and how the voice is generated. In **Settings › Performance** you see all of that, change the profile, set limits and read the warnings.
 
 ## Your machine
 
 It shows the NVIDIA GPU (with total VRAM and what is free now), RAM (total and free) and the CPU (cores and threads). If there is no NVIDIA GPU, Translay runs on the CPU.
 
-On machines with **unified memory**, such as NVIDIA DGX Spark, the GPU uses system RAM: it is shown as "memoria unificada" (unified memory) and profiles are computed with that memory. See [GPU and idle](../../how-it-works/gpu-and-idle/#unified-memory-dgx-spark).
+On machines with **unified memory**, such as NVIDIA DGX Spark, the GPU uses system RAM: it is shown as "unified memory" and profiles are computed with that memory. See [GPU and idle](../../how-it-works/gpu-and-idle/#unified-memory-dgx-spark).
 
 ## Profiles
 
 | Profile | Recognition | Translator | Voice | For |
 |---|---|---|---|---|
-| **Máxima calidad** (Maximum quality) | large-v3-turbo, fp16 | big | Cloned, 16 steps | GPU with 8 GB or more |
-| **Equilibrado** (Balanced) | large-v3-turbo, int8 | big, int8 | Cloned, 8 steps | GPU with 6 GB |
-| **Ligero** (Light) | small, int8 | base | Cloned, 8 steps | GPU with 4 GB |
-| **Solo subtítulos** (Subtitles only) | large-v3-turbo, int8 | big | No voice | GPU with 2 GB |
-| **Subtítulos ligeros** (Light subtitles) | small, int8 | base | No voice | No GPU |
+| **Maximum quality** | large-v3-turbo, fp16 | big | Cloned, 16 steps | GPU with 8 GB or more |
+| **Balanced** | large-v3-turbo, int8 | big, int8 | Cloned, 8 steps | GPU with 6 GB |
+| **Light** | small, int8 | base | Cloned, 8 steps | GPU with 4 GB |
+| **Subtitles only** | large-v3-turbo, int8 | big | No voice | GPU with 2 GB |
+| **Light subtitles** | small, int8 | base | No voice | No GPU |
 
 The translator is a tier, and each language has its own model in it: in English, `big` is Opus-MT tc-big and `base` is opus-base; Portuguese and Italian use Opus-MT itc-itc in every profile (roa-eng into English); Japanese and Korean, MADLAD-400 3B in every profile, downloaded with the first video in those languages. Only one translator is on the GPU at a time, so a profile's memory doesn't grow with the number of languages. See [Languages](../../how-it-works/languages/#a-translator-per-language-pair).
 
-The light profiles («Ligero» and «Subtítulos ligeros») use Whisper `small`, which loses more accuracy in Portuguese than in English: on clean speech it makes 7.7 % word errors in Portuguese and 6.3 % in English, against 4.2 % and 5.2 % with large-v3-turbo; with background chatter, 24 % and 29 % against 11 % and 17 %. In Italian, 9.2 % against 3.5 % on clean speech. In Japanese, 12.2 % of characters wrong against 3.6 %, and in Korean 7.3 % against 4.7 % (21.4 % and 13.3 % of words).
+The light profiles (**Light** and **Light subtitles**) use Whisper `small`, which loses more accuracy in Portuguese than in English: on clean speech it makes 7.7 % word errors in Portuguese and 6.3 % in English, against 4.2 % and 5.2 % with large-v3-turbo; with background chatter, 24 % and 29 % against 11 % and 17 %. In Italian, 9.2 % against 3.5 % on clean speech. In Japanese, 12.2 % of characters wrong against 3.6 %, and in Korean 7.3 % against 4.7 % (21.4 % and 13.3 % of words).
 
-**Automático** (Automatic; the default) picks the most complete profile that can be watched live on your machine. Each card says how that profile performs here:
+**Automatic** (the default) picks the most complete profile that can be watched live on your machine. Each card says how that profile performs here:
 
-- **Va bien** (Runs well): processes 1.5 times faster than the video or more.
-- **Al límite** (At the limit): enough to watch live, with a few seconds of waiting at the start.
-- **Forzado** (Strained) and **Muy forzado** (Very strained): doesn't keep up; good for leaving it processing in the queue, not for watching live.
+- **Runs well**: processes 1.5 times faster than the video or more.
+- **At the limit**: enough to watch live, with a few seconds of waiting at the start.
+- **Strained** and **Very strained**: doesn't keep up; good for leaving it processing in the queue, not for watching live.
 
-Each card also says how long a video of the length you choose takes ("10 min de video → ~5 min", meaning 10 min of video takes about 5 min), whether it can be watched live and how long you need to wait so the voice doesn't fall behind, and whether it has voice or only subtitles.
+Each card also says how long a video of the length you choose takes ("10 min of video → ~5 min", meaning 10 min of video takes about 5 min), whether it can be watched live and how long you need to wait so the voice doesn't fall behind, and whether it has voice or only subtitles.
 
 All of this follows the [graphics card use](#limits) you choose: with a lower level, a profile can go from live to queue only. Automatic doesn't change profile because of it, so lowering the card never swaps the models or removes the voice.
 
-Changing profile loads other models: **Reiniciar ahora** (Restart now) appears and Translay comes back on its own. What was being processed resumes. If the new profile needs models you don't have, a dialog says which ones, what each is for and how much they weigh before restarting (**Descargar y reiniciar**, Download and restart), and they are downloaded on restart; in the desktop app, a profile with voice when the voice engine isn't installed also installs it. The same dialog offers **Borrar los modelos que este perfil no usa** (Delete the models this profile doesn't use), with how much it frees. See [Storage](../storage/#models).
+Changing profile loads other models: **Restart now** appears and Translay comes back on its own. What was being processed resumes. If the new profile needs models you don't have, a dialog says which ones, what each is for and how much they weigh before restarting (**Download and restart**), and they are downloaded on restart; in the desktop app, a profile with voice when the voice engine isn't installed also installs it. The same dialog offers **Delete the models this profile doesn't use**, with how much it frees. See [Storage](../storage/#models).
 
 <Aside>
 If you start Translay with `--model`, `--compute-type`, `--beam`, `--translator`, `--voice` or `--device`, that takes precedence over the profile (see [Command line](../../reference/cli/)).
@@ -94,4 +94,4 @@ They explain why something is slow and what to do:
 
 ## Diagnostics report
 
-**Guardar informe** (Save report), at the bottom of this page, writes one text file with Translay's version, the Windows build, the profile and the last lines of each log: `app.log`, with one line per error (time, where and what), and in the desktop app also `server.log`. On this computer it goes to Downloads and opens in Explorer; from another computer it is downloaded. Nothing is sent by itself: attach the file if something fails. The log never holds passwords, tokens or what you type.
+**Save report**, at the bottom of this page, writes one text file with Translay's version, the Windows build, the profile and the last lines of each log: `app.log`, with one line per error (time, where and what), and in the desktop app also `server.log`. On this computer it goes to Downloads and opens in Explorer; from another computer it is downloaded. Nothing is sent by itself: attach the file if something fails. The log never holds passwords, tokens or what you type.

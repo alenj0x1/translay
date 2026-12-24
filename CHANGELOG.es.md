@@ -4,6 +4,29 @@ Todos los cambios importantes de Translay. El formato sigue [Keep a Changelog](h
 
 Las mismas entradas en inglés: [CHANGELOG.md](https://github.com/alenj0x1/translay/blob/main/CHANGELOG.md). Los cambios que esperan la próxima versión van en **Sin publicar**, arriba (esa sección solo existe mientras haya alguno y la documentación no la muestra); `scripts/release.py` la convierte en la versión nueva.
 
+## Sin publicar
+
+### Agregado
+
+- La API da los estados en inglés en `status`, qué es una colección en `type` y quién puede entrar a una biblioteca en `visibility`. `mode` y `quality` aceptan `translate`, `download`, `high`, `medium` y `low`. Los campos y valores de antes siguen funcionando.
+- Los webhooks nuevos reciben los nombres de eventos y los valores en inglés. Los que ya tenías conservan los nombres en español hasta que marques **Recibir los nombres de los eventos en inglés** al editarlos.
+- La documentación muestra la app en el idioma de cada página.
+
+### Cambiado
+
+- La carpeta de la app de escritorio ahora es `%LOCALAPPDATA%\dev.alenj0x1.translay`. La que tenías cambia de nombre la primera vez que abres esta versión, con tus ajustes y lo que ya estaba instalado, así que no se vuelve a descargar nada.
+- Las direcciones de la cola y de Ajustes ahora son `#/queue` y `#/settings/…`.
+- Todo el código está en inglés, con sus textos en catálogos de idiomas, para que cualquiera pueda leerlo y colaborar. Tus ajustes, la cola, las conversaciones, el acceso y las claves de API se convierten al abrir Translay. Una revisión impide que vuelva a entrar texto en español, y la [guía para colaborar](https://github.com/alenj0x1/translay/blob/main/CONTRIBUTING.es.md) la explica.
+
+### Arreglado
+
+- Cambiar el idioma de la app actualiza todo al instante: las pistas de los campos de búsqueda y de enlaces, los botones de YouTube, el informe de diagnóstico, el nombre de la biblioteca principal y el asistente de bienvenida se quedaban en el idioma anterior.
+- La descripción corta debajo del título de un video se vuelve a escribir en el idioma de la app cuando lo cambias. Se quedaba en el idioma en que se escribió la primera vez.
+- La cola mostraba el título de otra sección después de cambiar el idioma, y el nombre del idioma en que escuchas se quedaba como estaba.
+- Algunos mensajes salían en español en cualquier idioma: un formato de archivo no admitido, una página sin permiso, un video que no se encontró y una exportación que esperaba el doblaje.
+- El aviso que aparece al arrastrar archivos sobre la ventana salía en inglés en todos los idiomas.
+- En el asistente de bienvenida, la dirección para abrir Translay desde el celular aparece en cuanto se conoce.
+
 ## 1.19.1 · 2026-12-24
 
 ### Arreglado

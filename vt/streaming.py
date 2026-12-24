@@ -1,16 +1,16 @@
-"""Transcripción en streaming sincronizada con el tiempo del video.
+"""Streaming transcription synchronized with the video time.
 
-Política (diseño propio, inspirada en "local agreement"):
+Policy (own design, inspired by "local agreement"):
 
-* El audio llega en bloques de ~100 ms con su tiempo de medio (segundos del
-  video). Se acumula en un búfer cuyo inicio es `t0`.
-* Cada `step_s` de audio nuevo se re-transcribe el búfer completo. Las palabras
-  que coinciden entre dos hipótesis consecutivas se **confirman**; el resto se
-  muestra como **tentativo**.
-* Una frase se **cierra** (evento `Segment`) al confirmar un final de oración,
-  al detectar silencio tras la voz, o al superar `max_segment_s`.
-* Al cerrar, el búfer se recorta: todo lo anterior a `final_t` es definitivo.
-  Ese valor permite a la sesión saber qué tramos del video ya están cubiertos.
+* The audio arrives in ~100 ms blocks with its media time (seconds of the
+  video). It accumulates in a buffer that starts at `t0`.
+* Every `step_s` of new audio the whole buffer is re-transcribed. The words
+  that match between two consecutive hypotheses are **committed**; the rest is
+  shown as **tentative**.
+* A sentence is **closed** (`Segment` event) on committing an end of sentence,
+  on detecting silence after speech, or on exceeding `max_segment_s`.
+* On closing, the buffer is trimmed: everything before `final_t` is final.
+  That value lets the session know which stretches of the video are already covered.
 """
 
 import re
@@ -26,26 +26,26 @@ _CLAUSE_END = re.compile(r"[,;:—–\-、，][\"')\]」』）]*$")
 _CLOSED = re.compile(r"[.!?…,;:。！？、，]\W*$")
 _NORM = re.compile(r"[^\w']+")
 
-# idiomas que se escriben sin espacios: Whisper los parte en trozos de caracteres (no en
-# palabras), así que el largo de una frase se cuenta en caracteres y las palabras se unen sin
-# espacio. Su punto final, si no es «.».
+# languages written without spaces: Whisper splits them into pieces of characters (not into
+# words), so the length of a sentence is counted in characters and the words are joined without
+# a space. Their final period, if it isn't «.».
 NO_SPACES = {"ja"}
 PERIOD = {"ja": "。"}
 _PUNCT = re.compile(r"[.!?,;:¿¡…]")
-# frases de ejemplo bien puntuadas, para cuando lo último reconocido no tiene puntuación (StreamingTranscriber._prompt)
+# well-punctuated example sentences, for when what was last recognized has no punctuation (StreamingTranscriber._prompt)
 PRIMER = {
     "en": "Hello, and welcome back. Today, we're talking about something new. Let's get started!",
     "es": "Hola, bienvenidos de nuevo. Hoy hablamos de algo nuevo. ¡Empecemos!",
     "pt": "Olá, bem-vindos de volta. Hoje, vamos falar de algo novo. Vamos começar!",
     "it": "Ciao, e bentornati. Oggi parliamo di qualcosa di nuovo. Cominciamo!",
 }
-MIN_CHARS = 5  # en esos idiomas, lo que equivale a «3 palabras» para cerrar con un punto
+MIN_CHARS = 5  # in those languages, the equivalent of «3 words» to close with a period
 
-# Reglas por idioma (código de vt/langs.py). Un idioma sin reglas propias usa solo lo
-# que no depende del idioma (puntuación y pausas).
+# Rules per language (vt/langs.py code). A language without its own rules uses only what
+# doesn't depend on the language (punctuation and pauses).
 #
-# NO_END: palabras con las que una oración casi nunca termina: tras ellas, una pausa +
-# mayúscula es un nombre propio ("translated into Spanish"), no un corte.
+# NO_END: words a sentence almost never ends with: after them, a pause +
+# capital letter is a proper name ("translated into Spanish"), not a cut.
 NO_END = {
     "en": {
         "a", "an", "the", "to", "of", "in", "into", "on", "onto", "at", "by", "for", "from",
@@ -78,9 +78,9 @@ NO_END = {
         "usando", "visitar",
     },
 }
-# palabras que siempre van con mayúscula (no indican oración nueva)
+# words that are always capitalized (they don't signal a new sentence)
 ALWAYS_CAP = {"en": {"I"}}
-# palabras comunes que tras una coma van en minúscula ("watching, see you")
+# common words that go in lowercase after a comma ("watching, see you")
 LOWER_AFTER_COMMA = {
     "en": {
         "see", "the", "and", "but", "so", "we", "you", "it", "that", "this", "then", "they",
@@ -101,9 +101,9 @@ LOWER_AFTER_COMMA = {
         "ella", "eso", "esto", "porque", "si", "un", "una", "en", "para", "con", "después", "ahora",
     },
 }
-# frases que Whisper inventa sobre silencio o ruido en los bordes del audio (normalizadas:
-# minúsculas, sin puntuación). Las de pt/it/es son las conocidas de sus datos de entrenamiento
-# (créditos de subtítulos y cierres de video).
+# sentences Whisper invents over silence or noise at the edges of the audio (normalized:
+# lowercase, no punctuation). The pt/it/es ones are those known from its training data
+# (subtitle credits and video sign-offs).
 HALLUCINATIONS = {
     "en": {
         "you", "thank", "thank you", "thanks", "thank you very much", "thanks for watching",
@@ -118,8 +118,8 @@ HALLUCINATIONS = {
         "sottotitoli creati dalla comunità amaraorg", "sottotitoli a cura di qtss",
         "sottotitoli e revisione a cura di qtss", "iscriviti al canale", "alla prossima", "ok",
     },
-    # japonés y coreano: las que escribieron large-v3-turbo y small sobre 66 audios sin voz
-    # (silencio, ruido, zumbido, acordes; tools/lab/langs_silence.py). El japonés va sin espacios.
+    # Japanese and Korean: the ones large-v3-turbo and small wrote over 66 audios without speech
+    # (silence, noise, hum, chords; tools/lab/langs_silence.py). Japanese goes without spaces.
     "ja": {
         "ご視聴ありがとうございました", "最後までご視聴ありがとうございました", "ありがとうございました",
     },
@@ -136,23 +136,24 @@ HALLUCINATIONS = {
 }
 
 
-# créditos de subtítulos que Whisper escribe con variantes (otro nombre, repetidos): por cómo empiezan
+# subtitle credits that Whisper writes with variants (another name, repeated): by how they start
 CREDITS = {"ko": re.compile(r"^(한글\s*)?자막\s*(제공|by|제작)")}
 
 
 def _speaker_label(words: list[Word]) -> int:
-    """Cuántas palabras del comienzo son una etiqueta de quién habla, como en los subtítulos («MATTHEW RENOVSKY- Yeah»).
+    """How many words at the beginning are a speaker label, as in subtitles («MATTHEW RENOVSKY- Yeah»).
 
-    Nadie la dijo: Whisper imita los subtítulos con los que aprendió, a veces con un nombre inventado, y como lo último
-    reconocido va en su prompt la repite en cada frase (9 de 20 en un tramo de entrevista): la traducción la conservaba
-    y la voz la leía. Una sola palabra cuenta si lleva guion y es larga: «JSON- No» o «NOTE: …» pueden ser dichas."""
+    Nobody said it: Whisper imitates the subtitles it learned from, sometimes with an invented name, and since what was
+    last recognized goes into its prompt it repeats it in every sentence (9 of 20 in a stretch of an interview): the
+    translation kept it and the voice read it. A single word counts if it has a hyphen and is long: «JSON- No» or
+    «NOTE: …» may actually be spoken."""
     n = 0
     while n < len(words) and words[n].text.strip() in (">>", ">>>", "-"):
         n += 1
     for i, w in enumerate(words[n:n + 4]):
         raw = w.text.strip()
         name = raw.rstrip("-–—:")
-        # japonés y coreano no tienen mayúsculas
+        # Japanese and Korean have no capital letters
         if not name.isupper() or not all(c.isalpha() or c in ".'’" for c in name):
             return n
         if raw != name:
@@ -163,15 +164,15 @@ def _speaker_label(words: list[Word]) -> int:
 
 
 def _looped(key: str) -> bool:
-    """¿Termina en un mismo trozo de 2 a 4 palabras repetido tres veces? («자막 제공 및 자막 제공 및 자막 제공 및»):
-    el bucle típico de Whisper sobre música o ruido."""
+    """Does it end in the same chunk of 2 to 4 words repeated three times? («자막 제공 및 자막 제공 및 자막 제공 및»):
+    Whisper's typical loop over music or noise."""
     t = key.split()
     return any(len(t) >= 3 * n and t[-n:] == t[-2 * n:-n] == t[-3 * n:-2 * n] for n in (2, 3, 4))
 
 
 def speech_sample(audio: np.ndarray, seconds: float = 15.0, scan_s: float = 300.0) -> np.ndarray:
-    """Los primeros `seconds` de voz de un audio (VAD de energía, en los primeros `scan_s`):
-    para detectar el idioma sin que una intro musical o un silencio lo confundan."""
+    """The first `seconds` of speech of an audio (energy VAD, in the first `scan_s`):
+    to detect the language without a musical intro or a silence confusing it."""
     flags = EnergyVAD().process(audio[: int(scan_s * SR)])
     idx = np.flatnonzero(flags)[: int(seconds * SR / FRAME)]
     if len(idx) == 0:
@@ -180,9 +181,9 @@ def speech_sample(audio: np.ndarray, seconds: float = 15.0, scan_s: float = 300.
 
 
 def speech_samples(audio: np.ndarray, points: int = 3, seconds: float = 15.0, scan_s: float = 300.0) -> list[np.ndarray]:
-    """Voz de varios puntos del audio (inicio, un tercio, dos tercios…): un solo trozo del
-    comienzo engaña cuando el video abre con música, una sala de espera o alguien que saluda
-    en otro idioma. Cada trozo, como `speech_sample`."""
+    """Speech from several points of the audio (start, one third, two thirds…): a single piece from the
+    beginning misleads when the video opens with music, a waiting room or someone who greets
+    in another language. Each piece, like `speech_sample`."""
     total = len(audio)
     out = []
     for i in range(points):
@@ -196,7 +197,7 @@ def speech_samples(audio: np.ndarray, points: int = 3, seconds: float = 15.0, sc
 
 
 def vote_language(probs: list[dict[str, float]]) -> tuple[str, float]:
-    """El idioma con más probabilidad sumada entre varios trozos, y su promedio."""
+    """The language with the most probability added across several pieces, and its average."""
     total: dict[str, float] = {}
     for p in probs:
         for code, v in p.items():
@@ -215,24 +216,24 @@ def _text(words: list[Word]) -> str:
 
 @dataclass
 class Config:
-    step_s: float = 0.5          # audio nuevo mínimo entre inferencias
-    min_audio_s: float = 1.0     # búfer mínimo para la primera inferencia
-    silence_close_s: float = 0.6 # silencio final que cierra la frase
-    min_new_speech_s: float = 0.3  # voz nueva mínima para consultar al ASR
-    pause_cut_s: float = 0.4     # pausa entre palabras que corta la frase
-    max_segment_s: float = 12.0  # duración máxima de una frase sin puntuación
-    max_buffer_s: float = 24.0   # Whisper procesa ventanas de 30 s
-    prompt_chars: int = 200      # contexto previo pasado como prompt
-    prompt_guard: bool = True    # contexto sin puntuación → frase de ejemplo puntuada (ver _prompt)
-    prompt_hint: bool = True     # el título del video al comienzo del prompt (nombres, términos)
-    gap_s: float = 0.5           # salto de tiempo que se considera discontinuidad
-    detect_speech_s: float = 3.0   # voz mínima para detectar el idioma
-    detect_prob: float = 0.7       # confianza para darlo por detectado (si no, se espera más voz)
-    detect_max_s: float = 15.0     # con esta voz se decide aunque la confianza sea menor
-    detect_final_s: float = 1.5    # al cerrar (pausa, otro video), voz mínima para decidir; si no, se espera
-    detect_min_prob: float = 0.5   # por debajo nunca se decide en vivo: con ruido, música o silencio Whisper
-                                   # suele decir «inglés» y todo se reconocería (traducido) en otro idioma;
-                                   # lo decide la cola con el archivo completo (Processor._detect)
+    step_s: float = 0.5          # minimum new audio between inferences
+    min_audio_s: float = 1.0     # minimum buffer for the first inference
+    silence_close_s: float = 0.6 # final silence that closes the sentence
+    min_new_speech_s: float = 0.3  # minimum new speech to query the ASR
+    pause_cut_s: float = 0.4     # pause between words that cuts the sentence
+    max_segment_s: float = 12.0  # maximum duration of a sentence without punctuation
+    max_buffer_s: float = 24.0   # Whisper processes 30 s windows
+    prompt_chars: int = 200      # previous context passed as prompt
+    prompt_guard: bool = True    # context without punctuation → punctuated example sentence (see _prompt)
+    prompt_hint: bool = True     # the video title at the beginning of the prompt (names, terms)
+    gap_s: float = 0.5           # time jump considered a discontinuity
+    detect_speech_s: float = 3.0   # minimum speech to detect the language
+    detect_prob: float = 0.7       # confidence to consider it detected (if not, more speech is awaited)
+    detect_max_s: float = 15.0     # with this much speech it is decided even if confidence is lower
+    detect_final_s: float = 1.5    # on closing (pause, another video), minimum speech to decide; if not, it waits
+    detect_min_prob: float = 0.5   # below this it is never decided live: with noise, music or silence Whisper
+                                   # usually says "English" and all gets recognized (translated) in another language;
+                                   # the queue decides it with the whole file (Processor._detect)
 
 
 @dataclass
@@ -240,7 +241,7 @@ class Segment:
     start: float
     end: float
     text: str
-    audio: np.ndarray | None = field(default=None, repr=False)  # voz original 16 kHz
+    audio: np.ndarray | None = field(default=None, repr=False)  # original voice 16 kHz
 
 
 @dataclass
@@ -251,7 +252,7 @@ class Partial:
 
 @dataclass
 class Detected:
-    """Idioma detectado en lo primero que se reconoció (cuando el video no lo tenía)."""
+    """Language detected in the first thing recognized (when the video didn't have it)."""
     lang: str
     prob: float
 
@@ -260,24 +261,24 @@ class StreamingTranscriber:
     def __init__(self, asr, cfg: Config | None = None, vad: EnergyVAD | None = None, language: str = "en",
                  hint: str = ""):
         self.asr = asr
-        self.hint = " ".join(hint.split())[:120]  # título del video
-        self.language = language  # el que se habla en el video (Transcript.lang); "" = detectarlo
+        self.hint = " ".join(hint.split())[:120]  # video title
+        self.language = language  # the one spoken in the video (Transcript.lang); "" = detect it
         self.cfg = cfg or Config()
         self.vad = vad or EnergyVAD()
         self.context = ""
         self.reset(0.0)
 
-    # ------------------------------------------------------------------ estado
+    # ------------------------------------------------------------------- state
     def reset(self, t0: float = 0.0, keep_context: bool = False):
         self.audio = np.zeros(0, np.float32)
-        self.flags = np.zeros(0, bool)        # voz por trama, alineado con audio
+        self.flags = np.zeros(0, bool)        # speech per frame, aligned with audio
         self.t0 = t0
-        self.start_t = t0                     # inicio del tramo continuo actual
-        self.final_t = t0                     # todo lo anterior es definitivo
-        self.commit_t = t0                    # fin de la última palabra confirmada
-        self.open: list[Word] = []            # confirmadas, frase aún abierta
-        self.prev: list[Word] = []            # hipótesis tentativa anterior
-        self.tail: list[str] = []             # últimas palabras confirmadas (dedupe)
+        self.start_t = t0                     # start of the current continuous stretch
+        self.final_t = t0                     # everything before is final
+        self.commit_t = t0                    # end of the last committed word
+        self.open: list[Word] = []            # committed, sentence still open
+        self.prev: list[Word] = []            # previous tentative hypothesis
+        self.tail: list[str] = []             # last committed words (dedupe)
         self._since = 0
         self._started = False
         if not keep_context:
@@ -309,33 +310,33 @@ class StreamingTranscriber:
         return (len(self.audio) >= self.cfg.min_audio_s * SR
                 and self._since >= self.cfg.step_s * SR)
 
-    # --------------------------------------------------------------- inferencia
+    # ---------------------------------------------------------------- inference
     def step(self) -> list:
         self._since = 0
         events: list = []
         speech = np.flatnonzero(self.flags)
         if len(speech) == 0:
-            # solo silencio: cerrar lo pendiente y no gastar GPU
+            # only silence: close what is pending and don't spend GPU
             events += self._close(self.prev)
             self._trim_to(self.end_t - 0.3)
             self.final_t = max(self.final_t, self.t0)
             return events + [Partial("", "")]
 
         if not self.language:
-            # búfer lleno sin decidir: se decide con lo que hay (Whisper mira hasta 30 s)
+            # buffer full without deciding: decided with what there is (Whisper looks at up to 30 s)
             full = self.duration > self.cfg.max_buffer_s
             det = self._detect(final=full)
             if not det:
-                if full:  # sin idioma claro: lo más viejo se suelta sin darlo por cubierto (lo hace la cola)
+                if full:  # without a clear language: drop the oldest, not counted as covered (the queue does it)
                     self._drop_undecided(self.end_t - self.cfg.max_buffer_s / 2)
-                return [Partial("", "")]  # se espera más voz para saber el idioma
+                return [Partial("", "")]  # more speech is awaited to know the language
             events.append(det)
 
         last_speech_t = self.t0 + (speech[-1] + 1) * FRAME / SR
         trailing = self.end_t - last_speech_t
 
-        # casi sin voz nueva tras lo confirmado: Whisper tiende a repetir el
-        # contexto previo ("episode.", "day."), así que no se le consulta
+        # almost no new speech after what was committed: Whisper tends to repeat the
+        # previous context ("episode.", "day."), so it isn't queried
         c = max(0, int((self.commit_t - self.t0) * SR / FRAME))
         if self.flags[c:].sum() * FRAME / SR < self.cfg.min_new_speech_s:
             if trailing >= self.cfg.silence_close_s and (self.open or self.prev):
@@ -355,7 +356,7 @@ class StreamingTranscriber:
             self.final_t = max(self.final_t, self.t0)
             return events + [Partial("", "")]
 
-        # la última palabra de la hipótesis se retiene: aún puede ganar puntuación
+        # the last word of the hypothesis is held back: it may still gain punctuation
         n, limit = 0, min(len(fresh) - 1, len(self.prev))
         while n < limit and _norm(fresh[n]) == _norm(self.prev[n]):
             n += 1
@@ -364,17 +365,17 @@ class StreamingTranscriber:
         events += self._cut()
 
         if self.duration > self.cfg.max_buffer_s:
-            # sin cortar el audio de palabras confirmadas que aún no salieron en una frase
+            # without cutting the audio of committed words that haven't come out in a sentence yet
             cut = min(self.commit_t, self.open[0].start - 0.05) if self.open else self.commit_t
             if cut > self.t0 + 1.0:
                 self._trim_to(cut)
-            else:  # nada confirmado en 24 s: forzar cierre
+            else:  # nothing committed in 24 s: force a close
                 events += self._close(self.prev)
                 self._trim_to(self.end_t)
         return events + [Partial(_text(self.open), _text(self.prev))]
 
     def flush(self) -> list:
-        """Cierra todo lo pendiente (pausa, salto, fin del video)."""
+        """Closes everything pending (pause, jump, end of the video)."""
         events: list = []
         if not self.language and self.flags.any():
             events += [d for d in [self._detect(final=True)] if d]
@@ -386,23 +387,23 @@ class StreamingTranscriber:
             events += self._close([])
         if self.language:
             self.final_t = max(self.final_t, self.end_t)
-        # sin idioma (muy poca voz para saberlo) el tramo no queda cubierto: se reconoce al volver
+        # without a language (too little speech to know it) the stretch isn't left covered: recognized on coming back
         self._trim_to(self.end_t)
         return events + [Partial("", "")]
 
     def abort(self) -> list:
-        """Salto del usuario: descarta la frase abierta para no guardarla truncada.
+        """User jump: discards the open sentence so it isn't saved truncated.
 
-        `final_t` queda al final de la última frase cerrada, así ese tramo se
-        vuelve a transcribir completo la próxima vez que se reproduzca.
+        `final_t` stays at the end of the last closed sentence, so that stretch is
+        transcribed again in full the next time it is played.
         """
         self.open, self.prev = [], []
         return [Partial("", "")]
 
-    # ---------------------------------------------------------------- internos
+    # --------------------------------------------------------------- internals
     def _detect(self, final: bool = False) -> Detected | None:
-        """Idioma de la voz del búfer. Espera a tener voz suficiente; con poca confianza,
-        más voz (hasta detect_max_s). Medido en tools/lab/langs_asr.py."""
+        """Language of the speech in the buffer. Waits until there is enough speech; with low confidence,
+        more speech (up to detect_max_s). Measured in tools/lab/langs_asr.py."""
         speech_s = self.flags.sum() * FRAME / SR
         if speech_s < (self.cfg.detect_final_s if final else self.cfg.detect_speech_s):
             return None
@@ -415,10 +416,10 @@ class StreamingTranscriber:
         return Detected(code, round(prob, 3))
 
     def _prompt(self) -> str | None:
-        """El prompt de Whisper: lo último reconocido. Whisper imita el estilo del prompt, así que un contexto sin
-        puntuación lo hace seguir sin puntuación y sin mayúsculas, sin salir nunca (en la biblioteca, una entrevista
-        quedó así desde el minuto 5 hasta el final: frases de 13 s que mezclaban personas). Si lo último no tiene
-        puntuación, va una frase de ejemplo bien puntuada en su lugar (tools/lab/asr_punct.py)."""
+        """Whisper's prompt: what was last recognized. Whisper imitates the style of the prompt, so a context without
+        punctuation makes it go on without punctuation or capitals, never getting out (in the library, one interview
+        stayed like that from minute 5 to the end: 13 s sentences that mixed people). If the last part has no
+        punctuation, a well-punctuated example sentence goes in its place (tools/lab/asr_punct.py)."""
         ctx = self.context[-self.cfg.prompt_chars:] if self.context else ""
         primer = PRIMER.get(self.language)
         if self.cfg.prompt_guard and primer and len(ctx) >= 60 and len(_PUNCT.findall(ctx)) < max(2, len(ctx) // 60):
@@ -430,7 +431,7 @@ class StreamingTranscriber:
     def _hypothesis(self) -> list[Word]:
         prompt = self._prompt()
         words = [w.shifted(self.t0) for w in self.asr.transcribe(self.audio, prompt, self.language)]
-        # descartar palabras que caen donde el VAD no oyó voz (alucinaciones)
+        # discard words that fall where the VAD heard no speech (hallucinations)
         out = []
         n = len(self.flags)
         for w in words:
@@ -441,14 +442,14 @@ class StreamingTranscriber:
         return out
 
     def _refresh(self, hyp: list[Word]):
-        """Actualiza mayúsculas/puntuación de palabras ya confirmadas.
+        """Updates capitalization/punctuation of words already committed.
 
-        Una palabra se confirma con la versión de una hipótesis temprana (p. ej.
-        "guys" sin la coma ni el "Hey" previo); hipótesis posteriores, con más
-        audio, suelen escribirla mejor.
+        A word is committed with the version from an early hypothesis (e.g.
+        "guys" without the comma or the preceding "Hey"); later hypotheses, with more
+        audio, usually write it better.
         """
-        # todo o nada: mezclar versiones de hipótesis distintas produce cosas
-        # como "watching, See you"
+        # all or nothing: mixing versions of different hypotheses produces things
+        # like "watching, See you"
         new, j = [], 0
         for w in self.open:
             while j < len(hyp) and hyp[j].end < w.start - 0.35:
@@ -487,8 +488,8 @@ class StreamingTranscriber:
                 if _SENT_END.search(w.text):
                     idx = i
                     break
-                # Whisper suele omitir el punto al borde del búfer: una pausa
-                # seguida de mayúscula también marca fin de oración
+                # Whisper usually omits the period at the edge of the buffer: a pause
+                # followed by a capital letter also marks the end of a sentence
                 nxt = self.open[i + 1] if i + 1 < len(self.open) else None
                 if nxt is None or _CLAUSE_END.search(w.text):
                     continue
@@ -519,14 +520,14 @@ class StreamingTranscriber:
         if self.open:
             last = self.open[-1]
             if pause and self._long_enough(self.open) and not _CLOSED.search(last.text):
-                last.text += PERIOD.get(self.language, ".")  # una pausa clara tras la voz cierra la oración
+                last.text += PERIOD.get(self.language, ".")  # a clear pause after speech closes the sentence
             events += self._emit(self.open)
             self.final_t = max(self.final_t, self.open[-1].end)
             self.open = []
         return events
 
     def _long_enough(self, words: list[Word]) -> bool:
-        """¿Frase con cuerpo de oración? 3 palabras; sin espacios (japonés), MIN_CHARS caracteres."""
+        """A sentence with the body of one? 3 words; without spaces (Japanese), MIN_CHARS characters."""
         if self.language in NO_SPACES:
             return sum(len(_norm(w)) for w in words) >= MIN_CHARS
         return len(words) >= 3
@@ -536,7 +537,7 @@ class StreamingTranscriber:
         if n:
             if n == len(words):
                 return []
-            words[n].start = words[0].start  # Whisper le dio a la etiqueta parte del tiempo de lo que sí se dijo
+            words[n].start = words[0].start  # Whisper gave the label part of the time of what was actually said
             words = words[n:]
         for a, b in zip(words, words[1:]):
             if (a.text.endswith(",") and _norm(b) in LOWER_AFTER_COMMA.get(self.language, ())
@@ -558,8 +559,8 @@ class StreamingTranscriber:
         return [Segment(round(words[0].start, 3), round(words[-1].end, 3), text, clip)]
 
     def _voiced(self) -> np.ndarray:
-        """Solo las tramas con voz del búfer (con su vecindad): el silencio y el ruido entre
-        frases confunden la detección del idioma."""
+        """Only the frames with speech in the buffer (with their neighborhood): silence and noise between
+        sentences confuse language detection."""
         n = min(len(self.flags), len(self.audio) // FRAME)
         if not n or not self.flags[:n].any():
             return self.audio
@@ -567,8 +568,8 @@ class StreamingTranscriber:
         return self.audio[: n * FRAME].reshape(n, FRAME)[keep].reshape(-1)
 
     def _drop_undecided(self, t: float):
-        """Suelta el audio anterior a t sin idioma decidido: no se reconoció, así que el tramo
-        no queda cubierto (empieza de nuevo en t)."""
+        """Drops the audio before t without a decided language: it wasn't recognized, so the stretch
+        isn't left covered (it starts again at t)."""
         self._trim_to(t)
         self.start_t = self.final_t = self.commit_t = self.t0
 

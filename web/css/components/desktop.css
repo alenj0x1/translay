@@ -1,15 +1,15 @@
 /* =====================================================================
-   App de escritorio (web/js/desktop.js): el encabezado es la barra de título.
-   html.desktop          dentro de la ventana de Translay
-   html.maximized        ventana maximizada (sin borde)
+   Desktop app (web/js/desktop.js): the header is the title bar.
+   html.desktop          inside the Translay window
+   html.maximized        window maximized (no border)
    ===================================================================== */
 
-/* controles de la ventana: al final del encabezado, separados de las acciones de Translay */
+/* window controls: at the end of the header, apart from Translay's actions */
 .win-controls { flex: none; display: flex; align-items: center; gap: 2px; margin-left: var(--s2); padding-left: var(--s2); box-shadow: -1px 0 0 var(--line); }
 .btn.icon.win-btn svg, #theme-btn svg { display: block; }
 .win-btn#win-close:hover { background: var(--danger); color: #fff; }
-/* la barra de título suma ~210 px (Preferencias, tema y ventana): la búsqueda cede su lugar y los
-   botones pasan a solo íconos antes que en el navegador, así los controles de la ventana nunca se cortan */
+/* the title bar adds ~210 px (Preferences, theme and window): the search gives up its space and the
+   buttons turn icon-only sooner than in the browser, so the window controls are never cut off */
 html.desktop .bar .search { min-width: 0; }
 html.desktop .bar .vault-btn { max-width: 220px; }
 html.desktop .bar .vault-btn .btn-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -22,22 +22,22 @@ html.desktop .bar .vault-btn .btn-text { min-width: 0; overflow: hidden; text-ov
   html.desktop .bar #import-btn .btn-text { display: none; }
   html.desktop .bar #import-btn { min-width: var(--h-md); padding: 0 11px; }
 }
-/* íconos de la barra (Preferencias, claro/oscuro, ventana): todos iguales; lo activo y el foco se marcan
-   solo con tono, sin anillos ni bordes */
+/* bar icons (Preferences, light/dark, window): all the same; what is active and the focus are marked
+   only by tone, no rings or borders */
 html.desktop .bar .btn.icon.on, html.desktop .bar .btn.icon.on:hover { background: var(--surface-2); color: var(--fg); box-shadow: none; }
 html.desktop .bar .btn.icon:focus-visible { outline: none; background: var(--surface-2); color: var(--fg); }
 
-/* borde de 1 px del tema alrededor de la ventana (sin sombra del sistema); maximizada, sin borde */
+/* 1 px theme border around the window (no system shadow); maximized, no border */
 html.desktop::after {
   content: ""; position: fixed; inset: 0; z-index: 1000; pointer-events: none;
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 html.desktop.maximized::after { content: none; }
 
-/* Preferencias › App de escritorio */
+/* Preferences › Desktop app */
 .desk-rows .set-ctl { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
 .desk-rows .desk-path { overflow-wrap: anywhere; }
-/* notas de la versión nueva, bajo «Actualizar» */
+/* notes of the new version, under «Update» */
 .upd-notes { display: grid; gap: var(--s1); padding: var(--s4) 0 0; border-top: 1px solid var(--line); }
 .upd-notes strong { margin-top: var(--s2); font: 700 var(--fs-sm)/1.4 var(--font); color: var(--fg); }
 .upd-notes strong:first-child { margin-top: 0; }

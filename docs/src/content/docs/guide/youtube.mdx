@@ -12,7 +12,7 @@ Translay downloads YouTube videos with yt-dlp into the library's `youtube/` fold
 ## What is downloaded
 
 - **Video and audio**: an MP4 in H.264 and AAC up to 720p, which any browser plays without conversion, plus the audio track as M4A, which is what gets processed.
-- **Audio only**, if you chose it in Settings › Agregar y descargar › **Qué descargar** (What to download): just the M4A. The video can be downloaded later (see [Add videos](../import/#audio-only)).
+- **Audio only**, if you chose it in Settings › Add and download › **What to download**: just the M4A. The video can be downloaded later (see [Add videos](../import/#audio-only)).
 
 With each video, its title, channel, duration, categories and thumbnail are saved. When you add many links, they show up right away with their YouTube id and the title and channel arrive little by little before downloading, through a public query to YouTube (3 at a time, with pauses). If Translay closes halfway or YouTube doesn't answer, it picks up where it left off on the next start and retries every hour, in every library.
 
@@ -22,8 +22,8 @@ Each download goes through these stages, which show on the card and in the [Queu
 
 1. **Video**, with percentage, speed and time remaining.
 2. **Audio**, the same.
-3. **Uniendo** (Merging): the two tracks are joined into the MP4.
-4. **Preparando** (Preparing): the audio track to be processed is separated.
+3. **Merging**: the two tracks are joined into the MP4.
+4. **Preparing**: the audio track to be processed is separated.
 
 On the card, the play button is replaced by a ring with the percentage while downloading.
 
@@ -38,25 +38,25 @@ Without a session, YouTube lets you download most videos, but not age-restricted
 
 ### Connect your YouTube account
 
-In Settings › Agregar y descargar (Add and download) › **Cuenta de YouTube** (YouTube account):
+In Settings › Add and download › **YouTube account**:
 
 <Steps>
 
-1. Press **Conectar con Brave** (Connect with Brave, or whichever browser it says). It uses your default browser if it's supported (Brave, Chrome, Edge, Vivaldi or Chromium); the arrow next to it picks another one.
+1. Press **Connect with Brave** (or whichever browser it says). It uses your default browser if it's supported (Brave, Chrome, Edge, Vivaldi or Chromium); the arrow next to it picks another one.
 
 2. A window of that browser opens on the Google sign-in page. Sign in to YouTube as usual, including two-step verification.
 
-3. **Close the window.** Translay reads the session, **Sesión para descargar** switches on its own to **Cuenta conectada** (Connected account) and, if downloads were paused because of a verification, they continue right away.
+3. **Close the window.** Translay reads the session, **Session for downloading** switches on its own to **Connected account** and, if downloads were paused because of a verification, they continue right away.
 
 </Steps>
 
-Below you see the status: "Conectada con Brave · renovada hace 2 h" (Connected with Brave · renewed 2 h ago). There are no files to export, no extensions to install, and you don't have to close your everyday browser.
+Below you see the status: "Connected with Brave · renewed 2 h ago". There are no files to export, no extensions to install, and you don't have to close your everyday browser.
 
-Translay offers to connect it when it's needed: if YouTube asks you to verify you are not a bot or a video is age-restricted, the notice comes with a **Conectar YouTube** (Connect YouTube) button.
+Translay offers to connect it when it's needed: if YouTube asks you to verify you are not a bot or a video is age-restricted, the notice comes with a **Connect YouTube** button.
 
-**Automatic renewal.** Before downloading, if the session is more than a week old, and whenever YouTube asks you to verify you are not a bot, Translay opens the same profile without a window, loads YouTube (so Google renews the session) and reads the cookies again. If it was a verification, the download is retried without the 20-minute pause. If yt-dlp warns that the cookies expired, they are renewed before the next download. If you signed out in Google, the notice comes with **Volver a conectar** (Connect again).
+**Automatic renewal.** Before downloading, if the session is more than a week old, and whenever YouTube asks you to verify you are not a bot, Translay opens the same profile without a window, loads YouTube (so Google renews the session) and reads the cookies again. If it was a verification, the download is retried without the 20-minute pause. If yt-dlp warns that the cookies expired, they are renewed before the next download. If you signed out in Google, the notice comes with **Reconnect**.
 
-**Desconectar** (Disconnect) signs out in Google (so any copied cookies stop working) and deletes the profile and the cookies from this machine.
+**Disconnect** signs out in Google (so any copied cookies stop working) and deletes the profile and the cookies from this machine.
 
 <Aside type="tip">
 Using your session to download goes against YouTube's terms, and there are reports of accounts restricted for downloading a lot. Better connect a secondary account.
@@ -71,37 +71,37 @@ Using your session to download goes against YouTube's terms, and there are repor
 - **Encrypted.** The cookies stay in `data/yt-session/cookies.bin`, encrypted with DPAPI: only your Windows user on this machine can decrypt them. They are handed to yt-dlp in memory, without writing a plain-text `cookies.txt`.
 - **Owner only, from this machine.** Connecting and disconnecting is done by the owner from the machine running Translay (the window opens there). Someone connecting from another machine or with a shared library sees, at most, whether an account is connected.
 
-The code is in `vt/ytsession.py`. It only works on Windows; in Docker or on another system, use **Subir cookies.txt** (Upload cookies.txt).
+The code is in `vt/ytsession.py`. It only works on Windows; in Docker or on another system, use **Upload cookies.txt**.
 
 ### Other sessions
 
-In Settings › Agregar y descargar (Add and download) › **Sesión para descargar** (Session for downloading) you choose which one to use:
+In Settings › Add and download › **Session for downloading** you choose which one to use:
 
 | Option | What it does |
 |---|---|
-| **Ninguna** (None; default) | Downloads without a session. |
-| **Cuenta conectada** (Connected account) | Uses the connected account (above). |
-| **Firefox, Brave, Chrome o Edge** | Reads that browser's session on each download. |
-| **Archivo cookies.txt** (cookies.txt file) | Uses the session imported into `data/cookies.txt`. |
+| **None** (default) | Downloads without a session. |
+| **Connected account** | Uses the connected account (above). |
+| **Firefox, Brave, Chrome or Edge** | Reads that browser's session on each download. |
+| **cookies.txt file** | Uses the session imported into `data/cookies.txt`. |
 
 Reading a browser's session on each download often fails: Chrome-based browsers (Brave, Chrome, Edge) lock their cookies while open and recent versions encrypt them with a key only the browser itself uses.
 
-**Importar sesión** (Import session) offers two manual paths:
+**Import session** offers two manual paths:
 
-- **Subir cookies.txt** (Upload cookies.txt): with your YouTube session signed in on your browser, export the youtube.com cookies with a `cookies.txt` export extension and upload them with this button. It works with the browser open. Be careful with extensions: some turned out to steal cookies.
-- **Importar de** (Import from) and the browser name: reads the session once. Firefox can be read while open; the others must be closed first, and if they encrypt their cookies the message will ask you to use **Subir cookies.txt**.
+- **Upload cookies.txt**: with your YouTube session signed in on your browser, export the youtube.com cookies with a `cookies.txt` export extension and upload them with this button. It works with the browser open. Be careful with extensions: some turned out to steal cookies.
+- **Import from** and the browser name: reads the session once. Firefox can be read while open; the others must be closed first, and if they encrypt their cookies the message will ask you to use **Upload cookies.txt**.
 
-Below you see the status: how many cookies there are, whether they have a signed-in session and when they were imported. On import, **Sesión para descargar** switches on its own to **Archivo cookies.txt**. If the cookies expire, export and upload them again. Only YouTube and Google cookies are saved, in `data/cookies.txt` (`vt/cookies.py`).
+Below you see the status: how many cookies there are, whether they have a signed-in session and when they were imported. On import, **Session for downloading** switches on its own to **cookies.txt file**. If the cookies expire, export and upload them again. Only YouTube and Google cookies are saved, in `data/cookies.txt` (`vt/cookies.py`).
 
 ## If YouTube asks you to verify you are not a bot
 
 After many downloads in a row, YouTube may block your connection for a few hours. When that happens:
 
-- The notice "YouTube pidió verificar que no eres un bot: las descargas se pausan 20 min" appears (YouTube asked to verify you are not a bot: downloads are paused for 20 min).
+- The notice "YouTube asked to verify you're not a bot. Downloads are paused for 20 min." appears.
 - Downloads pause for 20 minutes without marking any video as failed, and then continue in careful mode, more spaced out.
 - What has already been downloaded keeps being processed normally.
 
-With the account connected, Translay renews the session and keeps going without the pause; if there is no account, the notice offers **Conectar YouTube** (Connect YouTube). To continue sooner, connect it, import a new session or use **Reintentar descargas** (Retry downloads) on the Queue screen. More detail in [Queue](../queue/#if-youtube-asks-you-to-verify-you-are-not-a-bot).
+With the account connected, Translay renews the session and keeps going without the pause; if there is no account, the notice offers **Connect YouTube**. To continue sooner, connect it, import a new session or use **Retry downloads** on the Queue screen. More detail in [Queue](../queue/#if-youtube-asks-you-to-verify-you-are-not-a-bot).
 
 <Aside type="caution">
 yt-dlp needs Node.js in the `PATH` to solve YouTube's JavaScript challenge. See [Installation](../../getting-started/install/).

@@ -1,11 +1,11 @@
 /* =====================================================================
-   Biblioteca: cabecera de la colección, cuadrícula, portada (escenario +
-   filas), búsqueda y biblioteca vacía
+   Library: collection header, grid, home (stage +
+   rows), search and empty library
    ===================================================================== */
 
 .shelf { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 
-/* ------------------------------------------------------------ cabecera */
+/* ------------------------------------------------------------ header */
 .shelf-head, #qhead {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s3) var(--s4);
   padding-bottom: var(--s5);
@@ -15,28 +15,28 @@
 .sh-title { display: grid; gap: 6px; min-width: 0; }
 .sh-title small, .shelf-head > .label { font: 600 var(--fs-sm)/1.3 var(--font); color: var(--fg-muted); }
 .shelf-head .acts, #qhead .acts, .qhead-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); min-width: 0; }
-/* con selección: título · cuántos · acciones */
-/* con selección: título, cuántos y acciones en una sola fila; si no caben, las acciones quedan
-   solo con su ícono (web/js/library.js · fitPickActs), nunca encimadas ni en otra fila */
+/* with a selection: title · how many · actions */
+/* with a selection: title, how many and actions in a single row; if they don't fit, the actions keep
+   only their icon (web/js/library.js · fitPickActs), never on top of each other or in another row */
 .shelf-head.picking { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; column-gap: var(--s3); }
 .shelf-head.picking > .label { white-space: nowrap; }
 .shelf-head.picking .acts { flex-wrap: nowrap; justify-content: flex-start; overflow: hidden; }
-.shelf-head.picking .acts > :first-child { margin-left: auto; }  /* a la derecha, pero lo que no cabe se mide hacia la derecha */
+.shelf-head.picking .acts > :first-child { margin-left: auto; }  /* to the right, but what doesn't fit is measured toward the right */
 .shelf-head.picking .acts .btn { flex: none; }
 .shelf-head.picking .acts.compact .btn-text { display: none; }
 
-/* colección con banner (web/js/patterns.js): banner · distintivo + nombre · acciones */
+/* collection with a banner (web/js/patterns.js): banner · badge + name · actions */
 .shelf-head.has-banner { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s4); row-gap: var(--s5); }
 .shelf-head.has-banner .cbanner { grid-column: 1 / -1; }
 
-/* ------------------------------------------------------------ cuadrícula */
+/* ------------------------------------------------------------ grid */
 .grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s6) var(--s5);
   align-content: start; grid-auto-rows: max-content; min-height: 0; overflow-y: auto; padding-bottom: var(--s8);
 }
 .grid .more { grid-column: 1 / -1; display: flex; justify-content: center; padding: var(--s2) 0; }
 
-/* vacío: invitación con su patrón */
+/* empty: an invitation with its pattern */
 .empty-state {
   grid-column: 1 / -1; display: grid; justify-items: center; gap: var(--s3); padding: var(--s8) var(--s6) var(--s8);
   border-radius: var(--r-lg); background: var(--surface); text-align: center;
@@ -46,22 +46,22 @@
 .empty-state p { margin: 0; max-width: 420px; font: 500 var(--fs-md)/1.5 var(--font); color: var(--fg-muted); }
 .empty-state .acts { display: flex; gap: var(--s2); margin-top: var(--s2); }
 
-/* ------------------------------------------------------------ portada */
+/* ------------------------------------------------------------ home */
 .grid.home { display: flex; flex-direction: column; gap: var(--s8); }
-/* fondo del inicio: una luz detrás de lo primero (home.js › homeLight), que se apaga hacia abajo */
-/* el inicio ocupa todo su panel (hasta la barra lateral, el borde y la barra de arriba): así la luz llega a los
-   bordes y solo se apaga hacia abajo */
+/* home background: a light behind the first thing (home.js › homeLight), fading out downward */
+/* home takes its whole panel (up to the sidebar, the edge and the top bar): that way the light reaches the
+   edges and only fades out downward */
 .grid.home { position: relative; isolation: isolate; margin: calc(-1 * var(--s6)) calc(-1 * var(--pad)) 0;
   padding: var(--s6) var(--pad) var(--s8); }
 .grid.home > :not(.home-light) { position: relative; z-index: 1; }
 .home-light { position: absolute; left: 0; right: 0; top: 0; height: 700px; z-index: 0; pointer-events: none; overflow: hidden;
   -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent); mask-image: linear-gradient(to bottom, #000 35%, transparent); }
 .home-light img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.25); filter: blur(64px) saturate(1.3); opacity: .5; }
-.home-light.imagen img { transform: none; filter: none; opacity: .3; }
+.home-light.image img { transform: none; filter: none; opacity: .3; }
 [data-theme="light"] .home-light img { opacity: .32; }
-[data-theme="light"] .home-light.imagen img { opacity: .22; }
-/* lo que sigues viendo, sin tarjeta: la miniatura y el texto sobre la luz */
-/* G1: la miniatura crece con la pantalla (hasta ~1000 px) y al lado van el texto y lo del resumen */
+[data-theme="light"] .home-light.image img { opacity: .22; }
+/* what you are watching, without a card: the thumbnail and the text over the light */
+/* G1: the thumbnail grows with the screen (up to ~1000 px) and beside it go the text and the summary part */
 .hero.lite { background: transparent; overflow: visible; min-height: 0; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr);
   gap: clamp(var(--s6), 3vw, var(--s10, 40px)); align-items: center; max-width: 1700px; }
 .hero-sum { display: grid; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line); }
@@ -78,7 +78,7 @@
 .hero.lite .hero-media::after { display: none; }
 .hero.lite .hero-copy { padding: 0; }
 
-/* encabezado de una colección: distintivo grande, nombre y acciones, con la luz de su banner detrás */
+/* header of a collection: big badge, name and actions, with its banner's light behind */
 .shelf-head.has-light { position: relative; isolation: isolate; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--s4);
   align-items: center; padding-top: var(--s4); }
 .coll-light { position: absolute; left: calc(-1 * var(--pad)); right: calc(-1 * var(--pad)); top: calc(-1 * var(--s6));
@@ -98,7 +98,7 @@
 .hero-media { position: relative; min-height: 220px; background: var(--video-bg); }
 .hero-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero-media.open { cursor: pointer; }
-/* la imagen se funde con el panel del texto */
+/* the image blends into the text panel */
 .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent 88%, var(--surface)); }
 .hero-play {
@@ -110,7 +110,7 @@
 .hero-copy .label { font-size: var(--fs-sm); }
 .hero-copy h2 { font: 800 clamp(24px, 2.4vw, 34px)/1.22 var(--font); letter-spacing: -.02em;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-/* la frase en los dos idiomas: una cita, sin caja */
+/* the sentence in both languages: a quote, no box */
 .hero-line { margin: 0; padding: 0; }
 .hero-line p { margin: 0; }
 .hero-line .es { font: 600 var(--fs-body)/1.45 var(--font); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -120,7 +120,7 @@
 .hero-prog .meter { flex: 1; max-width: 220px; }
 .hero-prog small { font: 600 var(--fs-xs)/1 var(--font); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
 
-/* filas por colección */
+/* rows by collection */
 .row { flex: none; display: grid; gap: var(--s3); min-width: 0; }
 .row header { display: flex; align-items: center; gap: var(--s3); min-height: var(--h-sm); }
 .row h3 { font: 800 var(--fs-xl)/1.2 var(--font); letter-spacing: -.015em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -132,7 +132,7 @@
   overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding-bottom: var(--s1);
 }
 .strip > .card { scroll-snap-align: start; }
-/* flechas: dentro de la fila (nunca cortadas), al centro de la miniatura, solo si hay más hacia ese lado */
+/* arrows: inside the row (never clipped), at the center of the thumbnail, only if there is more on that side */
 .strip-nav {
   position: absolute; top: var(--nav-y, 50%); z-index: 3; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 0; border-radius: 50%; background: var(--raised); color: var(--fg); box-shadow: var(--menu-shadow); cursor: pointer;
@@ -147,14 +147,14 @@
 .strip-wrap:hover .strip-nav { opacity: 1; }
 @media (hover: none) { .strip-nav { display: none; } }
 
-/* ------------------------------------------------------------ biblioteca vacía */
+/* ------------------------------------------------------------ empty library */
 .welcome {
   grid-column: 1 / -1; display: grid; justify-items: center; gap: var(--s4); padding: var(--s8) var(--s6);
   border-radius: var(--r-lg); background: transparent; text-align: center; overflow: hidden;
 }
 .welcome h2 { font: 800 var(--fs-2xl)/1.15 var(--font); }
 .welcome h2 > span { display: inline-block; }
-/* entrada de la caja de agregar: cada parte sube un poco y aparece, una tras otra */
+/* entrance of the add box: each part rises a little and appears, one after another */
 .welcome.enter > * { animation: welcome-in .5s cubic-bezier(.2, .7, .2, 1) both; }
 .welcome.enter > :nth-child(2) { animation-delay: .06s; }
 .welcome.enter > :nth-child(3) { animation-delay: .12s; }
@@ -165,7 +165,7 @@
 .welcome .field { width: min(560px, 100%); }
 .welcome .import-segs { width: min(560px, 100%); justify-self: center; }
 .welcome .add-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
-/* agregar, compacta arriba del inicio: el campo y, al lado, las otras formas */
+/* add, compact at the top of home: the field and, beside it, the other ways */
 .addbar { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s2); border-radius: var(--r-lg); background: var(--surface); }
 .addbar .field { flex: 1; min-width: 0; }
 .addbar .add-acts { flex: none; display: flex; gap: var(--s1); }
@@ -173,9 +173,9 @@
 @media (max-width: 760px) { .addbar { flex-wrap: wrap; } .addbar .add-acts { width: 100%; justify-content: flex-end; } }
 .welcome small { font: 500 var(--fs-sm)/1.4 var(--font); color: var(--fg-muted); }
 
-/* ------------------------------------------------------------ búsqueda */
+/* ------------------------------------------------------------ search */
 .grid.results { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
-/* búsqueda agrupada: videos (como tarjetas), colecciones y canales, y lo que se dice */
+/* grouped search: videos (as cards), collections and channels, and what is said */
 .res-group { display: grid; gap: var(--s3); min-width: 0; }
 .res-group > h3 { margin: 0; font: 600 var(--fs-sm)/1.3 var(--font); color: var(--fg-muted); }
 .res-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--s4); }
@@ -197,7 +197,7 @@
 .hitbody p.note svg { width: 12px; height: 12px; vertical-align: -1px; }
 .hl { font-weight: 800; color: var(--fg); background: color-mix(in srgb, var(--warn) 28%, transparent); border-radius: 3px; }
 
-/* miniatura de video en listas (Siguientes, Cola, búsqueda) */
+/* video thumbnail in lists (Next, Queue, search) */
 .qthumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-xs); background: var(--surface-2); }
 .qthumb img { width: 100%; height: 100%; object-fit: cover; }
 
@@ -209,7 +209,7 @@
   .coll-light { top: calc(-1 * var(--s4)); }
   .hero.lite { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .shelf-head .acts, #qhead .acts { grid-column: 1 / -1; justify-content: flex-start; }
-  /* celular: título y cuántos arriba, las acciones en su propia fila (solo íconos si no caben) */
+  /* phone: title and count on top, the actions in their own row (icons only if they don't fit) */
   .shelf-head.picking { grid-template-columns: auto minmax(0, 1fr); row-gap: var(--s3); }
   .shelf-head.picking .acts { grid-column: 1 / -1; }
   .shelf-head.picking .acts > :first-child { margin-left: 0; }
@@ -226,7 +226,7 @@
   .welcome { padding: var(--s6) var(--s4); }
 }
 
-/* ------------------------------------------------------------ silueta al cargar */
+/* ------------------------------------------------------------ loading skeleton */
 .grid.skeleton { pointer-events: none; }
 .sk { border-radius: var(--r-md); background: var(--surface); animation: sk-pulse 1.4s ease-in-out infinite; }
 @keyframes sk-pulse { 50% { opacity: .55; } }
@@ -239,8 +239,8 @@
 .sk-line { height: 14px; border-radius: var(--r-xs); }
 .sk-line.short { width: 55%; }
 
-/* texto del destacado sobre la luz: claro u oscuro según lo que queda detrás (home.js › lightTone), con el
-   texto secundario más fuerte que de costumbre para que no se pierda sobre los colores */
+/* featured text over the light: light or dark depending on what is behind (home.js › lightTone), with the
+   secondary text stronger than usual so it doesn't get lost over the colors */
 :is(.grid.home, .hp-stage).on-dark .hero-copy { --hl-fg: #ffffff; --hl-muted: rgba(255, 255, 255, .84); }
 :is(.grid.home, .hp-stage).on-bright .hero-copy { --hl-fg: #121212; --hl-muted: rgba(18, 18, 18, .8); }
 .hero.lite .hero-copy h2, .hero.lite .hero-line .es, .hero.lite .hero-sum h4, .hero.lite .hero-ch,
@@ -250,10 +250,10 @@
 .hero.lite .hero-ch { background: color-mix(in srgb, var(--hl-fg, var(--fg)) 12%, transparent); }
 .hero.lite .hero-sum { border-top-color: color-mix(in srgb, var(--hl-fg, var(--fg)) 16%, transparent); }
 
-/* la escena en la vista previa de Ajustes (en la app va en #scene-layer, layout.css) */
+/* the scene in the Settings preview (in the app it goes in #scene-layer, layout.css) */
 .home-light.scene-bg { height: calc(100vh - var(--head-h)); }
 .home-light .scene { display: block; width: 100%; }
-/* cola: título, estado y, a la derecha de todo, sus acciones (antes caían en otra fila, a la izquierda) */
+/* queue: title, status and, all the way to the right, its actions (before they dropped to another row, on the left) */
 #qhead { grid-template-columns: auto minmax(0, 1fr) auto; }
 #qhead .label { justify-self: start; }
 #qhead .acts { justify-content: flex-end; }

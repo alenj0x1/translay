@@ -1,8 +1,7 @@
-"""Simula la reproducción de un video y corre el streaming sin navegador.
+"""Simulates a video's playback and runs the streaming without a browser.
 
-Sirve para medir y ajustar la política de streaming de forma reproducible:
-imprime cada frase con su tiempo, el retraso con que se habría mostrado y el
-factor de tiempo real. Opcionalmente escribe un .srt.
+It serves to measure and tune the streaming policy reproducibly: prints each sentence with its time, the delay with
+which it would have been shown and the real-time factor. Optionally writes an .srt.
 
     python tools/transcribe_file.py samples/demo.mp4 --srt out.srt
 """
@@ -76,8 +75,8 @@ def main():
                 if e.es:
                     print(f"{'':28}{e.es}")
 
-    # reproduce la cadencia en vivo: mientras la GPU trabaja, el video sigue
-    # avanzando y ese audio se acumula para la siguiente inferencia
+    # reproduces the live pace: while the GPU works, the video keeps advancing and that audio
+    # accumulates for the next inference
     clock, i = 0.0, 0
     while i < len(audio):
         while i < len(audio) and (i + step) / SR <= clock:
@@ -98,8 +97,8 @@ def main():
 
     dur = len(audio) / SR
     print(f"\naudio {dur:.1f}s · GPU {gpu:.1f}s · RTF {gpu / dur:.2f} · "
-          f"retraso medio {np.mean(lags) if lags else 0:.2f}s · máx {max(lags, default=0):.2f}s · "
-          f"pared {time.perf_counter() - t_wall:.1f}s · traducción {np.median(mt_ms) if mt_ms else 0:.0f} ms/frase")
+          f"mean delay {np.mean(lags) if lags else 0:.2f}s · max {max(lags, default=0):.2f}s · "
+          f"wall {time.perf_counter() - t_wall:.1f}s · translation {np.median(mt_ms) if mt_ms else 0:.0f} ms/sentence")
     if a.srt:
         with open(a.srt, "w", encoding="utf-8") as f:
             for n, s in enumerate(segs, 1):

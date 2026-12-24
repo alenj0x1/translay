@@ -1,15 +1,14 @@
-"""Banco de pruebas: el pipeline de la cola con una configuración, midiendo todo.
+"""Benchmark: the queue's pipeline with one configuration, measuring everything.
 
-Hace lo mismo que vt/processor.py con un video: reconocimiento en streaming por
-trozos de 3 s, traducción de cada frase, persona de cada frase y voz en otro hilo
-(con los turnos en la GPU de vt/resources.py). Mide:
+Does the same as vt/processor.py with a video: streaming recognition in 3 s chunks, translation of each sentence, the
+person of each sentence and the voice in another thread (with the GPU turns of vt/resources.py). Measures:
 
-  tiempos      total y por etapa; velocidad = segundos de video por segundo de reloj
-  en vivo      cuánto antes hay que empezar a preparar para que, reproduciendo desde
-               el inicio, cada voz esté lista antes de su frase («espera»)
-  memoria      pico de VRAM (nvidia-smi) y de RAM (lo informa el lab que lo lanza)
-  calidad      error de palabras (WER) y personas acertadas, si hay verdad de referencia
-  carga        cuánto tardó en cargar cada modelo
+  times        total and per stage; speed = seconds of video per wall-clock second
+  live         how long before you have to start preparing so that, playing from the beginning, each voice is ready
+               before its sentence («wait»)
+  memory       peak VRAM (nvidia-smi) and RAM (reported by the lab that launches it)
+  quality      word error rate (WER) and correct people, if there is ground truth
+  load         how long each model took to load
 
     python tools/lab/bench.py samples/podcast.mp4 --asr large-v3-turbo --mt opus-big \\
         --voice omnivoice --steps 16 --device cuda --out data/labs/x.json
@@ -31,8 +30,8 @@ sys.path.insert(0, str(ROOT))
 
 
 def wait_for_job(timeout=3.0):
-    """El lab mete este proceso en su Job Object justo después de lanzarlo: se espera a
-    estar adentro antes de cargar nada (así los límites rigen desde el principio)."""
+    """The lab puts this process in its Job Object right after launching it: wait until inside before loading anything
+    (so that the limits apply from the start)."""
     if sys.platform != "win32" or not os.environ.get("TRANSLAY_LAB"):
         return
     k32 = ctypes.windll.kernel32
@@ -46,7 +45,7 @@ def wait_for_job(timeout=3.0):
 
 
 class VramWatch:
-    """Muestrea la VRAM usada de la GPU cada 0.25 s (pico durante el banco)."""
+    """Samples the GPU's used VRAM every 0.25 s (peak during the benchmark)."""
 
     def __init__(self):
         from vt.hardware import gpus
@@ -74,14 +73,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("media")
     p.add_argument("--asr", default="large-v3-turbo")
-    p.add_argument("--asr-ct", default="float16", help="compute_type de Whisper (float16, int8_float16, int8)")
+    p.add_argument("--asr-ct", default="float16", help="Whisper's compute_type (float16, int8_float16, int8)")
     p.add_argument("--beam", type=int, default=5)
     p.add_argument("--mt", default="opus-big")
-    p.add_argument("--mt-ct", default=None, help="compute_type del traductor (por defecto, el del modelo)")
+    p.add_argument("--mt-ct", default=None, help="the translator's compute_type (by default, the model's)")
     p.add_argument("--voice", default="omnivoice", help="omnivoice | chatterbox | none")
-    p.add_argument("--steps", type=int, default=16, help="pasos de la voz (OmniVoice)")
+    p.add_argument("--steps", type=int, default=16, help="voice steps (OmniVoice)")
     p.add_argument("--device", default="cuda")
-    p.add_argument("--limit-s", type=float, default=0, help="procesar solo los primeros N segundos")
+    p.add_argument("--limit-s", type=float, default=0, help="process only the first N seconds")
     p.add_argument("--out")
     a = p.parse_args()
 
@@ -129,10 +128,10 @@ def main():
             dubber.tts_params = {"num_step": a.steps}
         resources = Resources(asr, mt, tts)
         gpu = ThreadPoolExecutor(1, thread_name_prefix="gpu")
-        tts_exec = ThreadPoolExecutor(1, thread_name_prefix="voz")
+        tts_exec = ThreadPoolExecutor(1, thread_name_prefix="voice")
         store = Store(data / "transcripts")
         tr = store.open("lab_bench", "lab")
-        tr.set_lang("en")  # banco en inglés (sin detectar el idioma)
+        tr.set_lang("en")  # benchmark in English (without detecting the language)
 
         times = {"asr": 0.0, "mt": 0.0, "tts": 0.0}
         waits = {"asr": 0.0, "mt": 0.0, "tts": 0.0}
@@ -140,7 +139,7 @@ def main():
         t0 = time.perf_counter()
 
         def timed(stage, fn, *args):
-            """Corre con los turnos de la GPU; separa el cálculo de la espera del turno."""
+            """Runs with the GPU turns; separates the computation from the wait for the turn."""
             inner = [0.0]
 
             def work(*a2):
@@ -193,7 +192,7 @@ def main():
             f.result()
         wall = time.perf_counter() - t0
 
-        # en vivo: reproduciendo desde el inicio, cada voz debe estar lista antes de su frase
+        # live: playing from the beginning, each voice must be ready before its sentence
         lead = [ready[s["id"]] - s["start"] for s in tr.segments if s["id"] in ready]
         res.update({
             "ok": True,
@@ -204,7 +203,7 @@ def main():
             "segments": len(tr.segments),
             "tts_p50_s": round(sorted(tts_each)[len(tts_each) // 2], 2) if tts_each else None,
             "tts_p95_s": round(sorted(tts_each)[int(len(tts_each) * 0.95) - 1], 2) if tts_each else None,
-            "wait_s": round(max(lead), 1) if lead else None,  # espera antes de reproducir para no alcanzar a la voz
+            "wait_s": round(max(lead), 1) if lead else None,  # wait before playing so as not to catch up with the voice
         })
         truth_f = Path(a.media).with_suffix(".truth.json")
         if not truth_f.exists():
@@ -217,7 +216,7 @@ def main():
                 res["speakers_ok"] = round(score_diarization(segs, labels, ref)[0], 3)
         if tts:
             tts.close()
-    except Exception as e:  # sin memoria, CUDA, etc.: también es un resultado del lab
+    except Exception as e:  # out of memory, CUDA, etc.: that is also a result of the lab
         res["error"] = f"{type(e).__name__}: {e}"[:400]
     res["total_s"] = round(time.perf_counter() - t_all, 1)
     if vram:

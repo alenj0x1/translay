@@ -1,14 +1,14 @@
 # syntax=docker/dockerfile:1.7
-# Translay: servidor (Python 3.12 + CTranslate2), motor de voz OmniVoice (Python 3.11 + torch) y
-# llama-server (llama.cpp con CUDA, para el agente) en una imagen con CUDA 12.8 y cuDNN 9.
-# Necesita una GPU NVIDIA y NVIDIA Container Toolkit.
+# Translay: server (Python 3.12 + CTranslate2), OmniVoice voice engine (Python 3.11 + torch) and
+# llama-server (llama.cpp with CUDA, for the agent) in one image with CUDA 12.8 and cuDNN 9.
+# Needs an NVIDIA GPU and the NVIDIA Container Toolkit.
 #
-#   docker compose up -d            (ver docker-compose.yml)
-#   docker build -t translay .      (solo la imagen)
+#   docker compose up -d            (see docker-compose.yml)
+#   docker build -t translay .      (only the image)
 
 ARG CUDA_IMAGE=nvidia/cuda:12.8.1-cudnn-runtime-ubuntu24.04
-# llama.cpp: la misma versión que RELEASE en vt/llm.py (el build lo verifica). Sin arquitecturas, las que
-# ggml elige (con PTX para las más nuevas); para una sola GPU, p. ej. GB10 / DGX Spark (sm_121, CUDA 12.9+):
+# llama.cpp: the same version as RELEASE in vt/llm.py (the build checks it). Without architectures, the ones
+# ggml picks (with PTX for the newest); for a single GPU, e.g. GB10 / DGX Spark (sm_121, CUDA 12.9+):
 #   --build-arg LLAMA_CUDA_IMAGE=nvidia/cuda:12.9.1-devel-ubuntu24.04 --build-arg LLAMA_CUDA_ARCHITECTURES=121a-real
 ARG LLAMA_RELEASE=b12383
 ARG LLAMA_CUDA_IMAGE=nvidia/cuda:12.8.1-devel-ubuntu24.04
@@ -17,8 +17,8 @@ ARG LLAMA_CUDA_ARCHITECTURES=
 FROM ghcr.io/astral-sh/uv:0.13.0 AS uv
 FROM node:22-bookworm-slim AS node
 
-# llama-server con CUDA: las releases oficiales que baja Translay son de Windows. Binario estático
-# (cudart y cuBLAS adentro, libcuda la pone el driver), así no depende de las bibliotecas de la imagen.
+# llama-server with CUDA: the official releases Translay downloads are for Windows. A static binary
+# (cudart and cuBLAS inside, libcuda comes from the driver), so it doesn't depend on the image's libraries.
 FROM ${LLAMA_CUDA_IMAGE} AS llama
 ARG LLAMA_RELEASE
 ARG LLAMA_CUDA_ARCHITECTURES
@@ -46,8 +46,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:$PATH
 
-# ffmpeg: descargas, miniaturas y exportar · git: DeepFilterNet lo pide al cargar
-# Node: el desafío JS de YouTube (yt-dlp)
+# ffmpeg: downloads, thumbnails and exporting · git: DeepFilterNet asks for it as it loads
+# Node: YouTube's JS challenge (yt-dlp)
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ca-certificates tini git \
  && rm -rf /var/lib/apt/lists/*
@@ -57,28 +57,28 @@ COPY --from=llama /usr/local/bin/llama-server /usr/local/bin/llama-server
 
 WORKDIR /app
 
-# 1. motor de voz en su propio entorno (vt/tts.py lo busca en .venvs/<motor>/bin/python)
+# 1. voice engine in its own environment (vt/tts.py looks for it in .venvs/<engine>/bin/python)
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv -p 3.11 .venvs/omnivoice \
  && uv pip install -p .venvs/omnivoice/bin/python --torch-backend=cu128 omnivoice deepfilternet soundfile
 
-# 2. servidor: los wheels nvidia-* de requirements.txt sobran, la imagen ya trae CUDA y cuDNN
+# 2. server: the nvidia-* wheels of requirements.txt aren't needed, the image already has CUDA and cuDNN
 COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv venv -p 3.12 /opt/venv \
  && grep -v '^nvidia-' requirements.txt > /tmp/req.txt \
  && uv pip install -p /opt/venv/bin/python -r /tmp/req.txt
 
-# 3. código (data/ y los modelos van en volúmenes)
+# 3. code (data/ and the models go in volumes)
 COPY run.py ./
 COPY vt ./vt
 COPY web ./web
 
-# 4. el agente usa el llama-server de arriba (vt/llm.py: installed())
+# 4. the agent uses the llama-server above (vt/llm.py: installed())
 ARG LLAMA_RELEASE
 ENV TRANSLAY_LLAMA_SERVER=/usr/local/bin/llama-server
 RUN grep -q "^RELEASE = \"${LLAMA_RELEASE}\"" vt/llm.py \
- || { echo "vt/llm.py usa otra versión de llama.cpp: actualiza LLAMA_RELEASE"; exit 1; }
+ || { echo "vt/llm.py uses another llama.cpp version: update LLAMA_RELEASE"; exit 1; }
 
 VOLUME ["/app/data", "/models"]
 EXPOSE 8765

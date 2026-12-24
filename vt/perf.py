@@ -1,14 +1,14 @@
-"""Rendimiento: el equipo, el perfil, los límites y cómo va ahora mismo.
+"""Performance: the computer, the profile, the limits and how it is going right now.
 
-Ajustes → Rendimiento (web/js/perf.js) pide `perf_get` y cambia con `perf_set`.
-El perfil (vt/profiles.py) decide los modelos al arrancar: cambiarlo pide reiniciar el
-servidor (`server_restart`); los límites de RAM y CPU se aplican al momento (vt/limits.py).
+Settings → Performance (web/js/perf.js) requests `perf_get` and changes with `perf_set`.
+The profile (vt/profiles.py) decides the models at startup: changing it requires restarting the
+server (`server_restart`); the RAM and CPU limits are applied right away (vt/limits.py).
 
-Alertas (lo que explica por qué algo va lento):
-  · el equipo no alcanza para el perfil elegido (forzado / muy forzado), o alcanzaría con más uso de la tarjeta
-  · un límite demasiado bajo, o más bajo que lo que pide el perfil
-  · ahora mismo: frases de voz que tardan mucho más que lo normal (la GPU desborda a
-    memoria compartida), poca RAM libre en el sistema, la GPU usada por otro programa
+Alerts (what explains why something is slow):
+  · the computer isn't enough for the chosen profile (forced / heavily forced), or would be with more card use
+  · a limit too low, or lower than what the profile asks for
+  · right now: voice sentences that take much longer than normal (the GPU spills into
+    shared memory), little free RAM in the system, the GPU used by another program
 """
 
 import os
@@ -22,21 +22,21 @@ from . import gpuclock, hardware, i18n, langs, limits, profiles
 
 KEYS = {"perf_profile": "profile", "limit_vram_mb": "vram_mb", "limit_ram_mb": "ram_mb", "limit_threads": "threads"}
 
-LEVEL_NAMES = {1: "Mínimo", 2: "Bajo", 3: "Equilibrado", 4: "Alto", 5: "Máximo"}  # los de web/js/perf.js
+LEVEL_NAMES = {1: "Minimum", 2: "Low", 3: "Balanced", 4: "High", 5: "Maximum"}  # those of web/js/perf.js
 
 
 class Perf:
     def __init__(self, prefs, res=None, active: str = "", cli: dict | None = None, device: str = "cuda"):
         self.prefs = prefs
-        self.res = res  # vt/resources.py: tiempos recientes de cada cálculo
-        self.active = active  # perfil con que arrancó el servidor
-        self.cli = cli or {}  # lo que se forzó por línea de comandos (gana sobre el perfil)
-        self.device = device  # en CPU (por --device o sin CUDA), el perfil se evalúa como sin GPU
+        self.res = res  # vt/resources.py: recent times of each computation
+        self.active = active  # profile the server started with
+        self.cli = cli or {}  # what was forced on the command line (overrides the profile)
+        self.device = device  # on CPU (due to --device or no CUDA), the profile is evaluated as without a GPU
         self.started = time.time()
         self._hw = None
         self._hw_t = 0.0
 
-    # ------------------------------------------------------------------ estado
+    # ------------------------------------------------------------------ state
     def hw(self) -> dict:
         if self._hw is None or time.time() - self._hw_t > 10:
             self._hw = hardware.detect()
@@ -50,17 +50,17 @@ class Perf:
         return {k2: int(v.get(k1) or 0) or None for k1, k2 in KEYS.items() if k1 != "perf_profile"}
 
     def gpu_level(self) -> int | None:
-        """El uso elegido para la tarjeta, o None donde no se puede cambiar (vt/gpuclock.py)."""
+        """The use chosen for the card, or None where it can't be changed (vt/gpuclock.py)."""
         return profiles.gpu_level(self.hw(), self.prefs.values.get("gpu_level"))
 
     def choice(self) -> str:
         return self.prefs.values.get("perf_profile", "auto")
 
     def wanted(self) -> str:
-        """El perfil que se usaría al arrancar ahora."""
+        """The profile that would be used if starting now."""
         return profiles.resolve(self.choice(), self.hw(), self.limits())
 
-    # ------------------------------------------------------------------ en vivo
+    # ------------------------------------------------------------------ live
     def live(self) -> dict:
         now = time.time()
         recent = [x for x in (list(self.res.recent) if self.res else []) if now - x[2] < 600]
@@ -80,43 +80,57 @@ class Perf:
         eff = profiles.effective(hw, lim)
         act = next((r for r in rows if r["id"] == self.active), None)
         if not hw.get("gpu"):
-            out.append({"level": "warn", "text": i18n.t("No hay una GPU NVIDIA: Translay corre en la CPU, solo con subtítulos (la voz en {language} tardaría decenas de minutos por minuto de video).",
+            out.append({"level": "warn", "text": i18n.t("There’s no NVIDIA GPU: Translay runs on the CPU, with "
+                                                        "subtitles only (the {language} voice would take tens of "
+                                                        "minutes per minute of video).",
                                        language=langs.name(langs.target(), langs.ui()))})
         level = self.gpu_level()
-        # con el uso elegido para la tarjeta no llega, pero con uno más alto sí: se dice cuál
+        # with the use chosen for the card it isn't enough, but with a higher one it is: say which
         up = next((n for n in profiles.GPU_LEVELS if act and level and n > level and
                    act["speed"] * profiles.live_rate(n) >= 1), None) if act and not act["live"] else None
         if up:
-            out.append({"level": "warn", "text": i18n.t("«{name}» procesa a {speed}× el tiempo real con el uso de la tarjeta gráfica en {level}, insuficiente para ver en vivo. Súbelo a {up}.",
+            out.append({"level": "warn", "text": i18n.t("“{name}” processes at {speed}× real time with the graphics "
+                                                        "card use at {level}, not enough to watch live. Raise it to "
+                                                        "{up}.",
                                                         name=act["name"], speed=act["live_speed"],
                                                         level=i18n.t(LEVEL_NAMES[level]), up=i18n.t(LEVEL_NAMES[up]))})
-        elif act and act["state"] in ("forzado", "muy-forzado"):
-            out.append({"level": "bad" if act["state"] == "muy-forzado" else "warn",
-                        "text": i18n.t("«{name}» va {state} en este equipo: procesa a {speed}× el tiempo real, insuficiente para ver en vivo. Prueba con «{best}».",
+        elif act and act["state"] in ("strained", "very-strained"):
+            out.append({"level": "bad" if act["state"] == "very-strained" else "warn",
+                        "text": i18n.t("“{name}” is running {state} on this computer: it processes at {speed}× real "
+                                       "time, not enough to watch live. Try “{best}”.",
                                        name=act["name"], state=act["state_label"].lower(), speed=act["live_speed"],
-                                       best=profiles.PROFILES[profiles.recommend(hw, lim, level)]["name"])})
+                                       best=i18n.t(profiles.PROFILES[profiles.recommend(hw, lim, level)]["name"]))})
         for n in (act or {}).get("notes", []):
             out.append({"level": "warn", "text": n})
         if (hw.get("gpu") or {}).get("unified"):
-            out.append({"level": "info", "text": i18n.t("Memoria unificada: la GPU usa la RAM del sistema (como en DGX Spark).")})
+            out.append({"level": "info", "text": i18n.t("Unified memory: the GPU uses system RAM (as on DGX Spark).")})
         if lim.get("vram_mb") and lim["vram_mb"] < 2048:
-            out.append({"level": "warn", "text": i18n.t("Con menos de 2 GB de VRAM solo es compatible el perfil Subtítulos ligeros.")})
+            out.append({"level": "warn", "text": i18n.t("With less than 2 GB of VRAM, only the Light subtitles "
+                                                        "profile is supported.")})
         if lim.get("ram_mb") and lim["ram_mb"] < 3072:
-            out.append({"level": "bad", "text": i18n.t("Con menos de 3 GB de RAM, Translay paginará casi todo al disco. Incluso los subtítulos serán muy lentos.")})
+            out.append({"level": "bad", "text": i18n.t("With less than 3 GB of RAM, Translay will page almost "
+                                                       "everything to disk. Even subtitles will be very slow.")})
         if lim.get("threads") == 1:
-            out.append({"level": "warn", "text": i18n.t("Con un solo hilo, preparar audio y descargar compiten con el reconocimiento.")})
+            out.append({"level": "warn", "text": i18n.t("With a single thread, preparing audio and downloading "
+                                                        "compete with recognition.")})
         if self.wanted() != self.active:
-            out.append({"level": "info", "text": i18n.t("Hay cambios de perfil que se aplican al reiniciar Translay."),
+            out.append({"level": "info", "text": i18n.t("Some profile changes apply when Translay restarts."),
                         "action": "restart"})
         if live.get("tts_slow"):
-            out.append({"level": "bad", "text": i18n.t("{n} frases de voz tardaron mucho más de lo normal en los últimos minutos (hasta {max} s): la GPU se queda sin memoria y desborda a la compartida. Usa un perfil más ligero o cierra otros programas que usen la GPU.",
+            out.append({"level": "bad", "text": i18n.t("{n} voice phrases took much longer than usual in the last "
+                                                       "few minutes (up to {max} s): the GPU is running out of "
+                                                       "memory and spilling into shared memory. Use a lighter "
+                                                       "profile or close other programs that use the GPU.",
                                        n=live["tts_slow"], max=live["tts_max"])})
         ram_av = live.get("ram_available_mb")
         if ram_av is not None and ram_av < 1024:
-            out.append({"level": "warn", "text": i18n.t("El sistema tiene solo {mb} MB de RAM libres: Windows está usando el disco y el rendimiento disminuye. Cierra programas pesados.", mb=ram_av)})
+            out.append({"level": "warn", "text": i18n.t("The system has only {mb} MB of free RAM: Windows is using "
+                                                        "the disk and performance drops. Close heavy programs.", mb=ram_av)})
         if eff["gpu"] and live.get("vram_free_mb") is not None and live["vram_free_mb"] < 600 and self.res and \
-                self.res.state == "reposo":
-            out.append({"level": "warn", "text": i18n.t("Otro programa usa casi toda la VRAM. Cuando Translay se reactive, no tendrá memoria suficiente y funcionará muy forzado.")})
+                self.res.state == "idle":
+            out.append({"level": "warn", "text": i18n.t("Another program is using almost all the VRAM. When "
+                                                        "Translay wakes up, it won’t have enough memory and will "
+                                                        "run under heavy strain.")})
         return out
 
     def public(self) -> dict:
@@ -130,9 +144,9 @@ class Perf:
                 "gpu_levels": {n: {**x, "top": gpuclock.LEVELS[n][0]} for n, x in profiles.GPU_LEVELS.items()},
                 "alerts": self.alerts(rows, live), "cli": self.cli, "uptime_s": round(time.time() - self.started)}
 
-    # ------------------------------------------------------------------ cambios
+    # ------------------------------------------------------------------ changes
     def set(self, m: dict) -> str | None:
-        """Guarda perfil y límites; los límites rigen al momento. Devuelve un error, si hubo."""
+        """Saves profile and limits; the limits apply right away. Returns an error, if there was one."""
         if "profile" in m:
             self.prefs.set("perf_profile", str(m["profile"]))
         for k1, k2 in KEYS.items():
@@ -140,19 +154,19 @@ class Perf:
                 self.prefs.set(k1, int(m[k2] or 0))
         lim = self.limits()
         err = limits.apply_self(lim.get("ram_mb"), lim.get("threads"))
-        self._hw = None  # los hilos usables cambian con el límite
+        self._hw = None  # the usable threads change with the limit
         return err
 
     def restart(self, before=None):
-        """Reinicia el servidor con los mismos argumentos (el perfil nuevo carga sus modelos)."""
+        """Restarts the server with the same arguments (the new profile loads its models)."""
         def go():
-            time.sleep(0.4)  # que llegue la respuesta a la página
+            time.sleep(0.4)  # let the response reach the page
             try:
                 if before:
                     before()
             finally:
                 cmd = [sys.executable] + sys.argv
-                try:  # fuera del job de los límites: el nuevo pone los suyos (si no, se acumularían)
+                try:  # outside the limits' job: the new one sets its own (otherwise they would pile up)
                     subprocess.Popen(cmd, cwd=os.getcwd(), creationflags=getattr(limits, "CREATE_BREAKAWAY_FROM_JOB", 0))
                 except OSError:
                     subprocess.Popen(cmd, cwd=os.getcwd())

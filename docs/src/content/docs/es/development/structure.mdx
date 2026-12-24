@@ -55,6 +55,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - auth.py acceso y claves de API
   - api.py API HTTP v1 y guardián de archivos
   - clean.py revisa lo que trae la carpeta de una biblioteca
+  - values.py lee los valores que las versiones anteriores a la 1.20 guardaban en español
   - uploads.py archivos, miniaturas y grabaciones que manda la página
   - events.py catálogo de eventos
   - webhooks.py envío de eventos a otras apps
@@ -82,6 +83,8 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - make_dialogue.py genera diálogos de prueba con Kokoro y ruido
   - make_sample.ps1 genera un video de prueba con las voces de Windows
   - samples/ guiones de los videos de prueba
+  - i18n.py busca los textos que faltan en los catálogos de idiomas
+  - language_guard.py mantiene el código en inglés (lo corren `.githooks/` y el lanzamiento)
 - tests/
   - test_core.py pruebas sin GPU
   - test_langs.py registro de idiomas, detección, modos, rutas de traductores y reglas de texto por idioma
@@ -99,7 +102,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
 - samples/ videos de prueba y su verdad de referencia; no va a git
 - .venvs/ un entorno por motor de voz (`omnivoice`, `chatterbox`, `voxcpm`, `kokoro`); no va a git
 - run.py arranca el servidor (`python run.py`)
-- iniciar.bat lo mismo con doble clic en Windows; pasa los argumentos a `run.py`
+- start.bat lo mismo con doble clic en Windows; pasa los argumentos a `run.py`
 - requirements.txt dependencias del servidor
 - Dockerfile imagen con CUDA, el servidor y el motor de voz (ver [Docker](../../getting-started/docker/))
 - docker-compose.yml servicio con GPU, `data/` y el volumen de modelos

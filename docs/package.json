@@ -4,7 +4,7 @@
   "type": "module",
   "version": "1.19.1",
   "license": "MIT",
-  "description": "Documentación de Translay en inglés y español (Astro + Starlight)",
+  "description": "Translay's documentation in English and Spanish (Astro + Starlight)",
   "scripts": {
     "sync": "node scripts/sync.mjs",
     "predev": "npm run sync",

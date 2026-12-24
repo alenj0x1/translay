@@ -1,7 +1,7 @@
-"""Realce neuronal de voz (DeepFilterNet3) para limpiar voces de referencia.
+"""Neural speech enhancement (DeepFilterNet3) to clean reference voices.
 
-Corre dentro del proceso de voz (entorno con torch). DeepFilterNet importa un
-módulo que torchaudio ≥2.9 eliminó; se sustituye por uno mínimo antes de importar.
+Runs inside the voice process (environment with torch). DeepFilterNet imports a
+module that torchaudio ≥2.9 removed; it is replaced with a minimal one before importing.
 """
 
 import sys
@@ -18,7 +18,7 @@ def _shim_torchaudio():
     backend = types.ModuleType("torchaudio.backend")
     common = types.ModuleType("torchaudio.backend.common")
 
-    class AudioMetaData:  # solo se usa como anotación de tipos
+    class AudioMetaData:  # only used as a type annotation
         pass
 
     common.AudioMetaData = AudioMetaData

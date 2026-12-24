@@ -1,11 +1,11 @@
-"""Diarización en línea: quién habla en cada frase, y su voz de referencia.
+"""Online diarization: who speaks in each sentence, and their reference voice.
 
-* `fbank`: banco de filtros mel tipo Kaldi (80 bandas, 25/10 ms), propio.
-* `SpeakerEmbedder`: huella de voz de 256 dimensiones con WeSpeaker ResNet34
-  (ONNX, CPU, ~10 ms por frase).
-* `SpeakerTracker`: agrupa frases por persona de forma incremental (similitud
-  coseno contra centroides) y junta, por persona, los mejores fragmentos de su
-  voz original — los más largos y limpios — para clonarla en español.
+* `fbank`: Kaldi-like mel filter bank (80 bands, 25/10 ms), our own.
+* `SpeakerEmbedder`: 256-dimension voiceprint with WeSpeaker ResNet34
+  (ONNX, CPU, ~10 ms per sentence).
+* `SpeakerTracker`: groups sentences by person incrementally (cosine
+  similarity against centroids) and gathers, per person, the best fragments of their
+  original voice — the longest and cleanest — to clone it in Spanish.
 """
 
 import numpy as np
@@ -35,7 +35,7 @@ _BANKS = _mel_banks()
 
 
 def fbank(x: np.ndarray) -> np.ndarray:
-    """Fbank Kaldi (snip_edges, hamming, preénfasis 0.97, potencia, log)."""
+    """Kaldi Fbank (snip_edges, hamming, preemphasis 0.97, power, log)."""
     x = x.astype(np.float64) * 32768.0
     win, hop, n_fft = 400, 160, 512
     if len(x) < win:
@@ -52,15 +52,15 @@ def fbank(x: np.ndarray) -> np.ndarray:
     return feats.astype(np.float32)
 
 
-# Una referencia de voz larga vuelve lentísima la clonación cuando Whisper también
-# ocupa la GPU (medido: 15 s → 61 s por frase; 9 s → 4 s). OmniVoice recomienda 3–10 s.
+# A long voice reference makes cloning very slow when Whisper also
+# occupies the GPU (measured: 15 s → 61 s per sentence; 9 s → 4 s). OmniVoice recommends 3–10 s.
 MAX_CLIP_S = 8.0
 
 
-# Una referencia nunca se recorta: si el texto no coincide exactamente con el audio, el
-# motor "continúa" la referencia y la voz generada arrastra las palabras sobrantes (se
-# oía "and so" o "stands" en cada frase doblada). Solo se usan frases completas de hasta
-# MAX_CLIP_S; una más larga (hasta MAX_FALLBACK_S) únicamente si la persona aún no tiene otra.
+# A reference is never trimmed: if the text doesn't match the audio exactly, the
+# engine "continues" the reference and the generated voice drags the leftover words along (you
+# could hear "and so" or "stands" in every dubbed sentence). Only complete sentences of up to
+# MAX_CLIP_S are used; a longer one (up to MAX_FALLBACK_S) only if the person has no other yet.
 MAX_FALLBACK_S = 12.0
 
 
@@ -86,7 +86,7 @@ class SpeakerEmbedder:
 
 
 class SpeakerTracker:
-    """Agrupamiento incremental. Estado serializable para persistirlo por video."""
+    """Incremental clustering. Serializable state to persist it per video."""
 
     def __init__(self, threshold: float = 0.30, min_new_s: float = 1.6, short_new: float = 0.15,
                  max_ref_s: float = 9.0, state: dict | None = None):
@@ -113,12 +113,12 @@ class SpeakerTracker:
                 "next": self._next}
 
     def assign(self, emb: np.ndarray | None, dur: float = 3.0) -> tuple[int | None, float]:
-        """Devuelve (id de persona, similitud). Sin huella fiable: (None, 0).
+        """Returns (person id, similarity). Without a reliable voiceprint: (None, 0).
 
-        Las frases cortas (< `min_new_s`) dan huellas poco fiables: nunca crean
-        una persona nueva salvo que no se parezcan a nadie (< `short_new`), y
-        nunca modifican centroides: se asignan a la más parecida.
-        Los centroides se ponderan por duración (las frases largas pesan más).
+        Short sentences (< `min_new_s`) give unreliable voiceprints: they never create
+        a new person unless they don't resemble anyone (< `short_new`), and
+        they never modify centroids: they are assigned to the most similar one.
+        Centroids are weighted by duration (long sentences weigh more).
         """
         if emb is None:
             return None, 0.0
@@ -130,7 +130,7 @@ class SpeakerTracker:
                 best, sim = s, v
         short = dur < self.min_new_s
         if short and best is not None and sim >= self.short_new:
-            return best["id"], sim  # no toca el centroide
+            return best["id"], sim  # doesn't touch the centroid
         if best is None or sim < (self.short_new if short else self.threshold):
             best = {"id": self._next, "sum": np.zeros_like(emb), "n": 0}
             self._next += 1
@@ -142,14 +142,14 @@ class SpeakerTracker:
         return self._merge(best)["id"], sim
 
     def confirmed(self) -> list[tuple[int, np.ndarray]]:
-        """(id, centroide) de las personas con al menos una frase larga."""
+        """(id, centroid) of the people with at least one long sentence."""
         return [(s["id"], self._centroid(s)) for s in self.speakers if s.get("long", 0) > 0]
 
     def _centroid(self, s: dict) -> np.ndarray:
         return s["sum"] / (np.linalg.norm(s["sum"]) + 1e-9)
 
     def _merge(self, s: dict) -> dict:
-        """Une `s` con otra persona si sus huellas ya son casi iguales."""
+        """Joins `s` with another person if their voiceprints are already almost the same."""
         c = self._centroid(s)
         for o in self.speakers:
             if o is not s and float(self._centroid(o) @ c) > self.merge_th:
@@ -169,7 +169,7 @@ class SpeakerTracker:
         return spk
 
     def voice_for(self, spk: int | None) -> int | None:
-        """Persona cuya referencia usar: la propia, o la más parecida con referencia."""
+        """Person whose reference to use: their own, or the most similar one that has a reference."""
         spk = self.resolve(spk)
         if spk is None or self.refs.get(spk):
             return spk
@@ -181,23 +181,23 @@ class SpeakerTracker:
         return max(cands, key=lambda o: float(self._centroid(o) @ c))["id"]
 
     def add_reference(self, spk: int, x: np.ndarray, text: str = "") -> bool:
-        """Guarda el fragmento si mejora la referencia. True si la referencia cambió."""
+        """Keeps the fragment if it improves the reference. True if the reference changed."""
         x = trim_silence(x, SR)
         dur = len(x) / SR
         if dur < 1.0:
             return False
         refs = self.refs.setdefault(spk, [])
-        if dur > MAX_CLIP_S:  # frase larga: solo como último recurso, entera
+        if dur > MAX_CLIP_S:  # long sentence: only as a last resort, whole
             if refs or dur > MAX_FALLBACK_S:
                 return False
-        else:  # una frase de largo normal reemplaza a la de último recurso
+        else:  # a sentence of normal length replaces the last-resort one
             refs[:] = [r for r in refs if len(r[1]) / SR <= MAX_CLIP_S]
         score = min(dur, 6.0) * float(np.clip(snr_estimate(x, SR) / 30.0, 0.2, 1.0))
         total = sum(len(r[1]) for r in refs) / SR
-        # con la referencia ya completa solo se cambia por un fragmento claramente
-        # mejor: cada cambio obliga al motor a recalcular la voz (1–2 s de GPU)
-        # (con 0,75 la referencia caía por debajo al sacar el fragmento sobrante y volvía a cambiar: 203 versiones
-        # en un video; desde la mitad del tope ya se pide un fragmento claramente mejor)
+        # with the reference already full it is only swapped for a clearly
+        # better fragment: each change forces the engine to recompute the voice (1–2 s of GPU)
+        # (with 0.75 the reference fell below it on removing the extra fragment and changed again: 203 versions
+        # in one video; from half the cap on, a clearly better fragment is already required)
         if total >= self.max_ref_s * 0.5 and score <= min(r[0] for r in refs) * 1.3:
             return False
         refs.append((score, x, text))
@@ -207,7 +207,7 @@ class SpeakerTracker:
         return True
 
     def reference(self, spk: int, clean: bool = False) -> tuple[np.ndarray, str] | None:
-        """(audio de referencia, su transcripción) de la persona."""
+        """(reference audio, its transcript) of the person."""
         refs = self.refs.get(spk)
         if not refs:
             return None
@@ -217,29 +217,29 @@ class SpeakerTracker:
             parts += [r[1], gap]
         x = np.concatenate(parts[:-1])
         text = " ".join(r[2] for r in refs if r[2])
-        # la limpieza fina (DeepFilterNet) la hace el proceso de voz; la compuerta
-        # propia resta identidad, por eso queda desactivada por defecto
+        # the fine cleanup (DeepFilterNet) is done by the voice process; our own
+        # gate takes away identity, so it is disabled by default
         return (denoise(x, SR) if clean and snr_estimate(x, SR) < 25 else x), text
 
 
-# ------------------------------------------------------------ segunda pasada
-# Al terminar un video, las personas se vuelven a agrupar con todas las frases a la vista (tools/lab/diarize.py):
-# en línea, una persona que empieza con frases cortas o una huella mezclada junta a todos en uno (Databricks: 3
-# personas → 1) o inventa una de una frase (poteto: 2 → 3). Enlace promedio sobre distancia coseno, corte en
-# RECLUSTER_TH (0,5-0,7 dio lo mismo en 3 de 4 videos; 0,6 juntó a dos invitados en Databricks), y los grupos con
-# menos de MIN_PERSON_S de voz van al grupo grande más parecido.
+# --------------------------------------------------------------- second pass
+# When a video ends, people are grouped again with all the sentences in view (tools/lab/diarize.py):
+# online, a person who starts with short sentences or a mixed voiceprint lumps everyone into one (Databricks: 3
+# people → 1) or invents one with a single sentence (poteto: 2 → 3). Average linkage on cosine distance, cut at
+# RECLUSTER_TH (0.5-0.7 gave the same on 3 of 4 videos; 0.6 merged two guests in Databricks), and groups with
+# less than MIN_PERSON_S of voice go to the most similar large group.
 RECLUSTER_TH = 0.5
 MIN_PERSON_S = 20.0
-# o al menos tantas frases y segundos: un entrevistador que solo pregunta («¿Y el precio?») habla poco, pero en varias
-# frases; una persona de más por error suele ser una sola frase (tools/lab/diarize.py)
+# or at least this many sentences and seconds: an interviewer who only asks («And the price?») talks little, but in
+# several sentences; an extra person by mistake is usually a single sentence (tools/lab/diarize.py)
 MIN_PERSON_N, MIN_PERSON_N_S, MIN_PERSON_SIM = 3, 8.0, 0.5
-# un grupo con menos de SATELLITE_SHARE del tiempo de otro y que se le parece SATELLITE_SIM o más no es otra persona:
-# son las frases de esa persona que otro micrófono, el eco o el ruido degradaron (tools/lab/diarize.py --channel)
+# a group with less than SATELLITE_SHARE of another's time that resembles it SATELLITE_SIM or more is not another
+# person: it's that person's sentences degraded by another microphone, echo or noise (tools/lab/diarize.py --channel)
 SATELLITE_SIM, SATELLITE_SHARE = 0.7, 0.15
 
 
 def embed_long(emb: SpeakerEmbedder, a: np.ndarray) -> np.ndarray | None:
-    """Huella de una frase: las largas, como promedio de ventanas de 3 s (una sola huella mezcla más)."""
+    """Voiceprint of a sentence: long ones, as an average of 3 s windows (a single voiceprint mixes more)."""
     if len(a) <= 4.5 * SR:
         return emb.embed(a)
     w = [emb.embed(a[i:i + 3 * SR]) for i in range(0, len(a) - 2 * SR, 3 * SR)]
@@ -250,36 +250,36 @@ def embed_long(emb: SpeakerEmbedder, a: np.ndarray) -> np.ndarray | None:
     return e / (np.linalg.norm(e) + 1e-9)
 
 
-# La misma persona con otro micrófono (o en otra sala, o con ruido de fondo) puede quedar como dos grupos: su huella
-# cambia de un tramo del video al otro. Dos personas que conversan se pasan la palabra; la misma persona en dos
-# micrófonos no se alterna consigo misma: un tramo termina y el otro empieza. Por eso dos grupos se unen si se parecen
-# al menos SAME_SIM y sus tramos casi no se mezclan (MAX_MIXED, ver mixed). Con la voz muy degradada (eco y ruido),
-# sus frases se parecen poco entre sí (el enlace promedio no las une) aunque sus promedios sean casi iguales: dos grupos
-# que se parecen SAME_ALWAYS o más son la misma persona aunque se mezclen (dos personas distintas que conversan, en la
-# biblioteca, llegan a 0,61; tools/lab/diarize.py --channels).
+# The same person with another microphone (or in another room, or with background noise) can end up as two groups:
+# their voiceprint changes from one stretch of the video to another. Two people in conversation take turns; the same
+# person on two microphones doesn't alternate with themselves: one stretch ends and the other begins. So two groups
+# are joined if they are at least SAME_SIM alike and their stretches barely mix (MAX_MIXED, see mixed). With a very
+# degraded voice (echo and noise), its sentences resemble each other little (average linkage doesn't join them) even
+# though their averages are almost the same: two groups that are SAME_ALWAYS or more alike are the same person even if
+# they mix (two different people in conversation, in the library, reach 0.61; tools/lab/diarize.py --channels).
 SAME_SIM = 0.5
 MAX_MIXED = 0.15
 SAME_ALWAYS = 0.75
 
 
 def mixed(lab: np.ndarray, starts: np.ndarray, dur: np.ndarray, a: int, b: int) -> float:
-    """Cuánto se mezclan en el tiempo los grupos a y b: con el mejor corte «uno antes, el otro después», la voz que
-    queda del lado equivocado, sobre la del grupo más chico. 0 = un tramo y después el otro; dos personas que
-    conversan, cerca de 1. Unas frases sueltas mal asignadas apenas lo mueven (no basta una para «alternar»)."""
+    """How much groups a and b mix in time: with the best "one before, the other after" cut, the voice that
+    ends up on the wrong side, over that of the smaller group. 0 = one stretch and then the other; two people who
+    converse, close to 1. A few stray misassigned sentences barely move it (one isn't enough to "alternate")."""
     idx = [i for i in np.argsort(starts, kind="stable") if lab[i] in (a, b)]
     da = np.array([dur[i] if lab[i] == a else 0.0 for i in idx])
     db = np.array([dur[i] if lab[i] == b else 0.0 for i in idx])
     ca = np.concatenate([[0], np.cumsum(da)])
     cb = np.concatenate([[0], np.cumsum(db)])
-    # cortar después de k frases: a antes y b después (a de más tras el corte, b de más antes), o al revés
+    # cut after k sentences: a before and b after (a too much after the cut, b too much before), or the reverse
     wrong = np.minimum((ca[-1] - ca) + cb, (cb[-1] - cb) + ca)
     return float(wrong.min() / (min(ca[-1], cb[-1]) + 1e-9))
 
 
 def merge_apart(lab: np.ndarray, E: np.ndarray, dur: np.ndarray, starts: np.ndarray | None) -> np.ndarray:
-    """Une los grupos que son la misma persona con otro micrófono: casi iguales, o parecidos y en tramos distintos del
-    video (si se conocen los tiempos). De a un par por vez, el más parecido primero: tras cada unión se vuelve a medir
-    (el grupo unido ya se alterna con quien conversaba)."""
+    """Joins the groups that are the same person with another microphone: almost identical, or similar and in
+    different stretches of the video (if the times are known). One pair at a time, the most similar first: after
+    each join it measures again (the joined group already alternates with whoever it was conversing with)."""
     lab = lab.copy()
     while True:
         ks = sorted(set(int(x) for x in lab))
@@ -295,17 +295,17 @@ def merge_apart(lab: np.ndarray, E: np.ndarray, dur: np.ndarray, starts: np.ndar
         if best is None:
             break
         lab[lab == best[2]] = best[1]
-    # números seguidos, la primera persona en hablar primero
-    first = {int(k): int(np.flatnonzero(lab == k)[0]) for k in set(lab)}  # las huellas van en orden de tiempo
+    # consecutive numbers, the first person to speak first
+    first = {int(k): int(np.flatnonzero(lab == k)[0]) for k in set(lab)}  # the voiceprints are in time order
     order = {k: n for n, k in enumerate(sorted(first, key=first.get))}
     return np.array([order[int(x)] for x in lab])
 
 
 def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: float = MIN_PERSON_S,
               starts: np.ndarray | None = None) -> np.ndarray:
-    """Grupo de cada huella (filas normalizadas de E, en orden de tiempo). Agrupamiento aglomerativo de enlace promedio
-    y después la misma persona con otro micrófono vuelve a ser una (merge_apart); con starts (inicio de cada frase, en
-    segundos) también los grupos parecidos que hablan en tramos distintos."""
+    """Group of each voiceprint (normalized rows of E, in time order). Average-linkage agglomerative clustering
+    and then the same person with another microphone becomes one again (merge_apart); with starts (start of each
+    sentence, in seconds) also the similar groups that talk in different stretches."""
     n = len(E)
     if n == 0:
         return np.zeros(0, int)
@@ -333,20 +333,20 @@ def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: f
         c = E[g].mean(0)
         return c / (np.linalg.norm(c) + 1e-9)
     big = [g for g, s in zip(gs, secs) if s >= min_s] or [gs[int(np.argmax(secs))]]
-    # un grupo chico que se parece mucho a uno grande es esa misma persona con su voz degradada (otro micrófono, eco,
-    # ruido): sus frases vuelven, una por una, a la persona más parecida
+    # a small group that closely resembles a large one is that same person with a degraded voice (another microphone,
+    # echo, noise): their sentences go back, one by one, to the most similar person
     sec = {id(g): s for g, s in zip(gs, secs)}
     for g in sorted(big, key=lambda g: sec[id(g)]):
         if any(b is not g and sec[id(g)] <= SATELLITE_SHARE * sec[id(b)] and float(unit(g) @ unit(b)) >= SATELLITE_SIM
                for b in big):
             big.remove(g)
-    # pocas frases, pero una voz claramente distinta de todas las grandes: también es una persona (el entrevistador
-    # de CES: 0,04 de parecido; los pedazos sueltos de una misma persona se le parecen 0,65 a 0,76)
+    # few sentences, but a voice clearly different from all the large ones: also a person (the CES
+    # interviewer: 0.04 similarity; stray pieces of one same person are 0.65 to 0.76 similar to them)
     for g, s in zip(gs, secs):
         if g not in big and len(g) >= MIN_PERSON_N and s >= MIN_PERSON_N_S and \
                 max(float(unit(g) @ unit(b)) for b in big) < MIN_PERSON_SIM:
             big.append(g)
-    big.sort(key=lambda g: min(g))  # la primera persona en hablar queda primero
+    big.sort(key=lambda g: min(g))  # the first person to speak stays first
     cents = [E[g].mean(0) / (np.linalg.norm(E[g].mean(0)) + 1e-9) for g in big]
     lab = np.zeros(n, int)
     for k, g in enumerate(big):
@@ -360,9 +360,9 @@ def recluster(E: np.ndarray, dur: np.ndarray, th: float = RECLUSTER_TH, min_s: f
 
 def pick_reference(clips: list[tuple[np.ndarray, str, np.ndarray | None]], centroid: np.ndarray,
                    max_s: float = 9.0) -> tuple[list[tuple[float, np.ndarray, str]], float]:
-    """La referencia fija de una persona, elegida con todo el video a la vista: frases completas de 3-8 s (el
-    texto coincide exacto con el audio), las más limpias y más parecidas a su huella promedio, hasta ~max_s.
-    clips: (audio, texto, huella). Devuelve (fragmentos como en SpeakerTracker.refs, puntaje)."""
+    """The fixed reference of a person, chosen with the whole video in view: complete sentences of 3-8 s (the
+    text matches the audio exactly), the cleanest and most similar to their average voiceprint, up to ~max_s.
+    clips: (audio, text, voiceprint). Returns (fragments as in SpeakerTracker.refs, score)."""
     scored = []
     for x, text, e in clips:
         x = trim_silence(x, SR)

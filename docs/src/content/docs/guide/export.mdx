@@ -6,57 +6,57 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
-<Captura name="exportar" alt="Export dialog for a NASA Science video, with its Video, Audio, Subtítulos and Texto cards and the dubbed video chosen" />
+<Screenshot name="export" alt="Export dialog for a NASA Science video, with its Video, Audio, Subtitles and Text cards and the dubbed video chosen" />
 
 ## What you can export
 
-The export dialog has the thumbnail and title of what is exported at the top and below one row per type, **Video**, **Audio**, **Subtítulos** (Subtitles) and **Texto** (Text): its name with the format it produces, its options and, at the right, the quality or format when something is chosen; a row takes a hint of the accent color when it has one chosen. The button says how many files come out («Exportar 3 archivos», Export 3 files). You check any combination of:
+The export dialog has the thumbnail and title of what is exported at the top and below one row per type, **Video**, **Audio**, **Subtitles** and **Text**: its name with the format it produces, its options and, at the right, the quality or format when something is chosen; a row takes a hint of the accent color when it has one chosen. The button says how many files come out (**Export 3 files**). You check any combination of:
 
 | Option | Format | Content |
 |---|---|---|
-| **Video traducido** (Translated video) | MP4 | The Spanish voice as the main track, the original as a second track (tagged with its real language, e.g. `por`), and Spanish and original subtitles that you switch on in the player. |
-| **Audio traducido** (Translated audio) | M4A, MP3 or Opus | The Spanish mix. |
-| **Video original** (Original video) | MP4 | The video as it was downloaded or imported. |
-| **Audio original** (Original audio) | M4A, MP3 or Opus | The original audio track. |
-| **Subtítulos en español** (Spanish subtitles) | SRT | The translation, with its timings. |
-| **Subtítulos del original** (Original subtitles) | SRT | What is said, in the video's language; the file is named with its code (`.en.srt`, `.pt.srt`…). |
-| **Texto en español** (Spanish text) | TXT | Only the translation, in paragraphs (a new one after a long pause or when the speaker changes), without times. For a video already in Spanish, its own text. |
-| **Texto del original** (Original text) | TXT | The same, with what is said in the video's language. |
-| **Transcripción bilingüe con comentarios** (Bilingual transcript with comments) | TXT | Each sentence with its time, the speaker (by name, if you set one), what is said, its translation (only if the video is translated) and the comments. |
-| **Resumen** (Summary) | TXT | What the video was about and its important points with their minute (see [Summary](../transcript-and-people/#summary)). If the video doesn't have one yet, it is summarized before exporting. |
+| **Video › Dubbed** | MP4 | The Spanish voice as the main track, the original as a second track (tagged with its real language, e.g. `por`), and Spanish and original subtitles that you switch on in the player. |
+| **Audio › Dubbed** | M4A, MP3 or Opus | The Spanish mix. |
+| **Video › Original** | MP4 | The video as it was downloaded or imported. |
+| **Audio › Original** | M4A, MP3 or Opus | The original audio track. |
+| **Subtitles › Translated** | SRT | The translation, with its timings. |
+| **Subtitles › Original** | SRT | What is said, in the video's language; the file is named with its code (`.en.srt`, `.pt.srt`…). |
+| **Text › Translated** | TXT | Only the translation, in paragraphs (a new one after a long pause or when the speaker changes), without times. For a video already in Spanish, its own text. |
+| **Text › Original** | TXT | The same, with what is said in the video's language. |
+| **Text › Bilingual** | TXT | Each sentence with its time, the speaker (by name, if you set one), what is said, its translation (only if the video is translated) and the comments. |
+| **Text › Summary** | TXT | What the video was about and its important points with their minute (see [Summary](../transcript-and-people/#summary)). If the video doesn't have one yet, it is summarized before exporting. |
 
-The Spanish mix is the same one you hear in the player: each sentence dubbed at its moment and the original in the background, at the level set in Settings › Audio y subtítulos › **Volumen del audio original** (Original audio volume). Where nobody speaks, the original stays at normal volume. Once the video has its background separated ([Background without the original voice](../../how-it-works/voice/#background-without-the-original-voice)), the dubbed voice goes over that background at full level instead, without the original voice underneath. It is built with ffmpeg on the CPU, so it doesn't take GPU away from processing.
+The Spanish mix is the same one you hear in the player: each sentence dubbed at its moment and the original in the background, at the level set in Settings › Audio and subtitles › **Original audio volume**. Where nobody speaks, the original stays at normal volume. Once the video has its background separated ([Background without the original voice](../../how-it-works/voice/#background-without-the-original-voice)), the dubbed voice goes over that background at full level instead, without the original voice underneath. It is built with ffmpeg on the CPU, so it doesn't take GPU away from processing.
 
 When you check an audio option, the **Audio** row chooses the format and the quality. The browser remembers both.
 
 | Quality | M4A (AAC) | MP3 | Opus | About |
 | --- | --- | --- | --- | --- |
-| **Alta** (High, the default) | 160 kbps | 192 kbps | 128 kbps | 58–86 MB per hour |
-| **Media** (Medium) | 96 kbps | 128 kbps | 64 kbps | 29–58 MB per hour |
-| **Liviana** (Light) | 64 kbps, mono | 64 kbps, mono | 32 kbps, mono | 14–29 MB per hour |
+| **High** (the default) | 160 kbps | 192 kbps | 128 kbps | 58–86 MB per hour |
+| **Medium** | 96 kbps | 128 kbps | 64 kbps | 29–58 MB per hour |
+| **Lightweight** | 64 kbps, mono | 64 kbps, mono | 32 kbps, mono | 14–29 MB per hour |
 
-MP3 plays on any device or car stereo but is the largest of the three; Opus is the smallest and sounds good even at **Liviana**, though some older players don't open it. For a voice, **Liviana** is enough. The original audio in **Alta** and in its own format is delivered as is (YouTube's is AAC at 128 kbps). The dialog shows the approximate size of the audio before you export.
+MP3 plays on any device or car stereo but is the largest of the three; Opus is the smallest and sounds good even at **Lightweight**, though some older players don't open it. For a voice, **Lightweight** is enough. The original audio in **High** and in its own format is delivered as is (YouTube's is AAC at 128 kbps). The dialog shows the approximate size of the audio before you export.
 
 When you check a video option, the **Video** row chooses **Original** (copied as is, up to 720p, fast) or **480p** or **360p**, re-encoded with H.264 on the CPU: much smaller, but it takes about as long as the video. A video that is already shorter than that stays as it is. The translated video always carries AAC inside the MP4, at the chosen audio quality. If the video has [text written in it](../../how-it-works/screen-text/) that was translated, the translated video carries it burned into the image, as in the player; that re-encodes the video even in **Original**.
 
 ## Where it's saved
 
-From the computer where Translay runs (the owner), **Exportar** opens the Windows dialog to choose where to save: «Guardar como» (Save as) with the proposed name if it's a single file, or a folder if there are several. It starts in the last folder you used (the first time, in Downloads) and warns before replacing a file. If you cancel it, nothing is exported. If you'd rather not choose every time, **Guardar en** › **Elegir carpeta** (Save to › Choose folder), or Settings › Exportar › **Al exportar** › **Guardar siempre en una carpeta** (On export › Always save to a folder), sets a fixed folder, which can be on another drive; **Preguntar** (Ask) goes back. Both are the same preference.
+From the computer where Translay runs (the owner), **Export** opens the Windows dialog to choose where to save: **Save as** with the proposed name if it's a single file, or a folder if there are several. It starts in the last folder you used (the first time, in Downloads) and warns before replacing a file. If you cancel it, nothing is exported. If you'd rather not choose every time, **Save to** › **Choose folder**, or Settings › Export › **When exporting** › **Always save to a folder**, sets a fixed folder, which can be on another drive; **Ask** goes back. Both are the same preference.
 
-Everything is built inside the chosen folder (in a temporary `.translay-exportando-…` folder) and the result is moved there: it doesn't go through the drive of your data or leave a second copy. Several files don't go in a `.zip` but loose, in a folder with the export's name and the same subfolders the `.zip` would have (one per channel, collection…): they play straight from a USB drive, and a FAT32 drive doesn't take files over 4 GB. With the fixed folder, if a file or folder with that name already exists, it's saved as `name (2)`.
+Everything is built inside the chosen folder (in a temporary `.translay-exporting-…` folder) and the result is moved there: it doesn't go through the drive of your data or leave a second copy. Several files don't go in a `.zip` but loose, in a folder with the export's name and the same subfolders the `.zip` would have (one per channel, collection…): they play straight from a USB drive, and a FAT32 drive doesn't take files over 4 GB. With the fixed folder, if a file or folder with that name already exists, it's saved as `name (2)`.
 
-Each export in the Queue list says where it ended up («Listo · en Descargas\Charlas»; the full path on hover) and its context menu (right click) has **Mostrar en el Explorador** (Show in Explorer, opens the folder with the file selected), **Copiar la ruta** (Copy the path) and **Quitar de la lista** (Remove from the list). What was saved to a folder stays in the list after a restart, as long as the file is still there (the last 100).
+Each export in the Queue list says where it ended up ("Ready · in Downloads\Talks"; the full path on hover) and its context menu (right click) has **Show in Explorer** (opens the folder with the file selected), **Copy the path** and **Remove from list**. What was saved to a folder stays in the list after a restart, as long as the file is still there (the last 100).
 
 From other devices you don't choose: the browser downloads it where it always does. The API takes `"dest"` (only the owner, from this computer; never a network path or a folder inside your libraries).
 
 ## From where
 
-- **Player**: **Exportar** (Export) in the video bar, for the open video.
-- **Card**: the download icon, or **Exportar…** in its context menu.
-- **Collection or playlist**: **Exportar** in its header, or **Exportar todo…** (Export all…) in the context menu. If part of the collection hasn't been downloaded, the header button reads **Exportar descargados (N)** (Export downloaded) and only exports what is already on your computer, so it never goes to YouTube; **Exportar todo…** still exports everything.
-- **Selection**: **Exportar** with several videos selected.
+- **Player**: **Export** in the video bar, for the open video.
+- **Card**: the download icon, or **Export…** in its context menu.
+- **Collection or playlist**: **Export** in its header, or **Export all…** in the context menu. If part of the collection hasn't been downloaded, the header button reads **Export downloaded (N)** and only exports what is already on your computer, so it never goes to YouTube; **Export all…** still exports everything.
+- **Selection**: **Export** with several videos selected.
 
 ## One file or a .zip
 
@@ -64,21 +64,21 @@ If the result is a single file, it downloads as is, with the video title in the 
 
 When you export several videos, the `.zip` uses folders like the groups in the sidebar:
 
-- **From a channel, collection, playlist or category** (its export button, «Exportar todo…» in its menu, or videos you picked inside it), everything goes in one folder with its name: `Anthropic/…`. There's nothing to choose.
-- **From Todos, Recientes or a search**, the videos can come from many places, so **Carpetas** (Folders) lets you choose, and the browser remembers your choice:
+- **From a channel, collection, playlist or category** (its export button, **Export all…** in its menu, or videos you picked inside it), everything goes in one folder with its name: `Anthropic/…`. There's nothing to choose.
+- **From All, Recent or a search**, the videos can come from many places, so **Folders** lets you choose, and the browser remembers your choice:
 
 | Option | Inside the `.zip` |
 | --- | --- |
-| **Canales** (Channels, the default) | One folder per channel: `Anthropic/…`, `Another channel/…`. Videos without a channel (files, recordings) go to `Sin canal`. |
-| **Colecciones** (Collections) | One folder per collection of yours. A video in several goes to the first one; one in none goes to `Sin colección`. |
-| **Playlists** | One folder per imported playlist; the rest go to `Sin playlist`. |
-| **Sin carpetas** (No folders) | Every file at the top. |
+| **Channels** (the default) | One folder per channel: `Anthropic/…`, `Another channel/…`. Videos without a channel (files, recordings) go to `No channel`. |
+| **Collections** | One folder per collection of yours. A video in several goes to the first one; one in none goes to `No collection`. |
+| **Playlists** | One folder per imported playlist; the rest go to `No playlist`. |
+| **No folders** | Every file at the top. |
 
 Only the groups the chosen videos belong to show up (no playlists, no **Playlists**). Categories aren't an option: a video usually has several, and no file is repeated. The API takes `"layout": "flat|channel|collection|playlist|folder"` (flat by default) and, with `folder`, the folder's name in `"folder"`.
 
 A batch converts several videos at once (up to six, half of your processor's threads), and each file goes into the `.zip` as soon as it's ready, so the disk only holds the `.zip` and not a loose copy of each file too. If you cancel, what had been made is deleted.
 
-Progress shows in the **Cola** panel, in the **Exportar** section, and the download starts on its own when it finishes in the tab that requested it. If you closed it, the file stays in the panel with **Descargar** (Download) as long as the server keeps running. Its copy on the server is deleted when you remove it from the panel (or **Limpiar**, Clear) and, if you don't, after 24 hours; you can also delete them in [Storage](../storage/). Saved to a folder, nothing is left on the server.
+Progress shows in the **Queue** panel, in the **Exports** section, and the download starts on its own when it finishes in the tab that requested it. If you closed it, the file stays in the panel with **Download** as long as the server keeps running. Its copy on the server is deleted when you remove it from the panel (or **Clear finished**) and, if you don't, after 24 hours; you can also delete them in [Storage](../storage/). Saved to a folder, nothing is left on the server.
 
 ## If the video isn't ready yet
 
@@ -87,12 +87,12 @@ The dialog tells you before exporting what it will have to wait for:
 - **Translated content** (video or audio) waits for dubbing to finish. If the video wasn't in the queue, it is added automatically; meanwhile the panel shows how far dubbing has got.
 - **Subtitles and the TXT files** only wait for the full transcription, not dubbing. **The summary** is also made if it's missing.
 - **A video that hasn't been downloaded** is downloaded first.
-- **A video that is only transcribed** has no translation or voice: the translated options are skipped for it, and if nothing else was checked it goes to `omitidos.txt`.
+- **A video that is only transcribed** has no translation or voice: the translated options are skipped for it, and if nothing else was checked it goes to `skipped.txt`.
 - **A video of which only the audio was downloaded**: if you ask for a video (original or translated), the full video is downloaded first.
 
-If one video of a batch can't be exported (for example, it was removed from YouTube and has no copy on your computer), it is skipped and the rest continue: the `.zip` includes `omitidos.txt` with each skipped video and the reason, and the panel says how many were left out. Only when it's a single video, or none could be exported, does the export end in an error, with the reason in plain words.
+If one video of a batch can't be exported (for example, it was removed from YouTube and has no copy on your computer), it is skipped and the rest continue: the `.zip` includes `skipped.txt` with each skipped video and the reason, and the panel says how many were left out. Only when it's a single video, or none could be exported, does the export end in an error, with the reason in plain words.
 
-You can cancel an export in progress from the Queue panel with **Cancelar** (Cancel).
+You can cancel an export in progress from the Queue panel with **Cancel**.
 
 <Aside>
 The export code is in `vt/exporter.py`. You can also request it through the [API](../../integrations/api/).

@@ -1,21 +1,21 @@
-"""Silenciar las otras aplicaciones mientras se graba una ventana (Windows).
+"""Mute the other applications while a window is being recorded (Windows).
 
-En Windows 10 el navegador no puede grabar solo el sonido de una ventana: trae el de todo el
-equipo (la captura por proceso llegó con la compilación 20348, Windows 11). Con la preferencia
-«Silenciar las otras apps al grabar una ventana» (apagada por defecto), mientras dura la
-grabación se silencian las sesiones de audio de todas las aplicaciones menos la de la ventana
-elegida, y al terminar se les devuelve el sonido.
+On Windows 10 the browser cannot record the sound of a single window: it brings the sound of the whole
+computer (per-process capture arrived with build 20348, Windows 11). With the preference
+"Mute other apps when recording a window" (off by default), while the recording lasts the audio
+sessions of every application except the one of the chosen window are muted, and when it ends
+they get their sound back.
 
-Solo se tocan las sesiones que estaban con sonido, y solo esas se restauran: lo que la persona
-ya tenía silenciado sigue así. La lista se guarda en disco (`muted.json`) para restaurarla al
-arrancar si Translay se cerró de golpe en medio de una grabación.
+Only the sessions that had sound are touched, and only those are restored: what the person
+had already muted stays that way. The list is saved to disk (`muted.json`) to restore it at
+startup if Translay closed abruptly in the middle of a recording.
 
-Core Audio por ctypes (sin dependencias): IMMDeviceEnumerator → cada salida activa →
-IAudioSessionManager2 → sus sesiones (IAudioSessionControl2: proceso) → ISimpleAudioVolume
-(SetMute). La ventana se conoce por la etiqueta de la pista que da Chrome («window:<HWND>:0»):
-se mantienen con sonido las sesiones del mismo programa que la ventana (el audio de un navegador
-sale de otro proceso suyo, con el mismo ejecutable). Sin una ventana reconocible no se silencia
-nada: es mejor grabar de más que dejar mudo lo que se quería grabar.
+Core Audio through ctypes (no dependencies): IMMDeviceEnumerator → each active output →
+IAudioSessionManager2 → its sessions (IAudioSessionControl2: process) → ISimpleAudioVolume
+(SetMute). The window is known by the track label that Chrome gives ("window:<HWND>:0"):
+the sessions of the same program as the window keep their sound (a browser's audio
+comes out of another of its processes, with the same executable). Without a recognizable window
+nothing is muted: it is better to record too much than to leave mute what was meant to be recorded.
 """
 
 import ctypes
@@ -52,7 +52,7 @@ PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 def _call(obj, index: int, *args, argtypes=()):
-    """Método `index` de la tabla virtual de una interfaz COM (IUnknown: 0..2)."""
+    """Method `index` of a COM interface's virtual table (IUnknown: 0..2)."""
     vtbl = ctypes.cast(obj, POINTER(POINTER(c_void_p))).contents
     fn = ctypes.WINFUNCTYPE(ctypes.HRESULT, c_void_p, *argtypes)(vtbl[index])
     return fn(obj, *args)
@@ -71,7 +71,7 @@ def _qi(obj, iid: str):
 
 
 def exe_of(pid: int) -> str:
-    """Nombre del ejecutable de un proceso, en minúsculas («chrome.exe»), o «» si no se puede saber."""
+    """Name of a process's executable, lowercase ("chrome.exe"), or "" if it cannot be found out."""
     if not AVAILABLE or not pid:
         return ""
     k32 = ctypes.windll.kernel32
@@ -89,8 +89,8 @@ def exe_of(pid: int) -> str:
 
 
 def window_exe(label: str) -> str:
-    """El programa de la ventana que graba Chrome, por la etiqueta de su pista («window:<HWND>:0»).
-    Las apps de la tienda dibujan dentro de ApplicationFrameHost: se busca la ventana hija de la app."""
+    """The program of the window Chrome is recording, from its track label ("window:<HWND>:0").
+    Store apps draw inside ApplicationFrameHost: the app's child window is looked up."""
     m = LABEL_RE.match(label or "")
     if not AVAILABLE or not m:
         return ""
@@ -119,7 +119,7 @@ def window_exe(label: str) -> str:
 
 
 def _sessions():
-    """(pid, ISimpleAudioVolume) de cada sesión de audio de cada salida activa. Quien llama libera."""
+    """(pid, ISimpleAudioVolume) of every audio session of every active output. The caller releases them."""
     out = []
     enum = c_void_p()
     ctypes.oledll.ole32.CoCreateInstance(byref(GUID(CLSID_MMDeviceEnumerator)), None, CLSCTX_ALL,
@@ -174,7 +174,7 @@ def _set_mute(vol, on: bool):
 
 
 def _with_com(fn):
-    # S_OK o S_FALSE (ya iniciado igual): cada uno pide su CoUninitialize; otro modo en el hilo: se usa ese
+    # S_OK or S_FALSE (already initialized likewise): each needs its CoUninitialize; other mode on the thread: use it
     started = ctypes.windll.ole32.CoInitializeEx(None, 0) in (0, 1)  # COINIT_MULTITHREADED
     try:
         return fn()
@@ -184,14 +184,14 @@ def _with_com(fn):
 
 
 class AppMute:
-    """Una sola grabación silencia a la vez. `state` guarda [pid, exe] de lo silenciado por Translay."""
+    """Only one recording mutes at a time. `state` holds [pid, exe] of what Translay muted."""
 
     def __init__(self, state: Path):
         self.state = state
-        self.owner = None  # quién lo pidió (la sesión de la pestaña que graba)
+        self.owner = None  # who asked for it (the session of the tab that records)
 
     def mute_others(self, label: str, owner) -> dict:
-        """Silencia todo menos el programa de la ventana. {"muted": n, "keep": exe} o {"error": motivo}."""
+        """Mutes everything except the window's program. {"muted": n, "keep": exe} or {"error": reason}."""
         if not AVAILABLE:
             return {"error": "unsupported"}
         keep = window_exe(label)
@@ -205,7 +205,7 @@ class AppMute:
                 done = []
                 for pid, vol in _sessions():
                     try:
-                        if pid != own_pid and exe_of(pid) != keep and not _get_mute(vol):  # 0: sonidos del sistema
+                        if pid != own_pid and exe_of(pid) != keep and not _get_mute(vol):  # 0: system sounds
                             _set_mute(vol, True)
                             done.append([pid, exe_of(pid)])
                     except OSError:
@@ -220,7 +220,7 @@ class AppMute:
         return {"muted": len(done), "keep": keep}
 
     def restore(self, owner=None) -> int:
-        """Devuelve el sonido a lo que Translay silenció (de quien lo pidió, o todo si owner es None)."""
+        """Gives the sound back to what Translay muted (by whoever asked, or all of it if owner is None)."""
         if not AVAILABLE:
             return 0
         with _lock:

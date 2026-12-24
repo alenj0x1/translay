@@ -28,7 +28,7 @@ A delivery that does not get a 2xx response is retried after {ev.retries.map((s)
 ```python
 from . import events
 
-events.emit("video.procesado", vault.id, video=vid, title=title)  # name and library go by position
+events.emit("video.processed", vault.id, video=vid, title=title)  # name and library go by position
 ```
 
-First add it to `CATALOG` in `vt/events.py` with its description: that way it shows up to pick in Settings → **Acceso y API** (Access and API) → Webhooks, in `GET /api/v1/events` and on this page.
+First add it to `CATALOG` in `vt/events.py` with its description: that way it shows up to pick in Settings → **Access and API** → Webhooks, in `GET /api/v1/events` and on this page.

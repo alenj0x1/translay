@@ -1,4 +1,4 @@
-"""Pasada final: personas reagrupadas, traducción revisada y texto que llega a la voz."""
+"""Final pass: people regrouped, translation reviewed and text that reaches the voice."""
 
 import numpy as np
 
@@ -24,15 +24,15 @@ def test_recluster_finds_each_person_and_absorbs_a_tiny_group():
     centers = [c / np.linalg.norm(c) * 3 for c in centers]
     E, truth = _voices(rng, centers, [40, 30, 25])
     dur = np.full(len(E), 4.0)
-    dur[-1] = 1.0  # una frase sola no basta para ser persona (MIN_PERSON_S)
+    dur[-1] = 1.0  # a single sentence isn't enough to be a person (MIN_PERSON_S)
     lab = recluster(E, dur)
     assert len(set(lab)) == 3
-    for k in range(3):  # cada persona real queda en un solo grupo
+    for k in range(3):  # each real person ends up in a single group
         assert len(set(lab[truth == k])) == 1
 
 
 def test_recluster_keeps_an_interviewer_who_only_asks():
-    # 50 frases largas de quien responde y 4 preguntas cortas (12 s en total) de quien entrevista
+    # 50 long sentences from whoever answers and 4 short questions (12 s in total) from whoever interviews
     rng = np.random.default_rng(2)
     centers = [rng.normal(0, 1, 64) for _ in range(2)]
     centers = [c / np.linalg.norm(c) * 3 for c in centers]
@@ -50,7 +50,7 @@ def test_recluster_keeps_one_speaker_as_one():
 
 
 def _two_mics(rng, offset=3.0, n=40):
-    """Una persona: n frases con un micrófono y n con otro (su huella se corre en una dirección fija)."""
+    """One person: n sentences with one microphone and n with another (their voiceprint shifts in a fixed direction)."""
     c = rng.normal(0, 1, 64)
     c = c / np.linalg.norm(c) * 3
     o = rng.normal(0, 1, 64)
@@ -60,17 +60,17 @@ def _two_mics(rng, offset=3.0, n=40):
 
 
 def test_one_person_on_another_microphone_stays_one():
-    """La misma voz en dos tramos con otro micrófono queda en dos grupos (se parecen 0,66 en promedio de centroides,
-    pero sus frases solo 0,41 entre sí); como no se alternan nunca, la segunda unión las junta."""
+    """The same voice in two stretches with another microphone ends up in two groups (they are 0.66 alike on average of
+    centroids, but their sentences only 0.41 among themselves); since they never alternate, the second merge joins them."""
     rng = np.random.default_rng(3)
     E, _, _ = _two_mics(rng)
     starts, dur = np.arange(len(E)) * 8.0, np.full(len(E), 5.0)
-    assert len(set(recluster(E, dur))) == 2  # sin los tiempos: dos personas
+    assert len(set(recluster(E, dur))) == 2  # without the timings: two people
     assert set(recluster(E, dur, starts=starts)) == {0}
 
 
 def test_two_similar_people_who_take_turns_are_never_merged():
-    """Las mismas dos huellas, pero alternándose como en una conversación: siguen siendo dos personas."""
+    """The same two voiceprints, but alternating as in a conversation: they are still two people."""
     rng = np.random.default_rng(3)
     _, a, b = _two_mics(rng)
     E = np.array([(a if i % 2 else b) + rng.normal(0, 0.35, 64) for i in range(80)])
@@ -84,15 +84,15 @@ def test_mixing_in_time_ignores_a_few_stray_sentences():
     apart = np.array([0] * 10 + [1] * 10)
     assert mixed(apart, starts, dur, 0, 1) == 0
     stray = apart.copy()
-    stray[3] = 1  # una frase del primer tramo quedó en el segundo grupo
+    stray[3] = 1  # a sentence from the first stretch ended up in the second group
     assert mixed(stray, starts, dur, 0, 1) < 0.15
     turns = np.array([0, 1] * 10)
     assert mixed(turns, starts, dur, 0, 1) > 0.8
 
 
 def test_merged_people_keep_their_names_and_chosen_voices():
-    """El grupo 1 se unió al 0 (la misma persona con otro micrófono): su nombre y su voz elegida pasan al 0, que no
-    tenía, y quien usaba «la voz de 1» usa ahora la de 0. El 2 no se toca."""
+    """Group 1 was merged into 0 (the same person with another microphone): their name and chosen voice move to 0, which
+    didn't have them, and whoever used "1's voice" now uses 0's. 2 isn't touched."""
     from vt.finish import carry_choices
 
     class Tr:
@@ -100,37 +100,37 @@ def test_merged_people_keep_their_names_and_chosen_voices():
         segments = []
 
     tr = Tr()
-    share = {(0, 0): 300.0, (0, 1): 40.0, (1, 2): 200.0}  # el grupo nuevo 0 tiene a 0 y a 1; el 1, a 2
+    share = {(0, 0): 300.0, (0, 1): 40.0, (1, 2): 200.0}  # the new group 0 has 0 and 1; group 1 has 2
     moved, revoiced = carry_choices(tr, share, {0: 0, 1: 2})
     assert moved == {1: 0}
     assert tr.data["speaker_names"] == {"0": "Marvin", "2": "Ana"}
     assert tr.data["voice_map"] == {"0": "p:narrador", "2": "0"}
-    assert revoiced == {0, 1, 2}  # 0 y 2 suenan distinto ahora; 1 ya no existe
+    assert revoiced == {0, 1, 2}  # 0 and 2 sound different now; 1 no longer exists
 
 
 def test_final_pass_moves_only_the_sentences_of_the_other_microphone(tmp_path):
-    """Con dos personas que se alternan y una de ellas que cambia de micrófono a la mitad: tras reagrupar, cambian de
-    persona solo las frases del tramo con el otro micrófono, y conservan el número que ya tenían las demás."""
+    """With two people who alternate and one of them switching microphones halfway: after regrouping, only the
+    sentences of the stretch with the other microphone change person, and the others keep the number they had."""
     from vt.dub import VideoVoices
     from vt.finish import regroup
     from vt.speakers import SR
 
     rng = np.random.default_rng(5)
-    E1, _, _ = _two_mics(rng, n=20)  # persona A: 20 frases con un micrófono y 20 con otro
+    E1, _, _ = _two_mics(rng, n=20)  # person A: 20 sentences with one microphone and 20 with another
     b = rng.normal(0, 1, 64)
-    EB = np.array([b + rng.normal(0, 0.12, 64) for _ in range(40)])  # persona B
+    EB = np.array([b + rng.normal(0, 0.12, 64) for _ in range(40)])  # person B
     EB /= np.linalg.norm(EB, axis=1, keepdims=True)
     segs, prints = [], []
-    for i in range(80):  # A y B se alternan
+    for i in range(80):  # A and B alternate
         e = E1[i // 2] if i % 2 == 0 else EB[i // 2]
         a_mic2 = i % 2 == 0 and i // 2 >= 20
         segs.append({"id": i + 1, "start": i * 4.0, "end": i * 4.0 + 3.0, "text": "x",
-                     "speaker": (2 if a_mic2 else 0) if i % 2 == 0 else 1,  # en línea, A con el otro micrófono = 2
+                     "speaker": (2 if a_mic2 else 0) if i % 2 == 0 else 1,  # online, A with the other microphone = 2
                      "dub": {"voice": None, "text": "y"}})
         segs[-1]["dub"]["voice"] = segs[-1]["speaker"]
         prints.append(e)
     audio = np.zeros(int(81 * 4 * SR), np.float32)
-    for i, s in enumerate(segs):  # cada frase lleva su número en la primera muestra, para la huella falsa
+    for i, s in enumerate(segs):  # each sentence carries its number in the first sample, for the fake voiceprint
         audio[int(s["start"] * SR)] = (i + 1) / 1000
 
     class Emb:
@@ -148,8 +148,8 @@ def test_final_pass_moves_only_the_sentences_of_the_other_microphone(tmp_path):
     assert sorted(res["changed"]) == [s["id"] for s in segs if s["id"] % 2 == 1 and s["id"] > 40]
     assert {s["speaker"] for s in segs} == {0, 1}
     assert Tr.data["speaker_names"] == {"0": "Marvin"} and Tr.data["voice_map"] == {"0": "p:otra"}
-    # todas las frases de A quedan para doblar de nuevo (fit._redub compara dub["voice"] con la persona): las que
-    # cambiaron de número y también las que no, porque ahora usan la voz elegida para 2; las de B no se tocan
+    # all of A's sentences are left to be dubbed again (fit._redub compares dub["voice"] with the person): the ones
+    # that changed number and also the ones that didn't, because they now use the voice chosen for 2; B's aren't touched
     assert all(s["dub"]["voice"] != 0 for s in segs if s["speaker"] == 0)
     assert all(s["dub"]["voice"] == 1 for s in segs if s["speaker"] == 1)
 
@@ -178,8 +178,9 @@ def test_voice_text_has_no_formatting_marks():
 
 
 def test_final_pass_gives_the_gpu_back_between_slices(monkeypatch):
-    """La pasada final de un video ya hecho no retiene la GPU: pide al agente en turnos de SLICE_S y, entre turno y
-    turno, el FairLock deja pasar a la cola (una frase del video en curso esperó 86 min cuando no había turnos)."""
+    """The final pass of an already finished video doesn't hold on to the GPU: it asks the agent in turns of SLICE_S and,
+    between turns, the FairLock lets the queue through (a sentence of the video in progress waited 86 min when there
+    were no turns)."""
     import threading
     import time
 
@@ -213,7 +214,7 @@ def test_final_pass_gives_the_gpu_back_between_slices(monkeypatch):
     queue_done = threading.Event()
 
     def queue():
-        time.sleep(0.03)  # la cola pide la GPU cuando la pasada ya empezó
+        time.sleep(0.03)  # the queue asks for the GPU when the pass has already started
         res.run(("asr",), lambda: order.append("queue"))
         queue_done.set()
 
@@ -222,12 +223,12 @@ def test_final_pass_gives_the_gpu_back_between_slices(monkeypatch):
     got = f._ask("v", [f"p{i}" for i in range(12)], {}, lambda: False)
     queue_done.wait(2)
     assert got == [f"P{i}" for i in range(12)]
-    assert "queue" in order and order.index("queue") < len(order) - 1  # entró antes de que terminara la pasada
+    assert "queue" in order and order.index("queue") < len(order) - 1  # got in before the pass finished
 
 
 def test_final_pass_waits_while_the_queue_processes_another_video():
-    """Turnarse no alcanza (la primera voz de un video nuevo llegaba a los 3 min): mientras la cola procesa otro
-    video, la pasada final espera antes de usar la GPU."""
+    """Taking turns isn't enough (the first voice of a new video arrived at 3 min): while the queue processes another
+    video, the final pass waits before using the GPU."""
     import threading
     import time
 
@@ -242,16 +243,16 @@ def test_final_pass_waits_while_the_queue_processes_another_video():
     t0 = time.monotonic()
     t.start()
     time.sleep(0.3)
-    assert not released  # la cola sigue: la pasada espera
+    assert not released  # the queue goes on: the pass waits
     busy["on"] = False
     t.join(3)
     assert released and released[0] - t0 >= 0.3
-    assert f._wait(cancelled=lambda: True) is None  # cancelar no se queda esperando
+    assert f._wait(cancelled=lambda: True) is None  # canceling doesn't stay waiting
 
 
 def test_saving_retries_while_another_program_has_the_file_open(tmp_path, monkeypatch):
-    """En Windows, reemplazar un archivo que otro programa tiene abierto falla con «Access is denied» por un
-    momento: guardar reintenta en vez de dejar el video con error."""
+    """On Windows, replacing a file that another program has open fails with "Access is denied" for a
+    moment: saving retries instead of leaving the video with an error."""
     import os
 
     from vt import jsonio
@@ -279,8 +280,8 @@ def test_revision_sees_the_next_sentence_and_the_language_variant():
 
 
 def test_a_finished_video_waits_for_its_final_pass_across_restarts(tmp_path):
-    """Un video terminado queda anotado antes de que empiece su pasada final: si la app se cierra antes, al abrirla
-    resume() lo encuentra (antes solo encontraba las que ya habían empezado a reagrupar personas)."""
+    """A finished video is noted before its final pass starts: if the app closes first, resume() finds it when the
+    app opens (before, it only found the ones that had already started regrouping people)."""
     import json
 
     from vt import fit
@@ -319,14 +320,14 @@ def test_a_finished_video_waits_for_its_final_pass_across_restarts(tmp_path):
     f._q = type("Q", (), {"put": lambda self, v: queued.append(v)})()
     f.request("new")
     assert json.loads(trs["new"].path.read_text())["final_pending"] == 1
-    f._pending.clear(), queued.clear()  # la app se cerró antes de empezarla
+    f._pending.clear(), queued.clear()  # the app closed before starting it
     f.resume()
-    assert queued == ["new"]  # ni la terminada ni una vieja de antes de esta versión
+    assert queued == ["new"]  # neither the finished one nor an old one from before this version
 
 
 def test_a_sentence_said_to_the_audience_is_moved_to_plural():
-    """«If you're watching this» en un en vivo: el paso de trato pregunta a quién le habla y, si es a varios, la pasa a
-    plural; la que le habla a una persona queda igual y ninguna se pregunta dos veces."""
+    """"If you're watching this" in a live stream: the form-of-address step asks whom it addresses and, if it is
+    several people, makes it plural; one that speaks to a single person stays the same and none is asked about twice."""
     import threading
 
     from vt import fit
@@ -359,26 +360,26 @@ def test_a_sentence_said_to_the_audience_is_moved_to_plural():
     assert f._address("v", tr, {}, lambda: False) == 1
     assert tr.segments[0]["translation"].startswith("Pero si están viendo")
     assert tr.segments[1]["translation"] == "Me alegro de conocerte, Michael."
-    assert asked == [1, 1]  # solo se pregunta por la que puede ser al público
-    assert f._address("v", tr, {}, lambda: False) == 0 and asked == [1, 1]  # ya preguntada
+    assert asked == [1, 1]  # it only asks about the one that may be to the audience
+    assert f._address("v", tr, {}, lambda: False) == 0 and asked == [1, 1]  # already asked
 
 
 def test_a_slow_speaker_gets_a_slower_dub_up_to_what_they_speak():
-    """La voz se pide más pausada cuando a la frase le sobra tiempo (hasta ×1,45), nunca más allá de lo que habla la
-    persona ni del espacio; si no cabe, más rápida."""
+    """The voice is requested at a calmer pace when the sentence has time to spare (up to ×1.45), never beyond what the
+    person speaks or the slot; if it doesn't fit, faster."""
     from vt.tts_worker import pick_duration
 
     p = {"max_duration": 12.0, "max_speedup": 1.2, "max_slowdown": 1.45}
-    assert pick_duration(5.6, {**p, "speech": 11.5}) == 5.6 * 1.45  # habla lento: 8,1 s en vez de 5,6
-    assert pick_duration(5.6, {**p, "speech": 6.5}) == 6.5  # hasta lo que habla, no la pausa que sigue
-    assert pick_duration(5.6, {**p, "speech": 5.7}) is None  # ya cabe justo: a su ritmo
-    assert pick_duration(14.0, p) == 12.0  # no cabe: más rápida
-    assert pick_duration(5.6, {"max_duration": 12.0}) is None  # sin max_slowdown, a su ritmo
+    assert pick_duration(5.6, {**p, "speech": 11.5}) == 5.6 * 1.45  # speaks slowly: 8.1 s instead of 5.6
+    assert pick_duration(5.6, {**p, "speech": 6.5}) == 6.5  # up to what they speak, not the pause that follows
+    assert pick_duration(5.6, {**p, "speech": 5.7}) is None  # already fits exactly: at its own pace
+    assert pick_duration(14.0, p) == 12.0  # doesn't fit: faster
+    assert pick_duration(5.6, {"max_duration": 12.0}) is None  # without max_slowdown, at its own pace
 
 
 def test_moving_to_plural_never_changes_who_does_what():
-    """La reescritura a plural solo puede cambiar lo que le habla al oyente: «estaba creando… me resultaba» pasado a
-    «estaban creando… les resultaba» cambiaba quién hace qué y se descarta. Y «you know» no es hablarle a alguien."""
+    """The rewrite to plural can only change what addresses the listener: «estaba creando… me resultaba» turned into
+    «estaban creando… les resultaba» changed who does what and is discarded. And "you know" isn't addressing someone."""
     from vt import revise
 
     assert revise.plural_only("Pero si estás viendo esto, es en vivo.", "Pero si están viendo esto, es en vivo.")
@@ -394,8 +395,8 @@ def test_moving_to_plural_never_changes_who_does_what():
 
 
 def test_only_what_is_clearly_said_to_several_people_can_move_to_plural():
-    """El «you» general de quien explica algo queda en «tú» aunque el modelo diga GROUP: pasarlo a plural dejaba a la
-    misma persona entre «tú» y «ustedes»."""
+    """The general "you" of someone explaining something stays as «tú» even if the model says GROUP: making it plural
+    left the same person switching between «tú» and «ustedes»."""
     from vt.revise import several
 
     for t in ["When you guys bought Mosaic, it was a surprise.", "For those of you who are new, welcome.",
@@ -437,7 +438,7 @@ def test_a_sentence_said_to_several_people_moves_to_plural_without_asking_who():
     assert f._address("v", tr, {}, lambda: False) == 1
     assert tr.segments[0]["translation"] == "¿Qué piensan si tienen experiencia?"
     assert tr.segments[1]["translation"] == "Si quieres más funciones, crea otra clase."
-    assert kinds == [200]  # nada que preguntar: el inglés ya lo dice
+    assert kinds == [200]  # nothing to ask: the English already says it
 
 
 def test_a_voice_without_an_estimate_speaks_at_its_own_pace():
@@ -447,8 +448,8 @@ def test_a_voice_without_an_estimate_speaks_at_its_own_pace():
 
 
 def test_a_sentence_you_edit_while_the_final_pass_runs_is_never_overwritten():
-    """La pasada final tarda minutos: si editas una frase mientras el modelo la revisa o la pasa a plural, queda la
-    tuya (antes la respuesta del modelo, hecha sobre el texto viejo, la pisaba)."""
+    """The final pass takes minutes: if you edit a sentence while the model reviews it or makes it plural, yours
+    stays (before, the model's answer, made on the old text, overwrote it)."""
     import threading
 
     from vt import fit
@@ -466,7 +467,7 @@ def test_a_sentence_you_edit_while_the_final_pass_runs_is_never_overwritten():
     def ask(vid, prompts, plan, cancelled, **kw):
         if kw["max_tokens"] == 4:
             return ["GROUP"]
-        tr.segments[0].update(translation="Si estás mirando esto, suscríbete ya.", manual=True)  # la editas ahora
+        tr.segments[0].update(translation="Si estás mirando esto, suscríbete ya.", manual=True)  # you edit it now
         return ["Si están viendo esto, suscríbanse."]
 
     f = fit.Fitter.__new__(fit.Fitter)
@@ -488,7 +489,7 @@ def test_spilled_counts_what_only_the_next_sentence_says():
     draft = "ambas compañías comenzaron al mismo tiempo"
     nxt = "se enfocaron en la nube, pero Databricks es abierto y nunca tuvo un formato propietario"
     assert revise.spilled(draft + " y se enfocaron en la nube, pero Databricks es abierto", draft, nxt) >= 3
-    # corregir palabras dentro de la frase no es pasarse a la siguiente
+    # fixing words inside the sentence isn't moving on to the next one
     assert revise.spilled("las dos empresas empezaron a la vez", draft, nxt) == 0
 
 
@@ -515,5 +516,5 @@ def test_the_revision_does_not_show_a_cut_sentence_what_comes_next():
     f = fit.Fitter.__new__(fit.Fitter)
     f._ask, f.notify = ask, lambda m: None
     f._revise("local_1", Tr(), {}, lambda: False)
-    assert "Next sentence" not in seen[0]  # cortada: con la siguiente a la vista, la terminaba con ella
+    assert "Next sentence" not in seen[0]  # cut off: with the next one in sight, it finished it with that
     assert "Next sentence (context only, do not translate it): Databricks is open." in seen[1]

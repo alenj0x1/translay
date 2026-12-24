@@ -1,4 +1,4 @@
-"""Pruebas sin GPU de la detección de hardware (vt/hardware.py).
+"""GPU-free tests of hardware detection (vt/hardware.py).
 
     python -m pytest tests/test_hardware.py
 """
@@ -57,7 +57,7 @@ def test_nvidia_smi_parsing(monkeypatch):
                   "vram_free_mb": 3584, "driver": "552.22", "compute_cap": "7.5", "util": 0, "temp_c": 61}]
 
 
-# ------------------------------------------------------------------ memoria unificada (DGX Spark / GB10)
+# ------------------------------------------------------------------ unified memory (DGX Spark / GB10)
 SPARK_GPU = {"index": 0, "name": "NVIDIA GB10", "vram_total_mb": None, "vram_used_mb": None,
              "vram_free_mb": None, "driver": "580.173.02", "compute_cap": "12.1", "util": 0}
 
@@ -85,7 +85,7 @@ def test_unified_memory_respects_container_limit(monkeypatch):
 
 
 def test_discrete_gpus_unchanged(monkeypatch):
-    """Una GPU con VRAM propia no se toca, aunque el driver diga ATS (p. ej. GH200)."""
+    """A GPU with its own VRAM isn't touched, even if the driver says ATS (e.g. GH200)."""
     monkeypatch.delenv("TRANSLAY_EMULATE", raising=False)
     monkeypatch.delenv("TRANSLAY_UNIFIED_MEMORY", raising=False)
     monkeypatch.setattr(hardware, "gpus", lambda max_age=5.0: [FAKE_GPU])
@@ -110,19 +110,19 @@ def test_unified_memory_override(monkeypatch):
 
 
 def test_unified_memory_profiles(monkeypatch):
-    """Con la memoria detectada, la GB10 deja de verse «sin GPU» y el automático elige la máxima calidad."""
+    """With the memory detected, the GB10 stops looking like "no GPU" and automatic picks the maximum quality."""
     from vt import profiles
 
     _spark(monkeypatch)
     hw = hardware.detect()
     assert profiles.effective(hw)["gpu"] is True
-    assert profiles.recommend(hw) == "calidad"
-    calidad = next(r for r in profiles.evaluate(hw) if r["id"] == "calidad")
-    assert calidad["state"] == "bien" and not calidad["notes"]
+    assert profiles.recommend(hw) == "quality"
+    quality = next(r for r in profiles.evaluate(hw) if r["id"] == "quality")
+    assert quality["state"] == "good" and not quality["notes"]
 
 
 def test_addressing_mode_query_failure(monkeypatch):
-    """Un driver que no conoce el campo (o falla) no rompe nada: no es memoria unificada."""
+    """A driver that doesn't know the field (or fails) doesn't break anything: it isn't unified memory."""
     class Out:
         returncode = 6
         stdout = "Field \"addressing_mode\" is not a valid field to query.\n"
@@ -137,7 +137,7 @@ def test_addressing_mode_query_failure(monkeypatch):
 
 
 def test_gpu_is_asked_again_when_the_driver_is_busy_at_start(monkeypatch):
-    """nvidia-smi ocupado al arrancar (la GPU al 100 %): se vuelve a preguntar antes de arrancar sin GPU ni voz."""
+    """nvidia-smi busy at startup (the GPU at 100%): it is asked again before starting without a GPU or voice."""
     from vt import hardware
 
     answers = iter([[], [], [{"index": 0, "name": "RTX", "vram_total_mb": 8188}]])
@@ -152,9 +152,9 @@ def test_gpu_is_asked_again_when_the_driver_is_busy_at_start(monkeypatch):
     monkeypatch.setattr(hardware, "_nvidia_smi", lambda: [])
     monkeypatch.setitem(hardware._cache, "gpu", None)
     hw, why = hardware.gpu_at_start(sleep=lambda s: None)
-    assert hw["gpu"] is None and why == "nvidia-smi no respondió"  # queda en el registro
+    assert hw["gpu"] is None and why == "nvidia-smi did not answer"  # it goes into the log
 
-    monkeypatch.setattr(hardware.shutil, "which", lambda name: None)  # sin driver NVIDIA: sin esperas
+    monkeypatch.setattr(hardware.shutil, "which", lambda name: None)  # no NVIDIA driver: no waits
     monkeypatch.setitem(hardware._cache, "gpu", None)
     hw, why = hardware.gpu_at_start(sleep=lambda s: 1 / 0)
-    assert hw["gpu"] is None and why == ""  # sin comparar la memoria libre: cambia de un instante a otro
+    assert hw["gpu"] is None and why == ""  # without comparing free memory: it changes from one instant to the next

@@ -1,0 +1,17 @@
+---
+// A screenshot of the app in the page's language and in both modes (src/assets/screenshots/<lang>/<name>.webp and
+// <name>-light.webp): the page shows the one that matches its theme. If the light version is missing, the dark one
+// serves for both.
+//   <Screenshot name="player" alt="…" />
+import { Image } from "astro:assets";
+
+interface Props { name: string; alt: string; width?: number; light?: boolean }
+const { name, alt, width, light: only = false } = Astro.props;
+const lang = Astro.currentLocale === "es" ? "es" : "en";
+const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/screenshots/*/*.webp", { eager: true });
+const dark = only ? undefined : shots[`../assets/screenshots/${lang}/${name}.webp`]?.default;
+const light = shots[`../assets/screenshots/${lang}/${name}-light.webp`]?.default;
+if (!dark && !light) throw new Error(`Screenshot: src/assets/screenshots/${lang}/${name}.webp doesn't exist`);
+---
+{dark && <Image class:list={["shot", { "shot-dark": !!light }]} src={dark} alt={alt} width={width} />}
+{light && <Image class:list={["shot", { "shot-light": !!dark }]} src={light} alt={alt} width={width} />}

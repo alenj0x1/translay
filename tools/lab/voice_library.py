@@ -1,16 +1,16 @@
-"""Arma una biblioteca de Translay con lo que dejó tools/lab/dub_quality.py, para comparar motores viendo los videos.
+"""Builds a Translay library with what tools/lab/dub_quality.py left, to compare engines by watching the videos.
 
-Cada muestra queda una vez por motor («OmniVoice · Curso», «Qwen3-TTS · Curso») en una colección, con el video, el texto
-de las dos lenguas y la voz de cada frase. Es una carpeta aparte: no toca la biblioteca de nadie.
+Each sample appears once per engine («OmniVoice · Course», «Qwen3-TTS · Course») in a collection, with the video, the
+text in both languages and each sentence's voice. It is a separate folder: it does not touch anyone's library.
 
   python tools/lab/voice_library.py --results data/labs/voice_real --samples samples --out data/labs/voice_library
   python run.py --no-browser --port 8812 --data-dir data/labs/voice_library --device cpu --voice omnivoice --translator opus-big
 
---source muestra=video.mp4@inicio toma la imagen de ese tramo del video original (las muestras pueden traer solo audio).
---whole Título=datos/id=video.mp4 suma un video ya procesado, con su doblaje, desde otra carpeta de datos (la biblioteca
-de alguien, o una corrida de final_speed.py): así se ven lado a lado el doblaje de antes y el de la pasada final. Con
-@N toma solo las primeras N frases (id@250). Lee de esa carpeta sin tocarla.
-Se puede repetir a medida que terminan más muestras: rehace las que cambiaron y conserva el resto.
+--source sample=video.mp4@start takes the image from that stretch of the original video (samples may carry only audio).
+--whole Title=data/id=video.mp4 adds an already processed video, with its dubbing, from another data folder (someone's
+library, or a final_speed.py run): this way the earlier dubbing and the final pass's one are seen side by side. With
+@N it takes only the first N sentences (id@250). It reads from that folder without touching it.
+It can be repeated as more samples finish: it rebuilds those that changed and keeps the rest.
 """
 
 import argparse
@@ -33,7 +33,7 @@ def ffmpeg(*args):
 
 
 def clip(sample: str, samples: Path, sources: dict, dest: Path):
-    """La muestra con su imagen: la del tramo original si se indicó, con el audio de la muestra."""
+    """The sample with its image: that of the original stretch if given, with the sample's audio."""
     own = samples / f"{sample}.mp4"
     if sample not in sources:
         shutil.copyfile(own, dest)
@@ -45,21 +45,21 @@ def clip(sample: str, samples: Path, sources: dict, dest: Path):
 
 
 def seconds(media: Path) -> float:
-    """Lo que dura el video entero, que puede pasar de lo que dura su audio."""
+    """How long the whole video lasts, which can exceed how long its audio lasts."""
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(media)],
                        capture_output=True, text=True, check=True)
     return round(float(r.stdout), 2)
 
 
 def add(out: Path, vid: str, title: str, engine: str, meta: dict, src: Path, media: Path):
-    """Copia un resultado: el video, su miniatura, la transcripción y la voz de cada frase. Devuelve su ficha."""
+    """Copies a result: the video, its thumbnail, the transcript and each sentence's voice. Returns its record."""
     lib, audio = out / "library", out / "audio" / vid
     shutil.copyfile(media, lib / f"{vid}.mp4")
     ffmpeg("-ss", min(4, meta["duration"] / 2), "-i", media, "-frames:v", 1, "-vf", "scale=640:-2", lib / f"{vid}.jpg")
     shutil.rmtree(audio, ignore_errors=True)
     audio.mkdir(parents=True)
     segments, duration = [], seconds(media)
-    for i, f in enumerate(meta["frases"]):
+    for i, f in enumerate(meta["sentences"]):
         name = f"{i + 1}.es.wav"
         shutil.copyfile(src / f["dub"], audio / name)
         segments.append({"id": i + 1, "start": f["start"], "end": f["end"], "text": f["text"], "translation": f["es"],
@@ -76,7 +76,7 @@ def add(out: Path, vid: str, title: str, engine: str, meta: dict, src: Path, med
 
 
 def whole(out: Path, vid: str, title: str, data: Path, src_id: str, limit: int, media: Path):
-    """Un video entero (o sus primeras frases) tal como quedó en otra carpeta de datos."""
+    """A whole video (or its first sentences) just as it was left in another data folder."""
     tr = json.loads((data / "transcripts" / f"{src_id}.json").read_text(encoding="utf-8"))
     segs = sorted(tr["segments"], key=lambda x: x["start"])
     dest = out / "library" / f"{vid}.mp4"
@@ -86,7 +86,7 @@ def whole(out: Path, vid: str, title: str, data: Path, src_id: str, limit: int, 
         ffmpeg("-i", media, "-t", round(segs[-1]["end"] + 2, 2), "-c", "copy", "-movflags", "+faststart", dest)
     else:
         try:
-            dest.hardlink_to(media)  # mismo disco: no ocupa lugar
+            dest.hardlink_to(media)  # same disk: takes no space
         except OSError:
             shutil.copyfile(media, dest)
     ffmpeg("-ss", 30, "-i", dest, "-frames:v", 1, "-vf", "scale=640:-2", out / "library" / f"{vid}.jpg")
@@ -114,12 +114,12 @@ def whole(out: Path, vid: str, title: str, data: Path, src_id: str, limit: int, 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--results", nargs="+", default=[], help="carpetas de resultados de dub_quality.py")
-    p.add_argument("--samples", default=str(ROOT / "samples"), help="carpeta con las muestras (<muestra>.mp4)")
-    p.add_argument("--source", action="append", default=[], help="muestra=video.mp4@inicio (la imagen del original)")
-    p.add_argument("--title", action="append", default=[], help="muestra=Título")
-    p.add_argument("--whole", action="append", default=[], help="Título=datos/id[@frases]=video.mp4")
-    p.add_argument("--name", default="Comparación de voces", help="nombre de la biblioteca y de la colección")
+    p.add_argument("--results", nargs="+", default=[], help="dub_quality.py results folders")
+    p.add_argument("--samples", default=str(ROOT / "samples"), help="folder with the samples (<sample>.mp4)")
+    p.add_argument("--source", action="append", default=[], help="sample=video.mp4@start (the original's image)")
+    p.add_argument("--title", action="append", default=[], help="sample=Title")
+    p.add_argument("--whole", action="append", default=[], help="Title=data/id[@sentences]=video.mp4")
+    p.add_argument("--name", default="Voice comparison", help="name of the library and of the collection")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     out, samples = Path(a.out), Path(a.samples)
@@ -131,7 +131,7 @@ def main():
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"videos": {}, "collections": []}
     found = {}
     for res in map(Path, a.results):
-        for f in res.glob("*/*/frases.json"):
+        for f in res.glob("*/*/sentences.json"):
             found[f.parent.name, f.parent.parent.name] = f
     order = list(titles) + sorted({s for s, _ in found} - set(titles))
     new, items = 0, []
@@ -163,7 +163,7 @@ def main():
             data["videos"][vid] = add(out, vid, f"{label} · {titles.get(sample, sample.capitalize())}", engine,
                                       json.loads(f.read_text(encoding="utf-8")), f.parent, media)
             new += 1
-    # la app los ordena del último agregado al primero: la primera muestra, arriba
+    # the app sorts them from last added to first: the first sample, on top
     now = time.time()
     for n, vid in enumerate(items):
         data["videos"][vid]["added"] = data["videos"][vid]["opened"] = now - n
@@ -171,10 +171,10 @@ def main():
         {"id": "comparacion", "name": a.name, "items": items, "created": now}]
     write_json(path, data)
     write_json(out / "vault.json", {"name": a.name, "color": "#00a5cf", "icon": "flask", "prefs": {}})
-    if not (out / "prefs.json").exists():  # solo para ver: sin rehacer nada al abrir un video
+    if not (out / "prefs.json").exists():  # only for viewing: without redoing anything when opening a video
         write_json(out / "prefs.json", {"welcomed": True, "language": "es", "bg_separate": False, "dub_fit": False,
                                         "summary_mode": "manual", "autoplay_next": False})
-    print(f"{out}: {len(items)} videos ({new} nuevos)")
+    print(f"{out}: {len(items)} videos ({new} new)")
 
 
 if __name__ == "__main__":

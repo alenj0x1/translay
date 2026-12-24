@@ -1,15 +1,15 @@
-"""Cola del resumen: resume los videos de a uno, en segundo plano (vt/summarize.py).
+"""Summary queue: summarizes videos one at a time, in the background (vt/summarize.py).
 
-Se pide desde la vista («Resumir»), la API o al exportar el resumen; con la preferencia
-«Resumir al procesar» en automático, cada video que termina la cola entra solo.
+It is requested from the view («Summarize»), the API or when exporting the summary; with the preference
+«Summarize when processing» on automatic, each video the queue finishes goes in on its own.
 
-El modelo es el de Ajustes › Resumen o, en automático, el que recomienda el equipo
-(`summarize.recommend`). Corre en la GPU si cabe en ella; si en ese momento no hay memoria
-libre, la toma para sí (`Resources.exclusive`) y devuelve los otros modelos al terminar.
-Si no entra en la GPU, corre en la CPU con la mitad de los hilos. La primera vez se
-descarga, con su avance.
+The model is the one in Settings › Summary or, on automatic, the one the computer recommends
+(`summarize.recommend`). It runs on the GPU if it fits there; if at that moment there is no free
+memory, it takes it for itself (`Resources.exclusive`) and gives back the other models when done.
+If it doesn't fit on the GPU, it runs on the CPU with half the threads. The first time it is
+downloaded, with its progress.
 
-Estado de cada video: «en cola», «descargando», «resumiendo» o «error», con `pct`.
+State of each video: «queued», «downloading», «summarizing» or «error», with `pct`.
 """
 
 import threading
@@ -22,10 +22,10 @@ from . import diag
 def reason(e: Exception) -> str:
     s = str(e)
     if "out of memory" in s.lower() or "CUDA failed" in s:
-        return i18n.t("Memoria insuficiente para el modelo de resumen. Elige uno más ligero en Ajustes.")
+        return i18n.t("Not enough memory for the summary model. Pick a lighter one in Settings.")
     if "Connection" in type(e).__name__ or "HTTP" in s or "resolve" in s.lower():
-        return i18n.t("No se pudo descargar el modelo de resumen. Revisa la conexión a internet.")
-    return i18n.t("No se pudo resumir este video.")
+        return i18n.t("Couldn’t download the summary model. Check your internet connection.")
+    return i18n.t("Couldn’t summarize this video.")
 
 
 class Summaries:
@@ -37,7 +37,7 @@ class Summaries:
         self._order: list[str] = []
         self._cond = threading.Condition()
         self._model: summarize.Summarizer | None = None
-        threading.Thread(target=self._loop, daemon=True, name="resumen").start()
+        threading.Thread(target=self._loop, daemon=True, name="summaries").start()
 
     # ------------------------------------------------------------------ API
     def model_key(self) -> str:
@@ -45,7 +45,7 @@ class Summaries:
         return key if key in summarize.MODELS else summarize.recommend(self.hw(), self.limits())
 
     def request(self, vid: str, force: bool = False) -> bool:
-        """Pone un video en la cola del resumen. force: rehacerlo aunque ya tenga."""
+        """Puts a video in the summary queue. force: redo it even if it already has one."""
         tr = self.store.open(vid)
         if not tr.segments:
             return False
@@ -54,14 +54,14 @@ class Summaries:
         with self._cond:
             if vid in self.jobs and self.jobs[vid]["state"] != "error":
                 return True
-            self.jobs[vid] = {"state": "en cola", "pct": 0, "error": "", "force": force}
+            self.jobs[vid] = {"state": "queued", "pct": 0, "error": "", "force": force}
             self._order.append(vid)
             self._cond.notify_all()
         self._send(vid)
         return True
 
     def auto(self, vid: str):
-        """Un video terminó de procesarse: con el resumen automático, entra a la cola."""
+        """A video finished processing: with automatic summaries, it enters the queue."""
         if self.prefs.values.get("summary_mode") == "auto":
             try:
                 self.request(vid)
@@ -71,7 +71,7 @@ class Summaries:
     def cancel(self, vid: str):
         with self._cond:
             j = self.jobs.get(vid)
-            if j and j["state"] in ("en cola", "descargando", "resumiendo"):
+            if j and j["state"] in ("queued", "downloading", "summarizing"):
                 j["cancel"] = True
                 if vid in self._order:
                     self._order.remove(vid)
@@ -86,7 +86,7 @@ class Summaries:
         j = self.jobs.get(vid)
         return j["error"] if j and j["state"] == "error" else ""
 
-    # ---------------------------------------------------------------- bucle
+    # ---------------------------------------------------------------- loop
     def _send(self, vid: str, summary: dict | None = None):
         msg = {"type": "summary_state", "state": self.state(vid)}
         if summary is not None:
@@ -97,7 +97,7 @@ class Summaries:
         while True:
             with self._cond:
                 while not self._order:
-                    # sin nada que resumir: el modelo no se queda ocupando memoria más de un minuto
+                    # nothing to summarize: the model doesn't keep memory occupied for more than a minute
                     if not self._cond.wait(timeout=60 if self._model else None) and self._model and not self._order:
                         self._model.unload()
                         self._model = None
@@ -109,19 +109,19 @@ class Summaries:
                 self._run(vid, job)
             except Exception as e:  # noqa: BLE001
                 
-                diag.exception("resumen")
+                diag.exception("summary")
                 job.update(state="error", error=reason(e))
                 self._send(vid)
-                events.emit("resumen.error", self._vault(vid), video=vid, error=job["error"])
+                events.emit("summary.error", self._vault(vid), video=vid, error=job["error"])
 
     def _vault(self, vid):
         v = self.vaults.of(vid) if self.vaults else None
         return v.id if v else None
 
     def _run_agent(self, vid: str, job: dict):
-        """El resumen completo (vt/digest.py) con el modelo del agente: GPU, gráfica integrada o CPU."""
+        """The complete summary (vt/digest.py) with the agent's model: GPU, integrated graphics or CPU."""
         v = self.library.data["videos"].get(vid) or {}
-        job.update(state="resumiendo", pct=0)
+        job.update(state="summarizing", pct=0)
         self._send(vid)
 
         def progress(done, total):
@@ -139,7 +139,7 @@ class Summaries:
         self.jobs.pop(vid, None)
         self.library.set_field(vid, summarized=True)
         self._send(vid, summary=result)
-        events.emit("resumen.listo", self._vault(vid), video=vid, title=v.get("title") or "",
+        events.emit("summary.ready", self._vault(vid), video=vid, title=v.get("title") or "",
                     points=len(result["points"]), model=result["model"])
 
     def _summarizer(self) -> summarize.Summarizer:
@@ -154,10 +154,10 @@ class Summaries:
         return self._model
 
     def _download(self, s: summarize.Summarizer, vid: str, job: dict):
-        """La primera vez: el modelo se baja con su avance (el tamaño de la carpeta)."""
+        """The first time: the model is downloaded with its progress (the folder size)."""
         if s.model_dir(download=False) is not None:
             return
-        job.update(state="descargando", pct=0)
+        job.update(state="downloading", pct=0)
         self._send(vid)
         repo, total = s.model.repo, modelset.size(s.model.repo)
         done = threading.Event()
@@ -179,7 +179,7 @@ class Summaries:
         self._download(s, vid, job)
         tr = self.store.open(vid)
         v = self.library.data["videos"].get(vid) or {}
-        job.update(state="resumiendo", pct=0)
+        job.update(state="summarizing", pct=0)
         self._send(vid)
         segments = [dict(x) for x in tr.segments]
 
@@ -194,7 +194,7 @@ class Summaries:
         if s.device == "cuda":
             from .fit import _vram_free
 
-            # lo pediste tú: se espera hasta 2 minutos a que otro programa suelte la gráfica
+            # you asked for it: wait up to 2 minutes for another program to release the graphics card
             result = self.res.exclusive(s.model.vram_mb + summarize.MARGIN_MB, _vram_free, work, release=s.unload,
                                         wait_s=120)
         else:
@@ -207,7 +207,7 @@ class Summaries:
             tr.data["summary"] = result
         tr.save()
         self.jobs.pop(vid, None)
-        self.library.set_field(vid, summarized=True)  # el diálogo de exportar lo sabe sin abrir cada video
+        self.library.set_field(vid, summarized=True)  # the export dialog knows it without opening each video
         self._send(vid, summary=result)
-        events.emit("resumen.listo", self._vault(vid), video=vid, title=v.get("title") or "",
+        events.emit("summary.ready", self._vault(vid), video=vid, title=v.get("title") or "",
                     points=len(result["points"]), model=result["model"])

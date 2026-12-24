@@ -218,7 +218,7 @@ def serve(port: int):
 
     def summary():
         g = json.loads(store.read_text(encoding="utf-8")) if store.exists() else {}
-        rank = {"bien": 2, "media": 1, "mal": 0}
+        rank = {"good": 2, "fair": 1, "bad": 0}
         s = {"llm_better": 0, "mt_better": 0, "same": 0, "llm_ok": 0, "mt_ok": 0, "graded": 0}
         for it in items:
             x = g.get(str(it["n"])) or {}
@@ -227,8 +227,8 @@ def serve(port: int):
             llm, mt = (x["a"], x["b"]) if it["a_is"] == "llm" else (x["b"], x["a"])
             s["graded"] += 1
             s["llm_better" if rank[llm] > rank[mt] else "mt_better" if rank[mt] > rank[llm] else "same"] += 1
-            s["llm_ok"] += llm == "bien"
-            s["mt_ok"] += mt == "bien"
+            s["llm_ok"] += llm == "good"
+            s["mt_ok"] += mt == "good"
         return s
 
     class H(BaseHTTPRequestHandler):
@@ -272,7 +272,7 @@ def serve(port: int):
             if self.path != "/grades":
                 return self._send(b"", "text/plain", 404)
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            ok = {str(k): {s: v for s, v in (v or {}).items() if s in ("a", "b") and v in ("bien", "media", "mal")}
+            ok = {str(k): {s: v for s, v in (v or {}).items() if s in ("a", "b") and v in ("good", "fair", "bad")}
                   for k, v in body.items() if str(k).isdigit()}
             tmp = store.with_suffix(".tmp")
             tmp.write_text(json.dumps(ok, indent=1), encoding="utf-8")

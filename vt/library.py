@@ -1,22 +1,22 @@
-"""Biblioteca: videos traducidos y colecciones.
+"""Library: translated videos and collections.
 
-data/library.json guarda:
+data/library.json stores:
   videos       id → {title, duration, source (file|youtube|link), media, audio, thumb,
                      channel, categories, added, opened, position,
-                     url (el enlace compartido, si es link), lang (idioma en que se habla; "en" si falta),
-                     mode (translate o transcribe, ver vt/store.py), summarized (ya tiene resumen),
-                     renamed (la persona le puso nombre: el título ya no se toma de YouTube ni del archivo)}
-  collections  [{id, name, items: [ids], created}]   (las que crea la persona)
-               + {kind: "playlist", playlist, url, channel}  (playlists importadas de YouTube)
+                     url (the shared link, if it's a link), lang (spoken language; "en" if missing),
+                     mode (translate or transcribe, see vt/store.py), summarized (already has a summary),
+                     renamed (the person named it: the title is no longer taken from YouTube or the file)}
+  collections  [{id, name, items: [ids], created}]   (the ones the person creates)
+               + {kind: "playlist", playlist, url, channel}  (playlists imported from YouTube)
 
-Los videos de una playlist se registran antes de descargarlos (sin `media`): la
-cola los descarga en orden. Hasta tenerlos, solo aparecen en su playlist.
+A playlist's videos are registered before being downloaded (without `media`): the
+queue downloads them in order. Until they're here, they only show up in their playlist.
 
-Las colecciones automáticas no se guardan: se calculan al pedir la biblioteca.
-  recientes    los videos ya en el equipo, del último abierto al primero
-  todos        todos los videos de la biblioteca, del último agregado al primero
-  canal        una por canal de YouTube
-  categoría    una por categoría de YouTube (nombres en español)
+Automatic collections aren't stored: they're computed when the library is requested.
+  recent       the videos already on the computer, from last opened to first
+  all          all the videos in the library, from last added to first
+  channel      one per YouTube channel
+  category     one per YouTube category
 """
 
 import re
@@ -25,36 +25,39 @@ import uuid
 from pathlib import Path
 
 from . import i18n
-from . import clean, jsonio
+from . import clean, jsonio, values
 from .jsonio import write_json
 
-CATEGORIES_ES = {
-    "Film & Animation": "Cine y animación", "Autos & Vehicles": "Autos y vehículos",
-    "Music": "Música", "Pets & Animals": "Mascotas y animales", "Sports": "Deportes",
-    "Travel & Events": "Viajes y eventos", "Gaming": "Videojuegos", "People & Blogs": "Personas y blogs",
-    "Comedy": "Comedia", "Entertainment": "Entretenimiento", "News & Politics": "Noticias y política",
-    "Howto & Style": "Tutoriales y estilo", "Education": "Educación",
-    "Science & Technology": "Ciencia y tecnología", "Nonprofits & Activism": "ONG y activismo",
-}
+# YouTube's categories
+CATEGORIES = (
+    "Film & Animation", "Autos & Vehicles", "Music", "Pets & Animals", "Sports", "Travel & Events", "Gaming",
+    "People & Blogs", "Comedy", "Entertainment", "News & Politics", "Howto & Style", "Education",
+    "Science & Technology", "Nonprofits & Activism",
+)
+
 
 def category_names() -> dict[str, str]:
-    """Nombre en español de cada categoría de YouTube → su nombre en el idioma de la app (el id sale del español)."""
+    """Slug of each YouTube category → its name in the app's language."""
     return {
-        "Cine y animación": i18n.t("Cine y animación"), "Autos y vehículos": i18n.t("Autos y vehículos"),
-        "Música": i18n.t("Música"), "Mascotas y animales": i18n.t("Mascotas y animales"),
-        "Deportes": i18n.t("Deportes"), "Viajes y eventos": i18n.t("Viajes y eventos"),
-        "Videojuegos": i18n.t("Videojuegos"), "Personas y blogs": i18n.t("Personas y blogs"),
-        "Comedia": i18n.t("Comedia"), "Entretenimiento": i18n.t("Entretenimiento"),
-        "Noticias y política": i18n.t("Noticias y política"), "Tutoriales y estilo": i18n.t("Tutoriales y estilo"),
-        "Educación": i18n.t("Educación"), "Ciencia y tecnología": i18n.t("Ciencia y tecnología"),
-        "ONG y activismo": i18n.t("ONG y activismo")}
+        "film-animation": i18n.t("Film & animation"), "autos-vehicles": i18n.t("Autos & vehicles"),
+        "music": i18n.t("Music"), "pets-animals": i18n.t("Pets & animals"),
+        "sports": i18n.t("Sports"), "travel-events": i18n.t("Travel & events"),
+        "gaming": i18n.t("Video games"), "people-blogs": i18n.t("People & blogs"),
+        "comedy": i18n.t("Comedy"), "entertainment": i18n.t("Entertainment"),
+        "news-politics": i18n.t("News & politics"), "howto-style": i18n.t("How-to & style"),
+        "education": i18n.t("Education"), "science-technology": i18n.t("Science & technology"),
+        "nonprofits-activism": i18n.t("Nonprofits & activism")}
+
+
+def _category_slug(name: str) -> str:
+    return _slug(name)
 
 
 _FIELDS = ("title", "duration", "source", "media", "audio", "thumb", "channel", "categories", "url", "lang", "mode")
 
 
 def _keep_name(v: dict, kw: dict) -> dict:
-    """Lo que llega de YouTube, de un enlace o del archivo no pisa un nombre puesto a mano."""
+    """What comes from YouTube, from a link or from the file doesn't overwrite a name set by hand."""
     return {k: x for k, x in kw.items() if k != "title"} if v.get("renamed") else kw
 
 
@@ -65,52 +68,52 @@ def _slug(text: str) -> str:
 class Library:
     def __init__(self, path: Path):
         self.path = path
-        self.repaired = None  # {videos, aside}: se rearmó al abrirla (vt/librepair.py)
-        # tomado por otro programa (se reintenta unos segundos): mejor no arrancar que guardarla vacía encima.
-        # Dañado: los archivos quedan donde están hasta tener la biblioteca rearmada y guardada (abajo)
+        self.repaired = None  # {videos, aside}: it was rebuilt on opening (vt/librepair.py)
+        # held by another program (retried for a few seconds): better not to start than to save it empty on top.
+        # Damaged: the files stay where they are until the library is rebuilt and saved (below)
         data, how = jsonio.load_or_fail(path, None, report=False, aside_broken=False,
                                         check=lambda d: isinstance(d, dict) and isinstance(d.get("videos"), dict))
         if how == "bak":
             jsonio.note(path, "bak", jsonio.aside.get(str(path)))
         self.data = data or {"videos": {}, "collections": []}
-        self.data = clean.library(self.data)  # la carpeta puede ser de otra persona
-        # miniaturas remotas de versiones anteriores → la copia local (se baja una sola vez)
+        self.data = clean.library(self.data)  # the folder may be someone else's
+        # remote thumbnails from earlier versions → the local copy (downloaded only once)
         for vid, v in self.data["videos"].items():
-            if "position" in v:  # una versión anterior pudo guardar un tiempo imposible
+            if "position" in v:  # an earlier version could have saved an impossible time
                 v["position"] = jsonio.seconds(v["position"]) or 0
             t = v.get("thumb") or ""
             if t.startswith("https://i.ytimg.com/vi/"):
                 v["thumb"] = f"/thumb/yt/{vid[3:]}.jpg"
         self._dirty_at = 0.0
-        if how == "broken":  # library.json y su copia dañados (un apagón): se rearma con lo que hay en la carpeta
+        if how == "broken":  # library.json and its copy damaged (a power cut): rebuilt with what's in the folder
             from .librepair import rebuild
 
             bak = path.with_name(path.name + ".bak")
-            # primero una copia de lo dañado; recién con la rearmada guardada se reemplaza. Si guardar falla (disco
-            # lleno, tomado), los dañados siguen ahí y el próximo arranque lo vuelve a intentar
+            # first a copy of the damaged ones; they're only replaced once the rebuilt one is saved. If saving fails
+            # (disk full, held), the damaged ones are still there and the next start tries again
             aside = jsonio.set_aside([f for f in (path, bak) if f.exists()], copy=True)
             self.data = clean.library(rebuild(path.parent))
             self.save()
-            bak.unlink(missing_ok=True)  # el dañado (su copia quedó aparte)
+            bak.unlink(missing_ok=True)  # the damaged one (its copy was set aside)
             n = len(self.data["videos"])
             self.repaired = {"videos": n, "aside": aside}
             jsonio.note(path, "broken", aside, kind="library", videos=n,
-                        detail=f"se rearmó con {n} videos de su carpeta; las colecciones no se recuperan")
+                        detail=f"rebuilt with {n} videos from its folder; collections are not recovered")
 
     def save(self):
         write_json(self.path, self.data)
 
     # ---------------------------------------------------------------- videos
     def twins(self, vids) -> set[str]:
-        """De esos ids nuevos, los que solo cambian en mayúsculas con uno que ya está: en Windows sus archivos serían los
-        mismos, y uno pisaría al otro."""
+        """Of those new ids, the ones that differ only in case from one already there: on Windows their files would be
+        the same, and one would overwrite the other."""
         have = {k.lower() for k in self.data["videos"]}
         return {v for v in vids if v not in self.data["videos"] and v.lower() in have}
 
     def register(self, vid: str, **info) -> dict:
-        """Alta o actualización de un video (al abrirlo)."""
+        """Adds or updates a video (when it's opened)."""
         if self.twins([vid]):
-            raise ValueError("id de video inválido")
+            raise ValueError("invalid video id")
         v = self.data["videos"].setdefault(vid, {"id": vid, "added": time.time(), "position": 0})
         for k in _FIELDS:
             if k == "title" and v.get("renamed"):
@@ -128,7 +131,7 @@ class Library:
             self.save()
 
     def set_fields(self, changes: dict[str, dict]):
-        """Varios videos de una vez (un solo guardado)."""
+        """Several videos at once (a single save)."""
         for vid, kw in changes.items():
             if vid in self.data["videos"]:
                 self.data["videos"][vid].update(_keep_name(self.data["videos"][vid], kw))
@@ -136,7 +139,7 @@ class Library:
             self.save()
 
     def rename_video(self, vid: str, title: str) -> bool:
-        """Nombre que le pone la persona (p. ej. a «21_10»): queda aunque se vuelva a descargar."""
+        """Name the person gives it (e.g. to «21_10»): it stays even if it's downloaded again."""
         v = self.data["videos"].get(vid)
         title = " ".join(title.split())[:300]
         if not v or not title:
@@ -146,7 +149,7 @@ class Library:
         return True
 
     def position(self, vid: str, t: float):
-        """Punto de reproducción (para continuar); se guarda como máximo cada 5 s."""
+        """Playback point (to resume); saved at most every 5 s."""
         v, t = self.data["videos"].get(vid), jsonio.seconds(t)
         if not v or t is None:
             return
@@ -167,15 +170,15 @@ class Library:
         self.save()
 
     def clear(self) -> list[str]:
-        """Vacía la biblioteca: todos los videos y colecciones. Devuelve los ids borrados."""
+        """Empties the library: all videos and collections. Returns the deleted ids."""
         vids = list(self.data["videos"])
         self.data = {"videos": {}, "collections": []}
         self.save()
         return vids
 
-    # ----------------------------------------------------------- colecciones
+    # ----------------------------------------------------------- collections
     def create(self, name: str) -> dict:
-        c = {"id": uuid.uuid4().hex[:10], "name": name.strip()[:80] or i18n.t("Sin nombre"), "items": [],
+        c = {"id": uuid.uuid4().hex[:10], "name": name.strip()[:80] or i18n.t("Untitled"), "items": [],
              "created": time.time()}
         self.data["collections"].append(c)
         self.save()
@@ -188,8 +191,8 @@ class Library:
         self.save()
 
     def delete(self, cid: str) -> list[str]:
-        """Borra la colección. Devuelve los videos que quedan huérfanos sin descargar
-        (de una playlist): se quitan también de la biblioteca."""
+        """Deletes the collection. Returns the videos left orphaned without being downloaded
+        (from a playlist): they're also removed from the library."""
         self.data["collections"] = [c for c in self.data["collections"] if c["id"] != cid]
         used = {i for c in self.data["collections"] for i in c["items"]}
         orphans = [vid for vid, v in self.data["videos"].items()
@@ -200,7 +203,7 @@ class Library:
         return orphans
 
     def add_pending(self, entries: list[dict]) -> list[str]:
-        """Videos de YouTube aún sin descargar (enlaces sueltos): la cola los baja en orden."""
+        """YouTube videos not yet downloaded (standalone links): the queue downloads them in order."""
         now, out = time.time(), []
         twins = self.twins("yt_" + e["id"] for e in entries)
         for n, e in enumerate(entries):
@@ -210,14 +213,14 @@ class Library:
             if vid not in self.data["videos"]:
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "title": e.get("title") or e["id"],
                                             "duration": e.get("duration") or 0, "channel": e.get("channel", ""),
-                                            "thumb": f"/thumb/yt/{e['id']}.jpg",  # se guarda al mostrarla
+                                            "thumb": f"/thumb/yt/{e['id']}.jpg",  # saved when it's shown
                                             "added": now - n * 1e-3, "position": 0}
             out.append(vid)
         self.save()
         return out
 
     def import_playlist(self, info: dict, exclude: set | None = None) -> dict:
-        """Playlist de YouTube como colección (si ya existe, se actualiza con su orden actual)."""
+        """A YouTube playlist as a collection (if it already exists, it's updated with its current order)."""
         c = next((x for x in self.data["collections"] if x.get("playlist") == info["id"]), None)
         if c is None:
             c = {"id": uuid.uuid4().hex[:10], "kind": "playlist", "playlist": info["id"], "items": [],
@@ -228,7 +231,7 @@ class Library:
         exclude = set(exclude or ()) | self.twins("yt_" + e["id"] for e in info["entries"])
         for n, e in enumerate(info["entries"]):
             vid = "yt_" + e["id"]
-            if vid not in self.data["videos"] and vid not in exclude:  # exclude: ya en otra biblioteca
+            if vid not in self.data["videos"] and vid not in exclude:  # exclude: already in another library
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "title": e["title"],
                                             "duration": e["duration"], "channel": e["channel"],
                                             "thumb": e["thumb"], "added": now - n * 1e-3, "position": 0}
@@ -237,12 +240,13 @@ class Library:
         return c
 
     def toggle(self, cid: str, vid: str, on: bool):
-        if cid.startswith("cat-"):  # categoría elegida a mano (al importar en ella)
-            names = set(CATEGORIES_ES.values()) | {n for v in self.data["videos"].values() for n in v.get("cats_extra") or []}
-            name = next((n for n in names if "cat-" + _slug(n) == cid), None)
+        cid = values.of(values.CATEGORIES, cid)
+        if cid.startswith("cat-"):  # category chosen by hand (when importing into it)
+            names = [*CATEGORIES, *{n for v in self.data["videos"].values() for n in v.get("cats_extra") or []}]
+            name = next((n for n in names if "cat-" + _category_slug(n) == cid), None)
             v = self.data["videos"].get(vid)
             if name and v is not None:
-                extra = [n for n in v.get("cats_extra") or [] if n != name]
+                extra = [n for n in v.get("cats_extra") or [] if "cat-" + _category_slug(n) != cid]
                 v["cats_extra"] = extra + [name] if on else extra
                 self.save()
             return
@@ -254,34 +258,36 @@ class Library:
                     c["items"] = [i for i in c["items"] if i != vid]
         self.save()
 
-    # ----------------------------------------------------------------- vista
+    # ----------------------------------------------------------------- view
     def public(self) -> dict:
         videos = self.data["videos"]
-        # recientes: lo que está en el equipo y lo recién importado (aún descargándose);
-        # lo pendiente de una playlist queda solo en ella
+        # recent: what's on the computer and what was just imported (still downloading);
+        # what's pending from a playlist stays only in it
         in_lists = {i for c in self.data["collections"] if c.get("kind") == "playlist" for i in c["items"]}
         recent = sorted((i for i in videos if videos[i].get("media") or i not in in_lists),
                         key=lambda i: -(videos[i].get("opened") or videos[i].get("added", 0)))
-        # todos: cada video de la biblioteca (también lo pendiente de descargar), del último agregado al primero
+        # all: every video in the library (also what's pending download), from last added to first
         every = sorted(videos, key=lambda i: -videos[i].get("added", 0))
-        auto = [{"id": "recent", "name": i18n.t("Recientes"), "kind": "auto", "items": recent},
-                {"id": "all", "name": i18n.t("Todos"), "kind": "auto", "items": every}]
+        auto = [{"id": "recent", "name": i18n.t("Recent"), "kind": "auto", "items": recent},
+                {"id": "all", "name": i18n.t("All"), "kind": "auto", "items": every}]
         cat_names = category_names()
         channels, cats = {}, {}
         for vid in recent:
             v = videos[vid]
             if v.get("channel"):
                 channels.setdefault(v["channel"], []).append(vid)
-            for cat in dict.fromkeys([CATEGORIES_ES.get(c, c) for c in v.get("categories") or []] + (v.get("cats_extra") or [])):
-                cats.setdefault(cat, []).append(vid)
-        auto += [{"id": "ch-" + _slug(n), "name": n, "kind": "canal", "items": i} for n, i in sorted(channels.items())]
-        auto += [{"id": "cat-" + _slug(n), "name": cat_names.get(n, n), "kind": "categoría", "items": i} for n, i in sorted(cats.items())]
-        own = [{**c, "kind": c.get("kind", "propia"), "items": [i for i in c["items"] if i in videos]}
+            slugs = {_category_slug(c): c for c in (v.get("categories") or []) + (v.get("cats_extra") or [])}
+            for slug, cat in slugs.items():
+                cats.setdefault(slug, (cat_names.get(slug, cat), []))[1].append(vid)
+        auto += [{"id": "ch-" + _slug(n), "name": n, "kind": "channel", "items": i} for n, i in sorted(channels.items())]
+        auto += [{"id": "cat-" + slug, "name": n, "kind": "category", "items": i}
+                 for slug, (n, i) in sorted(cats.items(), key=lambda c: c[1][0])]
+        own = [{**c, "kind": c.get("kind", "own"), "items": [i for i in c["items"] if i in videos]}
                for c in self.data["collections"]]
         return {"videos": videos, "collections": auto[:2] + own + auto[2:]}
 
     def import_youtube(self, root: Path):
-        """Registra los videos de YouTube ya descargados (de antes de la biblioteca)."""
+        """Registers the YouTube videos already downloaded (from before the library)."""
         changed = False
         for meta in root.glob("*.json"):
             try:
@@ -290,7 +296,7 @@ class Library:
                 if not clean.SAFE_ID.fullmatch(vid):
                     continue
                 info = clean.video(vid, {**info, "id": vid, "media": info.get("video")})
-            except (OSError, ValueError, TypeError, KeyError):  # dañado (un apagón): ese video vuelve al bajarlo de nuevo
+            except (OSError, ValueError, TypeError, KeyError):  # damaged (a power cut): that video returns if redownloaded
                 continue
             if vid not in self.data["videos"]:
                 self.data["videos"][vid] = {"id": vid, "source": "youtube", "added": meta.stat().st_mtime,

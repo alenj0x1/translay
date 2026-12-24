@@ -1,13 +1,13 @@
-"""Genera los datos de referencia de la documentación a partir del código.
+"""Generates the documentation's reference data from the code.
 
-Lo que la documentación muestra como tabla (opciones de línea de comandos,
-preferencias, eventos de webhooks, rutas de la API, tipos de exportación y la
-versión) se lee directo de `vt/` con `ast`, sin importar los módulos (no hace
-falta GPU, torch ni faster-whisper); solo se carga `vt/langs.py`, que son datos, para
-las tablas que se arman con el registro de idiomas. Así esas tablas no se desactualizan: si el
-código cambia, la documentación cambia al compilarla.
+What the documentation shows as a table (command line options, preferences, webhook events, API routes, export types
+and the version) is read straight from `vt/` with `ast`, without importing the modules (no GPU, torch or
+faster-whisper needed); only `vt/langs.py` and `vt/i18n.py` are loaded, which are data. So those tables never go
+stale: when the code changes, the documentation changes as it is built.
 
-    python docs/scripts/gen_reference.py          # escribe docs/src/data/*.json
+    python docs/scripts/gen_reference.py          # writes docs/src/data/*.json (English) and *.es.json (Spanish)
+
+The texts are English in the code; the Spanish ones come from the interface's catalogue (web/i18n/es.json).
 """
 
 import ast
@@ -18,72 +18,65 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VT = ROOT / "vt"
+sys.path.insert(0, str(ROOT))
 OUT = ROOT / "docs" / "src" / "data"
+
+from vt import i18n, langs  # noqa: E402
 
 
 def parse(name: str) -> ast.Module:
     return ast.parse((VT / name).read_text(encoding="utf-8"))
 
 
-def langs_module():
-    """vt/langs.py (solo datos y dataclasses): algunas tablas se arman con el registro de idiomas."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("vt_langs", VT / "langs.py")
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod  # dataclasses busca el módulo por nombre
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def summarize_module():
-    """De vt/summarize.py, solo el nombre de cada modelo (las opciones de «Modelo» en Preferencias)."""
+    """From vt/summarize.py, only the name of each model."""
     from types import SimpleNamespace
     for node in parse("summarize.py").body:
         if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "MODELS":
             return SimpleNamespace(MODELS={ast.literal_eval(k): SimpleNamespace(name=ast.literal_eval(v.args[0]))
                                            for k, v in zip(node.value.keys, node.value.values)})
-    raise KeyError("MODELS no está en vt/summarize.py")
+    raise KeyError("MODELS is not in vt/summarize.py")
 
 
 def llm_module():
-    """De vt/llm.py, solo la clave y el nombre de cada modelo del agente (las opciones de «Modelo»)."""
+    """From vt/llm.py, only the key and name of each of the agent's models (the options of Settings › Agent › Model)."""
     from types import SimpleNamespace
     for node in parse("llm.py").body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "MODELS":
             calls = node.value.generators[0].iter.elts
             return SimpleNamespace(MODELS={ast.literal_eval(c.args[0]): SimpleNamespace(name=ast.literal_eval(c.args[1]))
                                            for c in calls})
-    raise KeyError("MODELS no está en vt/llm.py")
+    raise KeyError("MODELS is not in vt/llm.py")
 
 
 def evaluate(expr: ast.expr, env: dict):
-    """Una expresión que no es literal (p. ej. una lista armada con `langs`), con solo `env`."""
+    """An expression that is not a literal (e.g. a list built with `langs`), with nothing but `env`."""
     code = compile(ast.Expression(expr), "<vt>", "eval")
-    return eval(code, {"__builtins__": {"sorted": sorted, "len": len}, **env})  # noqa: S307 — código de vt/
+    return eval(code, {"__builtins__": {"sorted": sorted, "len": len}, **env})  # noqa: S307 — code from vt/
 
 
 def literal(mod: ast.Module, name: str):
-    """Valor de una asignación de nivel superior (`NOMBRE = <literal>`). Si no es literal
-    pero solo usa el registro de idiomas (`langs.…`), se evalúa con él."""
+    """Value of a top level assignment (`NAME = <literal>`). If it is not a literal but only uses the language
+    registry (`langs.…`), it is evaluated with it."""
     for node in mod.body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
             try:
                 return ast.literal_eval(node.value)
             except ValueError:
-                return evaluate(node.value, {"langs": langs_module(), "summarize": summarize_module(), "llm": llm_module()})
-    raise KeyError(f"{name} no está en el módulo")
+                return evaluate(node.value, {"langs": langs, "summarize": summarize_module(), "llm": llm_module()})
+    raise KeyError(f"{name} is not in the module")
 
 
 def dict_keys(mod: ast.Module, name: str) -> list:
-    """Las claves de un dict de nivel superior, aunque sus valores no sean literales."""
+    """The keys of a top level dict, even if its values are not literals."""
     for node in mod.body:
         if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
             return [ast.literal_eval(k) for k in node.value.keys]
-    raise KeyError(f"{name} no está en el módulo")
+    raise KeyError(f"{name} is not in the module")
 
 
 def cli_options() -> list[dict]:
-    """Las llamadas `p.add_argument(...)` de vt/app.py."""
+    """The `p.add_argument(...)` calls of vt/app.py. default: None when the performance profile decides it."""
     out = []
     for node in ast.walk(parse("app.py")):
         if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "add_argument":
@@ -93,35 +86,31 @@ def cli_options() -> list[dict]:
             if "default" in kw:
                 try:
                     item["default"] = ast.literal_eval(kw["default"])
-                except ValueError:  # se lee de una variable de entorno
+                except ValueError:  # read from an environment variable
                     item["default"] = ""
-                if item["default"] is None:  # sin valor fijo: lo decide el perfil de rendimiento
-                    item["default"] = "según el perfil"
             action = ast.literal_eval(kw["action"]) if "action" in kw else None
             if action == "version":
                 continue
             if action == "store_true":
                 item["default"] = False
                 item["switch"] = True
-            if "help" in kw:
-                try:
-                    item["help"] = ast.literal_eval(kw["help"])
-                except ValueError:  # texto armado con los modelos de vt/translate.py (MT_MODELS)
-                    models = dict.fromkeys(dict_keys(parse("translate.py"), "MODELS"))
-                    item["help"] = evaluate(kw["help"], {"MT_MODELS": models})
+            if "help" in kw:  # _t("text", models=…): the translators of vt/translate.py
+                call = kw["help"]
+                item["help"] = ast.literal_eval(call.args[0])
+                if call.keywords:
+                    item["models"] = " | ".join(dict_keys(parse("translate.py"), "MODELS"))
             out.append(item)
     return out
 
 
-def api_routes() -> list[dict]:
-    """La tabla del docstring de vt/api.py: «MÉTODO  /ruta  descripción»."""
-    doc = ast.get_docstring(parse("api.py")) or ""
-    out = []
-    for line in doc.splitlines():
-        m = re.match(r"\s+(GET|POST|PUT|DELETE)\s+(/\S+)\s*(.*)$", line)
-        if m:
-            out.append({"method": m[1], "path": m[2], "notes": m[3].strip()})
-    return out
+def texts(value, lang: str):
+    """The same data with its texts in `lang`; {models} is filled in."""
+    if isinstance(value, dict):
+        out = {k: texts(v, lang) for k, v in value.items()}
+        if "models" in out:
+            out["help"] = out["help"].replace("{models}", out.pop("models"))
+        return out
+    return [texts(v, lang) for v in value] if isinstance(value, list) else i18n.tree(value, lang)
 
 
 def main() -> int:
@@ -151,13 +140,15 @@ def main() -> int:
                    "coalesce_s": literal(events, "COALESCE_S"),
                    "retries": list(literal(parse("webhooks.py"), "RETRIES"))},
         "exports": [{"kind": k, "name": v[0], "ext": v[1]} for k, v in literal(exporter, "KINDS").items()],
-        "api": api_routes(),
+        "api": [{"method": m, "path": path, "notes": notes} for m, path, notes in literal(parse("api.py"), "ROUTES")],
         "access": {"modes": list(literal(auth, "MODES")), "perms": list(literal(auth, "PERMS")),
                    "session_days": literal(auth, "SESSION_DAYS")},
     }
     for name, value in data.items():
-        (OUT / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"referencia generada en {OUT.relative_to(ROOT)} (v{version})")
+        for lang, file in (("en", f"{name}.json"), ("es", f"{name}.es.json")):
+            body = json.dumps(texts(value, lang), ensure_ascii=False, indent=2)
+            (OUT / file).write_text(body + "\n", encoding="utf-8")
+    print(f"reference written to {OUT.relative_to(ROOT).as_posix()} (v{version})")
     return 0
 
 

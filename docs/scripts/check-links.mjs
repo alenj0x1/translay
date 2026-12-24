@@ -1,5 +1,5 @@
-// Después de compilar: revisa los enlaces relativos entre páginas y sus anclas (#…), en los dos idiomas.
-// starlight-links-validator no revisa los enlaces relativos, que son los que usan estas páginas.
+// After building: checks the relative links between pages and their anchors (#…), in both languages.
+// starlight-links-validator doesn't check relative links, which are the ones these pages use.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, sep } from "node:path";
 import GithubSlugger from "github-slugger";
@@ -32,9 +32,9 @@ for (const [url, p] of pages) {
     let target = path ? posix.normalize(posix.join(url, path)) : url;
     if (!target.endsWith("/")) target += "/";
     const t = pages.get(target);
-    if (!t) { console.log(`${p.file}: no existe la página ${l}`); bad++; continue; }
-    if (anchor && !t.anchors.has(decodeURIComponent(anchor))) { console.log(`${p.file}: no existe el ancla ${l}  (tiene: ${[...t.anchors].join(", ")})`); bad++; }
+    if (!t) { console.log(`${p.file}: there is no page ${l}`); bad++; continue; }
+    if (anchor && !t.anchors.has(decodeURIComponent(anchor))) { console.log(`${p.file}: there is no anchor ${l}  (it has: ${[...t.anchors].join(", ")})`); bad++; }
   }
 }
-console.log(bad ? `${bad} enlaces rotos` : "enlaces relativos y anclas: todo bien");
+console.log(bad ? `${bad} broken links` : "relative links and anchors: all good");
 process.exit(bad ? 1 : 0);

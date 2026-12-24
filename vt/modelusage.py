@@ -1,9 +1,9 @@
-"""Cuándo se usó por última vez cada modelo (Ajustes → Almacenamiento).
+"""When each model was last used (Settings → Storage).
 
-Reconocimiento, traducción, voz y separar quién habla llaman a mark(repo) cada vez que trabajan;
-se guarda en data/models.json como {"since": <inicio del registro>, "used": {repo: hora}}, a lo sumo
-una vez cada SAVE_EVERY segundos por modelo (mark se llama por frase). Sin configure() (pruebas,
-herramientas) no hace nada.
+Recognition, translation, voice and speaker separation call mark(repo) every time they work;
+it is saved in data/models.json as {"since": <start of the record>, "used": {repo: time}}, at most
+once every SAVE_EVERY seconds per model (mark is called per sentence). Without configure() (tests,
+tools) it does nothing.
 """
 
 import threading
@@ -29,7 +29,7 @@ def configure(path: Path):
         _data["since"] = time.time()
         try:
             write_json(path, _data)
-        except OSError:  # tomado por otro programa: no se escribe encima de lo que no se pudo leer (vt/jsonio.py)
+        except OSError:  # held by another program: nothing is written over what could not be read (vt/jsonio.py)
             pass
 
 

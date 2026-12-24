@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-import cli from "../../../../data/cli.json";
+import cli from "../../../../data/cli.es.json";
 import version from "../../../../data/version.json";
 
 ```sh
@@ -18,7 +18,7 @@ python run.py [opciones]
     {cli.map((o) => (
       <tr>
         <td><code>{o.flag}</code></td>
-        <td>{o.switch ? "—" : o.default === "" ? "vacío" : <code>{String(o.default)}</code>}</td>
+        <td>{o.switch ? "—" : o.default === null ? "según el perfil" : o.default === "" ? "vacío" : <code>{String(o.default)}</code>}</td>
         <td>{o.help}</td>
       </tr>
     ))}

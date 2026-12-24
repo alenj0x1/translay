@@ -1,5 +1,5 @@
-"""La página pide sus estilos y scripts con ?v=<huella>: un proxy que guarda los .js/.css en caché (aunque
-la app diga no-store) igual entrega los nuevos al actualizar Translay o cambiar el idioma."""
+"""The page requests its styles and scripts with ?v=<hash>: a proxy that caches the .js/.css (even though
+the app says no-store) still delivers the new ones when Translay is updated or the language is changed."""
 
 import asyncio
 import os
@@ -16,22 +16,22 @@ def test_versioned_page():
     assert 'href="css/a.css?v=abc"' in out
     assert 'src="i18n.js?v=abc"' in out
     assert 'src="js/b.js?v=abc"' in out
-    assert 'href="https://x.example/js/c.js"' in out  # solo los archivos de la app
+    assert 'href="https://x.example/js/c.js"' in out  # only the app's files
 
 
-def test_ui_version_cambia(tmp_path):
+def test_the_ui_version_changes(tmp_path):
     (tmp_path / "js").mkdir()
     f = tmp_path / "js" / "b.js"
     f.write_text("uno")
     v1 = ui_version(tmp_path)
     assert ui_version(tmp_path) == v1
-    assert ui_version(tmp_path, "en") != v1  # el idioma también (i18n.js depende de él)
+    assert ui_version(tmp_path, "en") != v1  # the language too (i18n.js depends on it)
     f.write_text("otro contenido")
     os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 1_000_000))
     assert ui_version(tmp_path) != v1
 
 
-def test_servidor_entrega_la_pagina_versionada(tmp_path):
+def test_server_delivers_the_versioned_page(tmp_path):
     (tmp_path / "index.html").write_text(PAGE)
     (tmp_path / "js").mkdir()
     (tmp_path / "js" / "b.js").write_text("console.log(1)")
@@ -56,9 +56,9 @@ def test_servidor_entrega_la_pagina_versionada(tmp_path):
         v = re.search(r'js/b\.js\?v=(\w+)"', body)[1]
         lang["v"] = "en"
         assert re.search(r'js/b\.js\?v=(\w+)"', (await get("/"))[1])[1] != v
-        head, body = await get("/js/b.js?v=" + v)  # el archivo se sirve igual, con o sin ?v=
+        head, body = await get("/js/b.js?v=" + v)  # the file is served the same, with or without ?v=
         assert "200" in head.splitlines()[0] and body == "console.log(1)"
-        head, body = await get("/live.html")  # la de los subtítulos en vivo, también
+        head, body = await get("/live.html")  # the live subtitles one, too
         assert "200" in head.splitlines()[0] and re.search(r'js/b\.js\?v=\w+"', body)
         server.close()
 

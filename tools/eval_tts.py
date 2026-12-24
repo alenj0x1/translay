@@ -1,17 +1,16 @@
-"""Compara motores de voz (clonación EN → voz ES) con métricas objetivas.
+"""Compares voice engines (EN cloning → ES voice) with objective metrics.
 
-Para cada diálogo de prueba, arma la referencia de cada persona con su voz
-original (según <nombre>.truth.json), traduce sus frases al español y las
-sintetiza con su voz clonada. Mide:
+For each test dialogue, builds each person's reference from their original voice (according to <name>.truth.json),
+translates their sentences into Spanish and synthesizes them with their cloned voice. Measures:
 
-  sim     parecido de voz: coseno de huellas (WeSpeaker) clon ES ↔ original EN
-  id      % de frases donde el clon se parece más a su persona que a las demás
-  wer     inteligibilidad: Whisper (es) transcribe el clon vs. el texto pedido
-  f0      tono: mediana F0 del clon / mediana F0 del original (1.00 = igual)
-  rtf     segundos de GPU por segundo de audio generado
-  dur     duración del clon / duración de la frase original en inglés
+  sim     voice similarity: cosine of voiceprints (WeSpeaker), ES clone ↔ EN original
+  id      % of sentences where the clone sounds more like its own person than like the others
+  wer     intelligibility: Whisper (es) transcribes the clone vs. the requested text
+  f0      pitch: median F0 of the clone / median F0 of the original (1.00 = the same)
+  rtf     GPU seconds per second of audio generated
+  dur     duration of the clone / duration of the original sentence in English
 
-Los audios quedan en samples/tts_eval/<motor>/ para escucharlos.
+The audio files are left in samples/tts_eval/<engine>/ to listen to them.
 
     python tools/eval_tts.py --engines chatterbox omnivoice voxcpm --samples podcast panel friends
 """
@@ -65,7 +64,7 @@ def wer(ref, hyp):
 
 
 def build_refs(sample, media, truth, ref_sr, max_s, clean, ref_wav=None):
-    """Referencia por persona: sus frases más largas, hasta max_s segundos."""
+    """Reference per person: their longest sentences, up to max_s seconds."""
     if ref_wav:
         audio, sr = read_wav(ref_wav.format(s=sample))
         audio = resample(audio, sr, ref_sr)
@@ -99,17 +98,17 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--engines", nargs="+", default=["chatterbox", "omnivoice", "voxcpm"])
     p.add_argument("--samples", nargs="+", default=["podcast", "panel", "friends"])
-    p.add_argument("--noise", default="", help="sufijo de variante con ruido, p. ej. _cafe10")
+    p.add_argument("--noise", default="", help="noise variant suffix, e.g. _cafe10")
     p.add_argument("--ref-sr", type=int, default=16000)
     p.add_argument("--ref-s", type=float, default=10.0)
     p.add_argument("--clean", default="none", choices=["none", "gate", "wiener"])
-    p.add_argument("--ref-wav", help="audio para las referencias, p. ej. samples/tts_eval/{s}_pink5_df.wav")
-    p.add_argument("--lines", type=int, default=6, help="frases por diálogo")
-    p.add_argument("--fit", action="store_true", help="pide la duración de la frase original (si el motor lo permite)")
-    p.add_argument("--params", default="{}", help="JSON con parámetros del motor")
+    p.add_argument("--ref-wav", help="audio for the references, e.g. samples/tts_eval/{s}_pink5_df.wav")
+    p.add_argument("--lines", type=int, default=6, help="sentences per dialogue")
+    p.add_argument("--fit", action="store_true", help="asks for the original sentence's duration (if the engine allows it)")
+    p.add_argument("--params", default="{}", help="JSON with engine parameters")
     a = p.parse_args()
 
-    # Fase 0: frases y referencias (el traductor se libera antes de la voz)
+    # Phase 0: sentences and references (the translator is freed before the voice)
     emb = SpeakerEmbedder()
     mt = load_translator("opus-big", tgt="es")
     jobs = []  # (sample, idx, spk, en, es, orig_dur, ref)
@@ -118,7 +117,7 @@ def main():
         truth = json.loads((ROOT / "samples" / f"{s}.truth.json").read_text(encoding="utf-8"))
         media = ROOT / "samples" / f"{s}{a.noise}.mp4"
         refs = build_refs(s, media, truth, a.ref_sr, a.ref_s, a.clean, a.ref_wav)
-        clean16 = decode(ROOT / "samples" / f"{s}.mp4", 16000)  # métricas contra la voz limpia
+        clean16 = decode(ROOT / "samples" / f"{s}.mp4", 16000)  # metrics against the clean voice
         for spk in refs:
             seg = np.concatenate([clean16[int(t["start"] * 16000): int(t["end"] * 16000)]
                                   for t in truth if t["speaker"] == spk])
@@ -130,7 +129,7 @@ def main():
             jobs.append((s, i, t["speaker"], t["text"], e, t["end"] - t["start"], refs[t["speaker"]]))
     del mt
 
-    # Fase 1: síntesis con el motor solo en la GPU (velocidad real)
+    # Phase 1: synthesis with the engine alone on the GPU (real speed)
     params = json.loads(a.params)
     gen = {}
     for engine in a.engines:
@@ -150,9 +149,9 @@ def main():
             write_wav(out / f"{s}{a.noise}_{i:02}_{spk}.wav", y, sr)
             gen[engine].append((y, sr, gpu))
         tts.close()
-        print(f"{engine}: carga {load:.0f}s, síntesis {sum(g for _, _, g in gen[engine]):.0f}s", flush=True)
+        print(f"{engine}: load {load:.0f}s, synthesis {sum(g for _, _, g in gen[engine]):.0f}s", flush=True)
 
-    # Fase 2: puntuación (Whisper entra cuando la GPU ya está libre)
+    # Phase 2: scoring (Whisper comes in once the GPU is free)
     asr = WhisperASR(language="es")
     summary = []
     for engine in a.engines:
@@ -171,11 +170,11 @@ def main():
             print(f"  {s}#{i:02} {spk:<11} sim {own:.2f} wer {w:5.1%} f0 {f0r:.2f} rtf {gpu / dur:.2f} "
                   f"dur {dur / odur:.2f} | {es}")
             if w > 0.25:
-                print(f"{'':16}↳ oyó: {hyp}")
+                print(f"{'':16}↳ heard: {hyp}")
         r = np.array(rows, dtype=float)
         summary.append((engine, r[:, 0].mean(), r[:, 1].mean(), r[:, 2].mean(), np.median(r[:, 3]),
                         np.abs(np.log(np.maximum(r[:, 3], 1e-3))).mean(), r[:, 4].mean(), r[:, 5].mean()))
-    print(f"\n{'motor':<12} {'sim':>5} {'id':>5} {'wer':>6} {'f0':>5} {'|Δf0|':>6} {'rtf':>5} {'dur':>5}")
+    print(f"\n{'engine':<12} {'sim':>5} {'id':>5} {'wer':>6} {'f0':>5} {'|Δf0|':>6} {'rtf':>5} {'dur':>5}")
     for e, sim, ide, w, f0, df0, rtf, dur in summary:
         print(f"{e:<12} {sim:5.2f} {ide:5.0%} {w:6.1%} {f0:5.2f} {df0:6.2f} {rtf:5.2f} {dur:5.2f}")
 

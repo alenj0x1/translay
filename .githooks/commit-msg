@@ -12,6 +12,10 @@
 msg_file="$1"
 header=$(grep -v '^#' "$msg_file" | sed -n '/./{p;q;}')
 
+# the message in English, like the code (tools/language_guard.py)
+py=$(command -v python || command -v python3) || py=""
+if [ -n "$py" ]; then "$py" "$(git rev-parse --show-toplevel)/tools/language_guard.py" message "$msg_file" || exit 1; fi
+
 # commits git writes by itself
 case "$header" in
   Merge\ *|Revert\ \"*|fixup!\ *|squash!\ *|amend!\ *) exit 0 ;;
@@ -42,12 +46,12 @@ if [ ${#header} -gt 72 ]; then
   exit 1
 fi
 
-# docs up to date (CI only checks the format: VT_SOLO_FORMATO=1)
-[ -n "$VT_SOLO_FORMATO" ] && exit 0
+# docs up to date (CI only checks the format: VT_FORMAT_ONLY=1)
+[ -n "$VT_FORMAT_ONLY" ] && exit 0
 type=$(printf '%s' "$header" | sed -E 's/^([a-z]+).*/\1/')
 case "$type" in
   feat|fix|perf)
-    if grep -qiE '^Docs: (n/a|no aplica)' "$msg_file"; then exit 0; fi
+    if grep -qiE '^Docs: n/a' "$msg_file"; then exit 0; fi
     staged=$(git diff --cached --name-only)
     code=$(printf '%s\n' "$staged" | grep -E '^(vt/|web/|desktop/|Dockerfile|docker-compose.yml|requirements.txt|run.py)' | head -1)
     docs=$(printf '%s\n' "$staged" | grep -E '^(docs/src/content/|CHANGELOG(\.es)?\.md|README(\.es)?\.md)' | head -1)

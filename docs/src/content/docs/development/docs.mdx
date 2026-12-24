@@ -33,7 +33,7 @@ Every page exists in both languages with the same path (`guide/queue.mdx` and `e
   - scripts/
     - gen_reference.py reads vt/ and writes src/data/*.json
     - sync.mjs runs the above and copies the two changelogs
-    - capturas.mjs takes the screenshots from a test instance
+    - screenshots.mjs takes the screenshots from a test instance
   - src/
     - content/docs/ one page per .mdx file, in English
       - es/ the same pages in Spanish
@@ -61,7 +61,7 @@ npm run build    # static site in docs/dist
 ## Write a page
 
 - One `.mdx` file in the folder of its section, with `title`, `description` and `sidebar.order` in the frontmatter.
-- English at the root and Latin American Spanish in `es/` (informal "tú"), sentence-case headings. No filler: if a sentence repeats the title, cut it. Button and option names are written as in the interface (in Spanish).
+- English at the root and Latin American Spanish in `es/` (informal "tú"), sentence-case headings. No filler: if a sentence repeats the title, cut it. Button and option names are written as the interface shows them in the page's language.
 - Only facts that are in the code; cite the file (`vt/processor.py`) when it helps to dig deeper.
 - Relative internal links with a trailing slash (`../queue/`, `../../reference/api/`): the site may be published under a subpath. `npm run build` fails if a link or its anchor (`#…`) does not exist (`scripts/check-links.mjs`; `starlight-links-validator` checks the absolute ones).
 - Diagrams: never plain text. Add them in `src/diagrams.ts` and show them with `<Diagram {...name("en")} />` (`("es")` in the Spanish pages); if they do not fit horizontally, make them vertical so the text is readable on a phone.
@@ -73,11 +73,11 @@ If you work with Claude Code, `CLAUDE.md` at the root asks it to update the docu
 
 ## Screenshots
 
-The screenshots in `src/assets/capturas/` (docs, README and home page) always show the current version, in dark (`name.webp`) and light (`name-claro.webp`). Take them from a test instance with public-domain videos, never from a personal library:
+The screenshots in `src/assets/screenshots/<lang>/` (docs, README and home page) always show the current version and the language of the page (`en` and `es`), in dark (`name.webp`) and light (`name-light.webp`). Take them from a test instance with public-domain videos, never from a personal library:
 
 1. Start Translay with its own data folder and port: `python run.py --no-browser --port 8799 --data-dir <empty folder>`.
-2. Add public-domain NASA and NOAA videos to «Principal» (including an interview with several people, for «Personas») and create the «Espacio» and «Océanos» libraries; let the queue finish.
-3. Run `node docs/scripts/capturas.mjs <folder> dark` and `… light` (with `CHROME` pointing to an installed Chromium), then convert each PNG to WebP at 2000 px wide (780 px for `movil-inicio`).
+2. Add public-domain NASA and NOAA videos to "Main" (including an interview with several people, for "People") and create two more libraries; let the queue finish.
+3. Run `node docs/scripts/screenshots.mjs <folder> en dark`, `… en light` and the same with `es` (with `CHROME` pointing to an installed Chromium), then convert each PNG to WebP at 2000 px wide (780 px for `mobile-home`).
 
 ## Publish
 

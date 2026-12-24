@@ -1,4 +1,4 @@
-"""El reloj de la tarjeta mientras trabaja el agente (vt/gpuclock.py): un pedido compartido, que se suelta siempre."""
+"""The card's clock while the agent works (vt/gpuclock.py): a shared request, which is always released."""
 
 import ctypes
 import threading
@@ -71,7 +71,7 @@ def test_one_sentence_after_another_keeps_the_request(boosts, monkeypatch):
             assert wait_for(lambda: boosts)
         assert boosts[0].open
     with gpuclock.hold():
-        time.sleep(0.5)  # una frase más larga que la espera: la cuenta anterior no lo suelta en medio
+        time.sleep(0.5)  # a sentence longer than the wait: the previous countdown doesn't release it midway
         assert boosts[0].open
     assert len(boosts) == 1
 
@@ -93,14 +93,14 @@ def test_a_machine_that_cannot_keeps_working(monkeypatch):
     monkeypatch.setattr(gpuclock, "_Boost", refused)
     monkeypatch.setattr(gpuclock.sys, "platform", "win32")
     monkeypatch.setattr(gpuclock, "RETRY_S", 0.2)
-    monkeypatch.setattr(gpuclock, "_level", 5)  # sin tope: que no dependa de la temperatura real de la tarjeta
+    monkeypatch.setattr(gpuclock, "_level", 5)  # no cap: so it doesn't depend on the card's real temperature
     with gpuclock.hold():
         assert wait_for(lambda: tries)
         time.sleep(0.05)
-        assert len(tries) == 1  # no insiste en cada frase…
-        assert wait_for(lambda: len(tries) > 1)  # …pero un fallo pasajero no lo apaga hasta reiniciar
+        assert len(tries) == 1  # doesn't insist on every sentence…
+        assert wait_for(lambda: len(tries) > 1)  # …but a passing failure doesn't turn it off until restart
     assert gpuclock._holders == 0
-    time.sleep(0.3)  # el hilo vuelve a esperar
+    time.sleep(0.3)  # the thread goes back to waiting
 
 
 def test_a_stuck_driver_does_not_stop_the_work(boosts, monkeypatch):
@@ -121,7 +121,7 @@ def test_a_request_the_driver_forgot_is_made_again(boosts, monkeypatch):
     monkeypatch.setattr(gpuclock, "RENEW_S", 0.05)
     with gpuclock.hold():
         assert wait_for(lambda: boosts)
-        boosts[0].open = False  # el driver se reinició
+        boosts[0].open = False  # the driver restarted
         assert wait_for(lambda: len(boosts) == 2 and boosts[1].open)
 
 
@@ -145,7 +145,8 @@ def test_only_on_a_dedicated_card(boosts, monkeypatch, plan, held):
 
 @pytest.mark.parametrize("part", ["asr", "mt", "tts"])
 def test_every_turn_of_the_queue(boosts, part):
-    """Reconocer, traducir y dar voz piden el reloj; sin NVIDIA dedicada (Resources.clock sin tocar), nadie lo pide."""
+    """Recognizing, translating and voicing request the clock; without a dedicated NVIDIA (Resources.clock untouched),
+    nobody requests it."""
     model = SimpleNamespace(load=lambda: None, unload=lambda: None, onload=lambda: None, offload=lambda **k: None)
     res = Resources(model, model, model)
     res.run((part,), time.sleep, 0.05)
@@ -162,7 +163,7 @@ def test_low_never_asks_and_a_change_applies_at_once(boosts):
     with gpuclock.hold():
         time.sleep(0.08)
         assert not boosts
-        gpuclock.set_level(5)  # a mitad del trabajo
+        gpuclock.set_level(5)  # halfway through the job
         assert wait_for(lambda: any(b.open for b in boosts))
         gpuclock.set_level(2)
         assert wait_for(lambda: not any(b.open for b in boosts))
@@ -178,7 +179,7 @@ def test_balanced_follows_the_temperature(boosts, monkeypatch):
         assert wait_for(lambda: any(b.open for b in boosts))
         temp[0] = 60
         assert wait_for(lambda: not any(b.open for b in boosts))
-        temp[0] = 57  # todavía no bajó lo suficiente
+        temp[0] = 57  # hasn't dropped enough yet
         time.sleep(0.08)
         assert not any(b.open for b in boosts)
         temp[0] = 56
@@ -205,14 +206,14 @@ def test_the_queue_rests_but_never_makes_the_person_wait():
         run(("mt",), time.sleep, work)
         return time.perf_counter() - t
     try:
-        assert took(res.run) < 0.25  # lo que pide la persona, sin descanso
-        assert took(res.run_queued) >= 0.29  # la cola, tanto descanso como trabajo
+        assert took(res.run) < 0.25  # what the person asks for, without rest
+        assert took(res.run_queued) >= 0.29  # the queue, as much rest as work
         queued = threading.Thread(target=took, args=(res.run_queued, 1.0))
         queued.start()
-        time.sleep(1.05)  # ya calculó y está descansando
+        time.sleep(1.05)  # already computed and resting
         assert took(res.run, 0.05) < 0.3
         queued.join()
-        with Turn("gpu") as gpu:  # y por el mismo hilo que está descansando
+        with Turn("gpu") as gpu:  # and by the same thread that is resting
             gpu.res = res
             gpu.submit(res.run_queued, ("mt",), time.sleep, 1.0)
             time.sleep(1.05)
@@ -230,7 +231,7 @@ def test_the_request_is_renewed(boosts, monkeypatch):
     monkeypatch.setattr(gpuclock, "RENEW_S", 0.02)
     with gpuclock.hold():
         assert wait_for(lambda: boosts)
-        boosts[0].open = False  # el driver se reinició: el pedido viejo ya no existe
+        boosts[0].open = False  # the driver restarted: the old request no longer exists
         assert wait_for(lambda: len(boosts) == 2 and boosts[1].open)
 
 
@@ -248,5 +249,5 @@ def test_without_a_thread_the_work_goes_on(boosts, monkeypatch):
         with gpuclock.hold():
             pass
     assert gpuclock._holders == 0 and gpuclock._thread is None
-    with gpuclock.hold():  # la próxima vez sí
+    with gpuclock.hold():  # next time it does
         assert wait_for(lambda: boosts)

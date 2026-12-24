@@ -1,8 +1,8 @@
-"""Arranque de CUDA en Windows.
+"""CUDA startup on Windows.
 
-Los wheels `nvidia-cublas-cu12` / `nvidia-cudnn-cu12` instalan las DLL dentro de
-site-packages, pero ctranslate2 no las encuentra solo. Las registramos antes de
-importar cualquier motor que las use.
+The `nvidia-cublas-cu12` / `nvidia-cudnn-cu12` wheels install the DLLs inside
+site-packages, but ctranslate2 does not find them on its own. We register them before
+importing any engine that uses them.
 """
 
 import glob
@@ -12,9 +12,9 @@ import sys
 _done = False
 
 
-# CTranslate2 (Whisper y traductor) guarda memoria liberada para reusarla; en una GPU
-# de 8 GB compartida con el modelo de voz se limita ese caché a 400 MB
-# (crecimiento de bins, bin mínimo, bin máximo, bytes en caché).
+# CTranslate2 (Whisper and translator) keeps freed memory to reuse it; on an 8 GB
+# GPU shared with the voice model that cache is limited to 400 MB
+# (bin growth, minimum bin, maximum bin, cached bytes).
 os.environ.setdefault("CT2_CUDA_CACHING_ALLOCATOR_CONFIG", "4,3,12,419430400")
 
 
@@ -24,7 +24,7 @@ def enable_cuda_dlls() -> list[str]:
         return []
     _done = True
     try:
-        import nvidia  # paquete namespace de los wheels de NVIDIA
+        import nvidia  # namespace package of the NVIDIA wheels
     except ImportError:
         return []
     added = []

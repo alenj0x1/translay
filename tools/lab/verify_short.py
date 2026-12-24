@@ -1,17 +1,18 @@
-"""Lab: ¿quién nota que una versión acortada perdió una idea? (vt/fit.py › verify_prompt)
+"""Lab: who notices that a shortened version lost an idea? (vt/fit.py › verify_prompt)
 
-Junta las frases acortadas de corridas ya hechas (final_speed.py) y le pregunta al modelo por cada una con varias formas:
+Gathers the shortened sentences of runs already made (final_speed.py) and asks the model about each one in several
+forms:
 
-  actual    ¿conserva cada idea? YES o NO (la que se usaba)
-  estricta  lo mismo, diciendo qué cuenta como idea y que ante la duda es NO
-  lista     escribe la idea que falta o cambió, o NONE
-  cambios   escribe la parte que significa otra cosa, o NONE
-  ejemplos  como «lista», con ejemplos de lo que cuenta y lo que no
+  current   does it keep every idea? YES or NO (the one that was used)
+  strict    the same, saying what counts as an idea and that when in doubt it is NO
+  listing   write the idea that is missing or changed, or NONE
+  changes   write the part that means something else, or NONE
+  examples  like «listing», with examples of what counts and what does not
 
-Con `labels.json` en --out ({"corrida:id": true si perdió o cambió algo}) cuenta cuántas pérdidas atrapa cada forma y
-cuántas versiones buenas rechaza de más. Necesita la GPU y TRANSLAY_LLAMA_SERVER.
+With `labels.json` in --out ({"run:id": true if something was lost or changed}) it counts how many losses each form
+catches and how many good versions it rejects in excess. Needs the GPU and TRANSLAY_LLAMA_SERVER.
 
-  python tools/lab/verify_short.py --runs <carpeta>/completa-Yp <carpeta>/publico-250 --out data/labs/verify_short
+  python tools/lab/verify_short.py --runs <folder>/completa-Yp <folder>/publico-250 --out data/labs/verify_short
 """
 
 import argparse
@@ -67,13 +68,13 @@ def examples(src, full, short):
             f"Full: {full}\nShort: {short}\nAnswer:")
 
 
-FORMS = {"actual": (current, 4), "estricta": (strict, 4), "lista": (listing, 40), "cambios": (changes, 40),
-         "ejemplos": (examples, 40)}
+FORMS = {"current": (current, 4), "strict": (strict, 4), "listing": (listing, 40), "changes": (changes, 40),
+         "examples": (examples, 40)}
 
 
 def kept(form, ans):
     a = ans.strip().upper()
-    return a.startswith("YES") if form in ("actual", "estricta") else a.startswith("NONE")
+    return a.startswith("YES") if form in ("current", "strict") else a.startswith("NONE")
 
 
 def main():
@@ -107,18 +108,18 @@ def main():
         finally:
             srv.stop()
         f.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-        print({k: round(v / max(1, len(rows)), 2) for k, v in took.items()}, "s por frase")
+        print({k: round(v / max(1, len(rows)), 2) for k, v in took.items()}, "s per sentence")
     rows = json.loads(f.read_text(encoding="utf-8"))
     lab = a.out / "labels.json"
     labels = json.loads(lab.read_text(encoding="utf-8")) if lab.exists() else {}
     for form in FORMS:
         no = [r for r in rows if not kept(form, r[form])]
-        line = f"{form:9} rechaza {len(no)} de {len(rows)}"
+        line = f"{form:9} rejects {len(no)} of {len(rows)}"
         if labels:
             bad = {k for k, v in labels.items() if v}
             good = {k for k, v in labels.items() if not v}
             keys = {r["key"] for r in no}
-            line += f" · atrapa {len(bad & keys)} de {len(bad)} pérdidas · rechaza de más {len(good & keys)} de {len(good)}"
+            line += f" · catches {len(bad & keys)} of {len(bad)} losses · rejects in excess {len(good & keys)} of {len(good)}"
         print(line)
 
 

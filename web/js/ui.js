@@ -1,16 +1,16 @@
 "use strict";
-// Componentes de la interfaz: un solo lugar para crear elementos, íconos y botones.
-// El aspecto de cada componente vive en web/css/components/*.css; aquí solo se arma.
+// Interface components: a single place to create elements, icons and buttons.
+// The look of each component lives in web/css/components/*.css; here it is only assembled.
 //
-//   el(tag, attrs, ...hijos)        elemento (attrs: class, text, on: {evento: fn}, …)
-//   icon(nombre)                    ícono SVG de línea (ver ICONS)
-//   btn(texto, opciones)            botón .btn con ícono opcional
-//   setBtn(boton, texto, icono)     cambia texto/ícono de un botón existente
-//   hydrateIcons(raiz)              pone el ícono a todo [data-icon] del HTML
-//   meter(pct, clase)               barra de avance
+//   el(tag, attrs, ...children)     element (attrs: class, text, on: {event: fn}, …)
+//   icon(name)                      SVG line icon (see ICONS)
+//   btn(text, options)              .btn button with optional icon
+//   setBtn(button, text, icon)      changes text/icon of an existing button
+//   hydrateIcons(root)              puts the icon on every [data-icon] in the HTML
+//   meter(pct, class)               progress bar
 
-/* ------------------------------------------------------------ íconos */
-// 16×16, trazo de 1.5 (el color sale de currentColor). Las partes rellenas llevan class="solid".
+/* ------------------------------------------------------------ icons */
+// 16×16, stroke of 1.5 (the color comes from currentColor). Filled parts carry class="solid".
 const ICONS = {
   link: '<path d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.4-2.4a2.6 2.6 0 0 0-3.7-3.7l-.9.9M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.3 9a2.6 2.6 0 0 0 3.7 3.7l.9-.9"/>',
   upload: '<path d="M8 10.5V2.5M4.8 5.6L8 2.5l3.2 3.1M2.5 10v3.5h11V10"/>',
@@ -29,7 +29,7 @@ const ICONS = {
   expand: '<rect x="2" y="3" width="12" height="10"/>',
   trash: '<path d="M2.5 4.5h11M6 4.5V2.5h4v2M4 4.5l.7 9h6.6l.7-9M6.7 7v4M9.3 7v4"/>',
   x: '<path d="M4 4l8 8M12 4l-8 8"/>',
-  // controles de la ventana (app de escritorio, web/js/desktop.js)
+  // window controls (desktop app, web/js/desktop.js)
   minimize: '<path d="M3.5 8h9"/>',
   maximize: '<rect x="3.5" y="3.5" width="9" height="9" rx="1"/>',
   tray: '<path d="M2.5 9.5h3l1 1.5h3l1-1.5h3M2.5 9.5v3.5h11V9.5M4 9.5l1.2-6h5.6l1.2 6"/>',
@@ -88,7 +88,7 @@ const ICONS = {
   dots: '<circle class="solid" cx="3.5" cy="8" r="1.2"/><circle class="solid" cx="8" cy="8" r="1.2"/><circle class="solid" cx="12.5" cy="8" r="1.2"/>',
   eye: '<path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="2"/>',
   reload: '<path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/>',
-  // categorías (web/js/patterns.js)
+  // categories (web/js/patterns.js)
   car: '<path d="M2.5 10.5V8.2l1.4-3.4h8.2l1.4 3.4v2.3zM2.5 8.2h11"/><circle cx="5" cy="11.5" r="1.3"/><circle cx="11" cy="11.5" r="1.3"/>',
   paw: '<ellipse cx="8" cy="10.6" rx="2.6" ry="2.2"/><circle cx="4.2" cy="7.4" r="1.2"/><circle cx="6.6" cy="4.6" r="1.2"/><circle cx="9.4" cy="4.6" r="1.2"/><circle cx="11.8" cy="7.4" r="1.2"/>',
   ball: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5.3l2.4 1.8-.9 2.8h-3l-.9-2.8zM8 2.5v2.8M10.4 7.1l2.8-1M9.5 9.9l1.6 2.4M6.5 9.9l-1.6 2.4M5.6 7.1l-2.8-1"/>',
@@ -109,15 +109,15 @@ function icon(name, cls = "") {
   s.setAttribute("aria-hidden", "true");
   if (cls) s.setAttribute("class", cls);
   s.innerHTML = ICONS[name] || "";
-  // un nombre que no existe dejaba el botón sin ícono sin que nadie lo notara: queda en el registro (las pruebas e2e fallan)
-  if (name && !ICONS[name] && typeof clientError === "function") clientError("icono", `no existe el ícono «${name}»`);
+  // a name that doesn't exist left the button without an icon unnoticed: it goes to the log (the e2e tests fail)
+  if (name && !ICONS[name] && typeof clientError === "function") clientError("icon", `no such icon: ${name}`);
   return s;
 }
 
-// primera letra en mayúscula (los estados se arman en minúscula para poder unirlos)
+// first letter in uppercase (states are built in lowercase so they can be joined)
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : s);
 
-/* ------------------------------------------------------------ elementos */
+/* ------------------------------------------------------------ elements */
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -129,8 +129,8 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
-// Grupos de opciones (.segs) que no caben en una fila: se marcan .wrapped (controls.css)
-// (se mide sin la marca, en una fila: así vuelve a la píldora si después hay espacio)
+// Option groups (.segs) that don't fit in one row: they are marked .wrapped (controls.css)
+// (measured without the mark, in one row: that way it goes back to the pill if there is room later)
 const fitSegs = (s) => {
   const first = s.querySelector(":scope > .seg");
   if (!s.isConnected || !first) return;
@@ -139,28 +139,28 @@ const fitSegs = (s) => {
 };
 const segsFit = new ResizeObserver((entries) => {
   for (const { target } of entries) {
-    if (!target.isConnected) { segsFit.unobserve(target); continue; }  // se redibujó: el nuevo se observa aparte
+    if (!target.isConnected) { segsFit.unobserve(target); continue; }  // it was redrawn: the new one is observed separately
     for (const s of target.querySelectorAll(":scope > .segs")) fitSegs(s);
   }
 });
 const watchSegs = () => {
   for (const s of document.querySelectorAll(".segs:not([data-fit])")) {
     s.dataset.fit = "";
-    if (s.parentElement) segsFit.observe(s.parentElement);  // el espacio que tiene, no su propio alto
+    if (s.parentElement) segsFit.observe(s.parentElement);  // the space it has, not its own height
     fitSegs(s);
   }
 };
 new MutationObserver(watchSegs).observe(document.documentElement, { childList: true, subtree: true });
 watchSegs();
 
-// La opción elegida de un grupo (.segs, las pestañas del panel del reproductor y el ES / EN) es
-// una píldora que se desliza de una opción a otra. Se ubica sobre la opción .on (posición y
-// ancho); la primera vez, sin animación. En los grupos que no caben en una fila (.wrapped, una
-// lista) se marca como antes, sin píldora.
+// The chosen option of a group (.segs, the player panel's tabs and the ES / EN) is
+// a pill that slides from one option to another. It is placed over the .on option (position and
+// width); the first time, without animation. In groups that don't fit in one row (.wrapped, a
+// list) it is marked as before, without a pill.
 const PILL_GROUPS = ".segs, .side-tabs, .lang";
-// dónde estaba la píldora de cada grupo: muchas pantallas (Ajustes) se vuelven a dibujar al elegir, y el grupo
-// nuevo nace sin píldora; con esto sale desde la opción anterior y se desliza igual. La clave es el id del
-// contenedor más cercano (pref-subs_lang…) y el orden del grupo dentro de él.
+// where the pill of each group was: many screens (Settings) are redrawn on choosing, and the new
+// group is born without a pill; with this it starts from the previous option and slides just the same. The key is the id of
+// the nearest container (pref-subs_lang…) and the order of the group inside it.
 const PILL_LAST = new Map();
 const pillKey = (s) => {
   if (s.dataset.pillKey) return s.dataset.pillKey;
@@ -181,10 +181,10 @@ const placePill = (s, animate = true) => {
     const last = key && PILL_LAST.get(key);
     let from = null;
     animate = false;
-    if (last && (last.x !== to.x || last.y !== to.y)) from = last;  // redibujado: sale de donde estaba
+    if (last && (last.x !== to.x || last.y !== to.y)) from = last;  // redrawn: it starts from where it was
     else if (last && last.from && performance.now() - last.t0 < 300) {
-      // se volvió a dibujar a mitad del deslizamiento (Ajustes se redibuja otra vez al confirmar el servidor):
-      // sigue desde donde iba, no desde el principio
+      // it was redrawn halfway through the slide (Settings is redrawn again when the server confirms):
+      // it goes on from where it was, not from the start
       const k = (performance.now() - last.t0) / 300, e = 1 - (1 - k) ** 3;
       from = {};
       for (const q of ["w", "h", "x", "y"]) from[q] = last.from[q] + (to[q] - last.from[q]) * e;
@@ -201,8 +201,8 @@ const placePill = (s, animate = true) => {
     const last = PILL_LAST.get(key);
     if (last && (last.x !== to.x || last.y !== to.y)) { to.from = { w: last.w, h: last.h, x: last.x, y: last.y }; to.t0 = performance.now(); }
   }
-  // el primer aviso de tamaño del grupo nuevo llega justo después: si la píldora está deslizándose hacia el mismo
-  // lugar, que siga (sin «still» saltaría al final)
+  // the first size notice of the new group arrives right after: if the pill is sliding to the same
+  // place, let it go on (without "still" it would jump to the end)
   const prev = key && PILL_LAST.get(key);
   if (!animate && prev && prev.t0 && performance.now() - prev.t0 < 300 && prev.x === to.x && prev.y === to.y) {
     animate = true;
@@ -215,7 +215,7 @@ const placePill = (s, animate = true) => {
   pill.style.width = `${to.w}px`;
   pill.style.height = `${to.h}px`;
   pill.style.transform = `translate(${to.x}px, ${to.y}px)`;
-  if (!s.classList.contains("has-pill")) s.classList.add("has-pill");  // solo si cambia: el observador reacciona a las clases
+  if (!s.classList.contains("has-pill")) s.classList.add("has-pill");  // only if it changes: the observer reacts to the classes
 };
 const hasClass = (list, c) => (list || "").split(/\s+/).includes(c);
 const pillSize = new ResizeObserver((entries) => { for (const { target } of entries) placePill(target, false); });
@@ -225,29 +225,29 @@ const watchPills = (muts) => {
     if (m.type !== "attributes") continue;
     const t = m.target, cl = t.classList;
     if (!cl || cl.contains("seg-pill")) continue;
-    // una opción que aparece o se oculta mueve a las demás: la píldora va a su lugar sin animar
-    // (solo si de verdad cambió: volver a poner el mismo valor también avisa y cortaría el deslizamiento)
+    // an option that appears or hides moves the others: the pill goes to its place without animating
+    // (only if it really changed: setting the same value again also notifies and would cut the slide)
     if (m.attributeName === "hidden") {
       if ((m.oldValue !== null) !== t.hidden && t.parentElement?.matches(PILL_GROUPS)) placePill(t.parentElement, false);
       continue;
     }
-    // una opción que se eligió o dejó de estarlo
+    // an option that was chosen or stopped being so
     if (hasClass(m.oldValue, "on") !== cl.contains("on") && t.parentElement?.matches(PILL_GROUPS)) placePill(t.parentElement, true);
-    // el grupo pasó a lista o volvió
+    // the group became a list or went back
     else if (cl.contains("segs") && hasClass(m.oldValue, "wrapped") !== cl.contains("wrapped")) placePill(t, false);
   }
 };
 new MutationObserver(watchPills).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "hidden"] });
 watchPills();
 
-// Estado vacío: ícono, título y qué va a aparecer ahí (en vez de una caja vacía o «Nada aquí»).
-// tag: "div" o "li" (dentro de una lista); acts: botones opcionales para empezar
+// Empty state: icon, title and what will appear there (instead of an empty box or “Nothing here”).
+// tag: "div" or "li" (inside a list); acts: optional buttons to get started
 function emptyState(ic, title, text, tag = "div", ...acts) {
   return el(tag, { class: "empty-state small" }, el("span", { class: "vnew-ic" }, icon(ic)),
     el("h3", { text: title }), text ? el("p", { text }) : null, acts.length ? el("div", { class: "acts" }, ...acts) : null);
 }
 
-// Botón del sistema. variant: "" | "dark" | "ghost" | "danger"; size: "" | "sm" | "xs".
+// System button. variant: "" | "dark" | "ghost" | "danger"; size: "" | "sm" | "xs".
 function btn(text, { icon: ic, variant = "", size = "sm", title, onClick, disabled, type = "button", href, cls = "", style } = {}) {
   const b = href
     ? el("a", { class: ["btn", size, variant, cls].filter(Boolean).join(" "), href, target: "_blank", rel: "noopener", title })
@@ -269,13 +269,13 @@ function setBtn(b, text, ic) {
   return b;
 }
 
-// muestra de un color partida en diagonal: arriba a la izquierda como se ve en claro (pastel), abajo a la derecha como
-// en oscuro; el corte, una línea ondulada. El cuadro por fuera queda igual (prefs.css › .swatch-split).
+// swatch of a color split diagonally: top left as it looks in light (pastel), bottom right as
+// in dark; the cut, a wavy line. The square stays the same on the outside (prefs.css › .swatch-split).
 function splitSwatch() {
   const n = 28, amp = 1.6, waves = 2.5;
   const pts = [];
   for (let i = 0; i <= n; i++) {
-    const t = i / n, off = Math.sin(t * Math.PI * 2 * waves) * amp;  // a lo largo de la diagonal, de arriba a la derecha
+    const t = i / n, off = Math.sin(t * Math.PI * 2 * waves) * amp;  // along the diagonal, from top to the right
     pts.push(`${(30 * (1 - t) + off * 0.7071).toFixed(2)} ${(30 * t + off * 0.7071).toFixed(2)}`);
   }
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -286,11 +286,11 @@ function splitSwatch() {
   return svg;
 }
 
-// HTML estático: <button data-icon="queue">Cola</button> → ícono + texto
+// static HTML: <button data-icon="queue">Queue</button> → icon + text
 function hydrateIcons(root = document) {
   for (const n of root.querySelectorAll("[data-icon]")) {
     if (n.querySelector(":scope > svg")) continue;
-    // el texto va en .btn-text (así el botón puede quedar solo con su ícono cuando falta espacio)
+    // the text goes in .btn-text (so the button can be left with only its icon when space is short)
     for (const t of [...n.childNodes]) {
       if (t.nodeType === 3 && t.textContent.trim()) t.replaceWith(el("span", { class: "btn-text", text: t.textContent.trim() }));
     }
@@ -302,8 +302,8 @@ function meter(pct, cls = "") {
   return el("div", { class: ("meter " + cls).trim() }, Object.assign(el("i"), { style: `width:${pct}%` }));
 }
 
-// cualquier diálogo se cierra al hacer clic afuera (en el fondo oscuro), como «Cancelar». Solo si el clic empezó y
-// terminó afuera: arrastrar para seleccionar texto del diálogo y soltar afuera no lo cierra
+// any dialog closes on clicking outside (on the dark backdrop), like “Cancel”. Only if the click started and
+// ended outside: dragging to select text in the dialog and releasing outside doesn't close it
 let dlgDownOutside = null;
 const outsideDialog = (e) => {
   const d = e.target;
@@ -314,24 +314,24 @@ const outsideDialog = (e) => {
 document.addEventListener("pointerdown", (e) => { dlgDownOutside = outsideDialog(e); }, true);
 document.addEventListener("click", (e) => {
   const d = outsideDialog(e);
-  // salvo los que se cierran solo con su botón (la bienvenida: un clic afuera la omitiría entera)
+  // except those closed only with their button (the welcome: a click outside would skip it entirely)
   if (d && d === dlgDownOutside && !d.hasAttribute("data-modal")) d.close("cancel");
   dlgDownOutside = null;
 }, true);
 
-// carrusel (web/css/components/carousel.css): `items` en una fila de `per` por página, con flechas que pasan de a
-// una página. Empieza en la página del elemento `start` (índice o nodo). Teclado: ← y → dentro de la fila.
-//   carousel(botones, { per: 4, start: elegido, label: "Ojos" }) → elemento
+// carousel (web/css/components/carousel.css): `items` in a row of `per` per page, with arrows that move one
+// page at a time. It starts on the page of the `start` element (index or node). Keyboard: ← and → within the row.
+//   carousel(buttons, { per: 4, start: chosen, label: "Eyes" }) → element
 function carousel(items, { per = 4, start = null, label = "" } = {}) {
   const track = el("div", { class: "carousel-track", role: "group", "aria-label": label || null }, ...items);
-  const prev = el("button", { type: "button", class: "carousel-nav prev", "aria-label": t("Anteriores"), title: t("Anteriores") }, icon("chevron"));
-  const next = el("button", { type: "button", class: "carousel-nav next", "aria-label": t("Siguientes"), title: t("Siguientes") }, icon("chevron"));
+  const prev = el("button", { type: "button", class: "carousel-nav prev", "aria-label": t("Previous"), title: t("Previous") }, icon("chevron"));
+  const next = el("button", { type: "button", class: "carousel-nav next", "aria-label": t("Next"), title: t("Next") }, icon("chevron"));
   const root = el("div", { class: "carousel" }, prev, track, next);
   root.style.setProperty("--per", per);
-  // una página = el ancho visible más el espacio que separa la última de la primera de la siguiente
+  // one page = the visible width plus the space between the last one of a page and the first of the next
   const page = () => track.clientWidth + parseFloat(getComputedStyle(track).columnGap || 0);
   const sync = () => {
-    const single = items.length <= per;  // una sola página: las flechas quedan, deshabilitadas
+    const single = items.length <= per;  // only one page: the arrows stay, disabled
     root.classList.toggle("single", single);
     prev.disabled = single || track.scrollLeft < 2;
     next.disabled = single || track.scrollLeft + track.clientWidth > track.scrollWidth - 2;
@@ -348,8 +348,8 @@ function carousel(items, { per = 4, start = null, label = "" } = {}) {
     if (to && i >= 0) { e.preventDefault(); to.focus(); to.scrollIntoView({ block: "nearest", inline: "nearest" }); }
   });
   new ResizeObserver(sync).observe(track);
-  sync();  // ya, sin esperar al próximo cuadro (en una ventana oculta no llega)
-  requestAnimationFrame(() => {  // al entrar en la página: en la del elemento elegido, sin animar
+  sync();  // right now, without waiting for the next frame (in a hidden window it never arrives)
+  requestAnimationFrame(() => {  // on entering the page: on that of the chosen element, without animating
     const i = typeof start === "number" ? start : items.indexOf(start);
     if (i > 0) {
       track.style.scrollBehavior = "auto";

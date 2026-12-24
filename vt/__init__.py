@@ -1,11 +1,11 @@
-"""vt — servidor de Translay: traduce y dobla videos del inglés al español.
+"""vt — Translay server: translates and dubs videos from English to Spanish.
 
-Etapas del pipeline (cada una reemplazable de forma independiente):
+Pipeline stages (each one replaceable on its own):
 
-    audio → VAD → reconocimiento en streaming (Whisper) → traducción (Opus-MT)
-          → diarización (WeSpeaker) → voz clonada (OmniVoice, proceso aparte)
+    audio → VAD → streaming recognition (Whisper) → translation (Opus-MT)
+          → diarization (WeSpeaker) → cloned voice (OmniVoice, separate process)
 
-Arquitectura: docs/src/content/docs/how-it-works/architecture.mdx
+Architecture: docs/src/content/docs/how-it-works/architecture.mdx
 """
 
 __version__ = "1.19.1"

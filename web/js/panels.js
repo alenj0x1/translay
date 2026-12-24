@@ -1,8 +1,8 @@
 /* =====================================================================
-   Paneles con ancho ajustable: la barra lateral (izquierda) y el panel del video (derecha: transcripción,
-   agente y personas). Se arrastra su borde; al llegar al mínimo se detiene ahí, y si se sigue arrastrando
-   la barra lateral pasa a solo íconos y el panel del video se oculta. Oculto, su borde queda a la derecha
-   para volver a sacarlo. Doble clic en un borde: el ancho de siempre. Los anchos se recuerdan (navegador).
+   Panels with adjustable width: the sidebar (left) and the video panel (right: transcript,
+   agent and people). Their edge is dragged; on reaching the minimum it stops there, and if dragging continues
+   the sidebar switches to icons only and the video panel hides. When hidden, its edge stays on the right
+   to bring it out again. Double click on an edge: the usual width. Widths are remembered (browser).
    ===================================================================== */
 
 const PANELS = {
@@ -13,19 +13,19 @@ const PANELS = {
 function panelWidth(name, w) {
   const p = PANELS[name];
   document.documentElement.style.setProperty(p.css, `${Math.round(w)}px`);
-  try { localStorage.setItem(p.key, String(Math.round(w))); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem(p.key, String(Math.round(w))); } catch { /* no storage */ }
 }
 
 for (const name of Object.keys(PANELS)) {
   try {
     const w = +localStorage.getItem(PANELS[name].key);
     if (w >= PANELS[name].min && w <= PANELS[name].max) document.documentElement.style.setProperty(PANELS[name].css, `${w}px`);
-  } catch { /* sin almacenamiento */ }
+  } catch { /* no storage */ }
 }
 
 function resizer(name) {
   const h = el("div", { class: `rz rz-${name}`, role: "separator", "aria-orientation": "vertical",
-    title: name === "aside" ? t("Arrastra para cambiar el ancho de la barra lateral") : t("Arrastra para cambiar el ancho del panel") });
+    title: name === "aside" ? t("Drag to resize the sidebar") : t("Drag to resize the panel") });
   h.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -45,10 +45,10 @@ function resizer(name) {
         if (off !== document.body.classList.contains("side-off")) setSide(!off);
         if (!off) panelWidth(name, Math.min(p.max, Math.max(p.min, w)));
       }
-      h.classList.toggle("at-edge", w <= p.min || w >= p.max);  // el tope se nota: el borde se marca
+      h.classList.toggle("at-edge", w <= p.min || w >= p.max);  // the limit is felt: the edge is marked
     };
     const up = () => {
-      // contraído u oculto: al volver a abrirlo tiene el ancho de antes, no el mínimo por el que pasó
+      // collapsed or hidden: when reopened it has its previous width, not the minimum it passed through
       if (document.body.classList.contains(name === "aside" ? "side-mini" : "side-off")) panelWidth(name, startW);
       document.body.classList.remove("resizing");
       h.classList.remove("at-edge");

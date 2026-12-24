@@ -1,5 +1,5 @@
-"""Subtítulos en vivo sobre cualquier ventana (app de escritorio, web/live.html): la sesión efímera reconoce y
-traduce lo que suena, pero no guarda nada, y solo la pide el dueño en este equipo.
+"""Live subtitles over any window (desktop app, web/live.html): the ephemeral session recognizes and
+translates what is playing, but saves nothing, and only the owner on this computer requests it.
 
     python -m pytest tests/test_live.py
 """
@@ -66,7 +66,7 @@ class FakeWS:
 
 
 class Forbidden:
-    """Lo que la sesión efímera nunca debe tocar: la biblioteca, el Store, la cola, la voz."""
+    """What the ephemeral session must never touch: the library, the Store, the queue, the voice."""
 
     def __init__(self, name):
         self.name = name
@@ -126,7 +126,7 @@ def test_live_session_translates_and_saves_nothing(tmp_path, monkeypatch):
     assert all(x["translation"] == f"ES {x['text']}" for x in segs)
     assert "partial" in kinds
     assert isinstance(s.tr, LiveTranscript) and s.tr.path is None
-    assert list(tmp_path.rglob("*")) == []  # nada en disco
+    assert list(tmp_path.rglob("*")) == []  # nothing on disk
 
 
 def test_live_transcript_keeps_only_recent_sentences():
@@ -136,20 +136,20 @@ def test_live_transcript_keeps_only_recent_sentences():
         tr.add_covered(i, i + 0.5)
     assert len(tr.segments) == LiveTranscript.KEEP and tr.segments[-1]["text"] == f"frase {LiveTranscript.KEEP + 9}"
     assert len(tr.covered) <= LiveTranscript.KEEP
-    tr.save()  # sin archivo: no hace nada
+    tr.save()  # no file: does nothing
 
 
 def test_live_session_only_for_the_local_owner():
     live = {"type": "open", "id": "live_prueba03", "ephemeral": True}
     assert _session(Access(owner=True, local=True))._allowed("open", live)
-    assert not _session(Access(owner=True, local=False))._allowed("open", live)  # el dueño desde otro equipo
-    guest = Access(perms={"principal": "importar"}, local=True)
+    assert not _session(Access(owner=True, local=False))._allowed("open", live)  # the owner from another computer
+    guest = Access(perms={"principal": "import"}, local=True)
     assert not _session(guest)._allowed("open", live)
-    assert _session(guest)._allowed("open", {"type": "open", "id": "abcdef0123456789"})  # abrir un video sigue igual
+    assert _session(guest)._allowed("open", {"type": "open", "id": "abcdef0123456789"})  # opening a video still works the same
 
 
 def test_page_mirrors_the_live_rule():
-    """La página no pide la sesión en vivo si el servidor la rechazaría (web/js/access.js › mayRequest)."""
+    """The page doesn't request the live session if the server would reject it (web/js/access.js › mayRequest)."""
     js = (ROOT / "web" / "js" / "access.js").read_text(encoding="utf-8")
     assert 'if (t === "open" && obj.ephemeral) return !!(a.owner && a.local);' in js
 
@@ -159,6 +159,6 @@ def test_live_session_never_takes_a_real_video_id():
     s.q.put_nowait(("open", {"type": "open", "id": "yt_4N_C9BKwCQ0", "ephemeral": True}))
     s.q.put_nowait(("close", None))
     asyncio.run(s._worker())
-    assert s.tr.data["id"].startswith("live_")  # con el id de un video, lo que se pide apuntaría a él
+    assert s.tr.data["id"].startswith("live_")  # with a video's id, what is requested would point at it
     tr, seg = s._edit_target({"video": s.tr.data["id"], "seg": 0})
-    assert tr is None and seg is None  # el editor de frases no actúa sobre los subtítulos en vivo
+    assert tr is None and seg is None  # the sentence editor doesn't act on live subtitles

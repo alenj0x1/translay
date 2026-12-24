@@ -7,9 +7,9 @@ sidebar:
 
 import { Aside, FileTree } from "@astrojs/starlight/components";
 
-Translay uses no database: everything is JSON files, WAV files and the downloaded media. General data lives in the data folder; each library's data, in its own folder. The **Principal** (Main) library is the data folder itself.
+Translay uses no database: everything is JSON files, WAV files and the downloaded media. General data lives in the data folder; each library's data, in its own folder. The **Main** library is the data folder itself.
 
-The data folder is `data/` at the repository root when running `python run.py`, or the one you specify with `--data-dir` (or `TRANSLAY_DATA`). The desktop app uses the one you chose at install time (by default `Videos\Translay`; changed in **Ajustes › App de escritorio**, Settings › Desktop app). On this page, `data/` is that folder.
+The data folder is `data/` at the repository root when running `python run.py`, or the one you specify with `--data-dir` (or `TRANSLAY_DATA`). The desktop app uses the one you chose at install time (by default `Videos\Translay`; changed in **Settings › Desktop app**). On this page, `data/` is that folder.
 
 JSON files are written so that they survive a crash or a power cut: see [Durability and automatic repair](#durability-and-automatic-repair).
 
@@ -23,7 +23,7 @@ JSON files are written so that they survive a crash or a power cut: see [Durabil
 
 - data/
   - prefs.json general preferences (`vt/prefs.py`)
-  - logs/app.log one line per error, with time and context (`vt/diag.py`); the e2e tests read it and **Guardar informe** includes it. The desktop app keeps it in its own `logs/` folder, next to `server.log`
+  - logs/app.log one line per error, with time and context (`vt/diag.py`); the e2e tests read it and **Save report** includes it. The desktop app keeps it in its own `logs/` folder, next to `server.log`
   - models.json when each model was last used, for Settings › Storage (`vt/modelusage.py`)
   - queue.json processing queue: jobs, state, pause (`vt/processor.py`)
   - auth.json owner password (scrypt), sessions (SHA-256 of the token), API keys (SHA-256) and network access (`vt/auth.py`)
@@ -43,11 +43,11 @@ JSON files are written so that they survive a crash or a power cut: see [Durabil
 
 </FileTree>
 
-Since `data/` is also the Principal library, it also contains everything from [a library](#a-library).
+Since `data/` is also the Main library, it also contains everything from [a library](#a-library).
 
 ## A library
 
-Each library is a self-contained folder, like an Obsidian vault: it can be on another disk and opened from another computer with "Abrir carpeta" (Open folder). The structure comes from the docstring of `vt/vaults.py`:
+Each library is a self-contained folder, like an Obsidian vault: it can be on another disk and opened from another computer with "Open folder". The structure comes from the docstring of `vt/vaults.py`:
 
 <FileTree>
 
@@ -97,7 +97,7 @@ The fingerprint doesn't change if you rename the file: when you open it again, e
 |---|---|
 | `id`, `name`, `color`, `icon`, `pattern` | The library's identity; `pattern` is the seed of the banner (its dot field). |
 | `prefs` | Own preferences: `theme_mode`, `import_mode` and `download_what` (`VAULT_PREFS`). |
-| `access` | Only in the Main library's file; the others' is in `libraries.json`, so each computer decides who enters. `mode` (`privada`, `clave`, `publica`), `perm` (`ver`, `importar`), password with scrypt (`pw`) and its version (`pv`): when it changes, anyone who got in with the old one no longer gets in. |
+| `access` | Only in the Main library's file; the others' is in `libraries.json`, so each computer decides who enters. `mode` (`private`, `password`, `public`), `perm` (`view`, `import`), password with scrypt (`pw`) and its version (`pv`): when it changes, anyone who got in with the old one no longer gets in. |
 
 ### `library.json`
 
@@ -119,9 +119,9 @@ Automatic collections (recent, all, channels, categories) aren't stored: they ar
 | `mode` | `translate` or `transcribe` (only transcribe). If missing, a video in Spanish is only transcribed and any other is translated. |
 | `segments` | Sentences in order: `id`, `start`, `end`, `text` (in the video's language), `translation`, `tr_model`, `speaker`, `orig_db` (loudness of the original) and `dub` (voice: `file`, `dur`, `rate`, `gpu`, `engine`, `voice`, `text`). |
 | `covered` | `[start, end]` ranges already processed, silences included; they merge if they are less than 0.25 s apart. |
-| `run`, `carry`, `old_audio` | «Volver a transcribir» (`carry`, also when the spoken language changes): how many times it was asked for (work still in progress from the previous one is discarded), the comments and hand corrections waiting for their new sentences, and up to which sentence the previous voices are left over. The last two disappear when it finishes. |
+| `run`, `carry`, `old_audio` | "Transcribe again" (`carry`, also when the spoken language changes): how many times it was asked for (work still in progress from the previous one is discarded), the comments and hand corrections waiting for their new sentences, and up to which sentence the previous voices are left over. The last two disappear when it finishes. |
 | `speakers` | Diarization state: each person's centroids, aliases of those that merged and the next id. |
-| `speaker_names` | Each person's name ("Personas", People). |
+| `speaker_names` | Each person's name ("People"). |
 | `voice_map` | The voice each person uses if you chose another one: another person's number or `p:<id>` of a saved person. |
 | `comments` | Per-sentence comments: sentence id → list of `{id, text, created, updated}`. |
 | `summary` | The [summary](../summary/): `overview` (what it was about), `points` (`{t, text}`, each with its second), `model`, `lang`, `created` and `seconds` (how long it took). |
@@ -148,7 +148,7 @@ What happens to each file if both copies are damaged:
 | `vault.json` | `.bak` | Name, color and preferences come back from the `.bak`. The access of the Main library, the only one kept here, **comes back as private and without a password**, saved to disk right away: the backup may hold an access the owner already changed. The owner's notice says so. |
 | `auth.json` | none | **Fails closed**: no owner password, sessions, API keys or network access. From this computer the owner still gets in and sets them again; from another one nobody gets in as owner. It never goes back to an older copy: a revoked key or a changed password can't come back. If another program holds the file locked, Translay doesn't start instead of overwriting it. |
 | `webhooks.json` | none | Starts empty: an older copy could bring back a removed webhook and send it events. |
-| `libraries.json` | none | Only Principal stays; the other libraries are opened again with "Abrir carpeta" (their folders are untouched) and come in private. An older copy could bring back a removed library. |
+| `libraries.json` | none | Only Main stays; the other libraries are opened again with "Open folder" (their folders are untouched) and come in private. An older copy could bring back a removed library. |
 | `transcripts/<video>.json` | none (the `fsync` is enough, and a transcript is up to 1 MB) | Moved aside; the queue transcribes the video again. |
 | `youtube/<id>.json` | none | Its data is asked for again from YouTube the next time it is used. |
 
@@ -174,11 +174,11 @@ Before serving a file or accepting an upload, the `make_guard` guard (`vt/api.py
 
 | Route | Serves | Who can |
 |---|---|---|
-| `/media/yt/…` | `data/youtube/` | Anyone who can see Principal. |
-| `/media/lib/…` | `data/library/` | Anyone who can see Principal. |
-| `/audio/…` | `data/audio/` | Anyone who can see Principal. |
-| `/voices/…` | `data/voices/` | Anyone who can see Principal. |
-| `/people/…` | `data/people/` | Anyone who can see Principal. |
+| `/media/yt/…` | `data/youtube/` | Anyone who can see Main. |
+| `/media/lib/…` | `data/library/` | Anyone who can see Main. |
+| `/audio/…` | `data/audio/` | Anyone who can see Main. |
+| `/voices/…` | `data/voices/` | Anyone who can see Main. |
+| `/people/…` | `data/people/` | Anyone who can see Main. |
 | `/v/<library>/media/yt/…`, `/media/lib/…`, `/audio/…`, `/voices/…`, `/people/…` | The same folders of another library | Anyone who can see that library. |
 | `/thumb/yt/<id>.jpg` (and `<id>_hd.jpg`) | The thumbnail of the downloaded video in its library or, failing that, a copy in `data/youtube/thumbs/` fetched only once from YouTube | Anyone with access to some library. |
 | `/exports/…` | `data/exports/` | Anyone with access to some library. |
@@ -209,7 +209,7 @@ An upload is written to the library the guard authorized (`vt/uploads.py`), and 
 You don't need to back up `data/exports/` (it cleans itself), `data/youtube/thumbs/`, `data/youtube/channels/` or `data/offline/`.
 
 <Aside type="caution">
-Libraries created in another folder or disk are **not** inside `data/`: back them up separately. `data/libraries.json` stores absolute paths; if you restore on another computer, open them with "Abrir carpeta".
+Libraries created in another folder or disk are **not** inside `data/`: back them up separately. `data/libraries.json` stores absolute paths; if you restore on another computer, open them with "Open folder".
 
 `cookies.txt` and `yt-session/` are your YouTube session and `webhooks.json` stores in plain text the secret used to sign each webhook: treat them like passwords.
 </Aside>

@@ -1,19 +1,19 @@
-"""Libera una versión: número nuevo, changelog, commit y etiqueta.
+"""Releases a version: new number, changelog, commit and tag.
 
-    python scripts/release.py 1.1.0            # hace todo
-    python scripts/release.py 1.1.0 --dry-run  # solo muestra lo que haría
-    python scripts/release.py --next           # sugiere el número según los commits
+    python scripts/release.py 1.1.0            # does everything
+    python scripts/release.py 1.1.0 --dry-run  # only shows what it would do
+    python scripts/release.py --next           # suggests the number from the commits
 
-Pasos:
-  1. Revisa que el árbol esté limpio, que la pasada completa de tests/e2e/run.py haya aprobado este commit
-     (tests/e2e/.record.json) y que «Unreleased» (CHANGELOG.md) y «Sin publicar»
-     (CHANGELOG.es.md) tengan algo.
-  2. Cambia la versión en vt/__init__.py, docs/package.json y la app de escritorio
-     (desktop/package.json, Cargo.toml, Cargo.lock y tauri.conf.json).
-  3. Convierte esas secciones en «## <versión> · <fecha>» (sin dejar una sección vacía encima).
-  4. Commit «chore(release): v<versión>» y etiqueta anotada v<versión> con las notas.
+Steps:
+  1. Checks that the tree is clean, that nothing is left without translating (tools/language_guard.py and
+     tools/i18n.py), that the full run of tests/e2e/run.py approved this commit (tests/e2e/.record.json) and that
+     «Unreleased» (CHANGELOG.md) and its Spanish section (CHANGELOG.es.md) say something.
+  2. Changes the version in vt/__init__.py, docs/package.json and the desktop app (desktop/package.json, Cargo.toml,
+     Cargo.lock and tauri.conf.json).
+  3. Turns those sections into «## <version> · <date>» (without leaving an empty section above).
+  4. Commit «chore(release): v<version>» and annotated tag v<version> with the notes.
 
-No hace push: revisa y luego `git push --follow-tags`.
+It doesn't push: review and then `git push --follow-tags`.
 """
 
 import argparse
@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# cada changelog con el título de su sección de cambios sin publicar
-CHANGELOGS = [(ROOT / "CHANGELOG.md", "## Unreleased"), (ROOT / "CHANGELOG.es.md", "## Sin publicar")]
+# each changelog with the title of its section of unreleased changes
+CHANGELOGS = [(ROOT / "CHANGELOG.md", "## Unreleased"), (ROOT / "CHANGELOG.es.md", "## Sin publicar")]  # language-guard: ok
 INIT = ROOT / "vt" / "__init__.py"
 PACKAGES = [ROOT / "docs" / "package.json", ROOT / "desktop" / "package.json", ROOT / "desktop" / "src-tauri" / "tauri.conf.json"]
 CARGO = ROOT / "desktop" / "src-tauri" / "Cargo.toml"
@@ -39,15 +39,15 @@ def git(*args: str) -> str:
 
 
 def e2e_missing(record: Path, head: str) -> str:
-    """Por qué este commit no se puede liberar todavía: la pasada completa de e2e no lo aprobó ("" si sí)."""
+    """Why this commit can't be released yet: the full e2e run didn't approve it ("" if it did)."""
     try:
         done = json.loads(record.read_text(encoding="utf-8")).get("commit")
     except (OSError, ValueError):
         done = None
     if done == head:
         return ""
-    return (f"La última pasada completa de e2e aprobada es de {done[:7] if done else 'ningún commit'}, no de {head[:7]}: "
-            "corre python tests/e2e/run.py y libera cuando pase.")
+    return (f"The last approved full e2e run is of {done[:7] if done else 'no commit'}, not of {head[:7]}: "
+            "run python tests/e2e/run.py and release when it passes.")
 
 
 def current() -> str:
@@ -55,7 +55,7 @@ def current() -> str:
 
 
 def suggest() -> str:
-    """Versionado semántico a partir de los commits desde la última etiqueta."""
+    """Semantic versioning from the commits since the last tag."""
     major, minor, patch = map(int, current().split("."))
     try:
         since = git("describe", "--tags", "--abbrev=0")
@@ -70,30 +70,33 @@ def suggest() -> str:
 
 
 def main() -> int:
-    # la consola de Windows usa cp1252 por defecto: las notas y los mensajes llevan «→», tildes y
-    # comillas que no caben ahí y harían fallar el print a mitad de la liberación
+    # the Windows console uses cp1252 by default: the notes and messages carry «→», accents and quotes that don't
+    # fit there and would make print fail halfway through the release
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("version", nargs="?", help="x.y.z")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--next", action="store_true", help="sugerir la próxima versión y salir")
+    ap.add_argument("--next", action="store_true", help="suggest the next version and exit")
     a = ap.parse_args()
 
     if a.next:
         print(suggest())
         return 0
     if not a.version or not re.fullmatch(r"\d+\.\d+\.\d+", a.version):
-        ap.error("indica la versión como x.y.z (o usa --next)")
+        ap.error("give the version as x.y.z (or use --next)")
     if git("status", "--porcelain"):
-        sys.exit("Hay cambios sin commit: guárdalos antes de liberar.")
+        sys.exit("There are uncommitted changes: commit them before releasing.")
+    for check in (["tools/language_guard.py", "repo", "."], ["tools/i18n.py", "--check"]):
+        if subprocess.run([sys.executable, *check], cwd=ROOT).returncode:
+            sys.exit("There are texts without translating: fix them before releasing.")
     if why := e2e_missing(ROOT / "tests" / "e2e" / ".record.json", git("rev-parse", "HEAD")):
         if not a.dry_run:
             sys.exit(why)
-        print(f"Aviso: {why}\n")
+        print(f"Note: {why}\n")
     if a.version in git("tag", "--list", f"v{a.version}"):
-        sys.exit(f"La etiqueta v{a.version} ya existe.")
+        sys.exit(f"The tag v{a.version} already exists.")
 
     today = dt.date.today().isoformat()
     updated = []
@@ -101,16 +104,16 @@ def main() -> int:
         text = path.read_text(encoding="utf-8")
         m = re.search(rf"^{heading}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
         if not m:
-            sys.exit(f"{path.name} no tiene la sección «{heading[3:]}».")
+            sys.exit(f"{path.name} has no «{heading[3:]}» section.")
         notes = m[1].strip()
         if not notes:
-            sys.exit(f"«{heading[3:]}» está vacía: anota los cambios en {path.name} antes de liberar.")
-        # la sección se convierte en la versión: no queda un «Sin publicar» vacío encima de lo publicado
+            sys.exit(f"«{heading[3:]}» is empty: write the changes in {path.name} before releasing.")
+        # the section becomes the version: no empty «Unreleased» stays above what is released
         updated.append((path, text[:m.start()] + f"## {a.version} · {today}\n\n{notes}\n\n" + text[m.end():], notes))
-    notes = updated[0][2]  # la etiqueta lleva las notas en inglés
+    notes = updated[0][2]  # the tag carries the English notes
     print(f"{current()} → {a.version} ({today})\n\n{notes}\n")
     if a.dry_run:
-        print("(--dry-run: no se cambió nada)")
+        print("(--dry-run: nothing changed)")
         return 0
 
     for path, text, _ in updated:
@@ -129,7 +132,7 @@ def main() -> int:
     git("add", *(str(p) for p, _ in CHANGELOGS), str(INIT), *(str(p) for p in PACKAGES), str(CARGO), str(CARGO_LOCK))
     git("commit", "-m", f"chore(release): v{a.version}")
     git("tag", "-a", f"v{a.version}", "-m", f"Translay {a.version}\n\n{notes}")
-    print(f"Listo: commit y etiqueta v{a.version}. Para publicarla: git push --follow-tags")
+    print(f"Done: commit and tag v{a.version}. To publish it: git push --follow-tags")
     return 0
 
 

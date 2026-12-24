@@ -1,6 +1,6 @@
-"""Pruebas sin GPU del resumen (vt/summarize.py, vt/summaries.py) y de lo nuevo al exportar:
-texto en párrafos, resumen en TXT, «Guardar como» (nombre propuesto y elegido) y la lista de
-lo guardado en una carpeta que sobrevive a un reinicio.
+"""GPU-free tests of the summary (vt/summarize.py, vt/summaries.py) and of what's new when exporting:
+text in paragraphs, summary in TXT, "Save as" (suggested and chosen name) and the list of
+what was saved to a folder, which survives a restart.
 
     python -m pytest tests/test_summary.py
 """
@@ -21,14 +21,14 @@ def segs(n: int, words: int = 20, step: float = 10.0) -> list[dict]:
 
 
 def test_lines_and_chunks_cover_everything_without_a_fixed_count():
-    """Los puntos no tienen límite: un video largo da más tramos (y por eso más puntos)."""
+    """Points have no limit: a long video yields more stretches (and therefore more points)."""
     short = summarize.chunks(summarize.lines(segs(30)))        # ~5 min
     long = summarize.chunks(summarize.lines(segs(600)))        # ~100 min
     assert len(short) == 1 and len(long) > 5
     ls = summarize.lines(segs(600))
-    assert sum(len(c) for c in long) == len(ls)                # nada queda afuera
+    assert sum(len(c) for c in long) == len(ls)                # nothing is left out
     assert all(b - a >= summarize.LINE_S for (a, _), (b, _) in zip(ls, ls[1:]))
-    # un último tramo muy corto se suma al anterior
+    # a very short last stretch is added to the previous one
     assert sum(summarize.words(x) for _, x in long[-1]) >= summarize.CHUNK_TOKENS // 4
 
 
@@ -39,9 +39,9 @@ def test_points_snap_to_real_lines_and_drop_noise():
         "[1:00] Explica cómo empieza el proyecto.\n"
         "- [01:40] Cuenta que el plan se atrasó dos semanas.\n"
         "[59:00] Un minuto inventado fuera del tramo.\n"
-        "[2:15] ok\n"                                           # demasiado corto
-        "[1:00] Explica cómo empieza el proyecto.\n", chunk)    # repetido
-    assert [p["t"] for p in out] == [60.0, 95.0, 130.0]  # el inventado, en la última línea del tramo
+        "[2:15] ok\n"                                           # too short
+        "[1:00] Explica cómo empieza el proyecto.\n", chunk)    # repeated
+    assert [p["t"] for p in out] == [60.0, 95.0, 130.0]  # the made-up one, on the last line of the stretch
     assert any(p["text"].startswith("Un minuto inventado") and p["t"] == 130.0 for p in out)
     assert len(out) == 3
 
@@ -52,9 +52,9 @@ def test_recommend_by_hardware():
     assert summarize.recommend(gpu(6144)) == "qwen3-1.7b"
     assert summarize.recommend(gpu(8188), {"vram_mb": 6144}) == "qwen3-1.7b"
     assert summarize.recommend(gpu(4096)) == "qwen3-1.7b"
-    assert summarize.recommend(gpu(2048)) == "qwen3-1.7b"    # no entra en 2 GB: en la CPU
+    assert summarize.recommend(gpu(2048)) == "qwen3-1.7b"    # doesn't fit in 2 GB: on the CPU
     assert summarize.recommend({"gpu": {"vram_total_mb": 2048}, "ram": {"total_mb": 6144}}) == "qwen3-0.6b"
-    assert summarize.recommend({"gpu": None, "ram": {"total_mb": 16384}}) == "qwen3-1.7b"  # en la CPU
+    assert summarize.recommend({"gpu": None, "ram": {"total_mb": 16384}}) == "qwen3-1.7b"  # on the CPU
     assert summarize.recommend({"gpu": None, "ram": {"total_mb": 4096}}) == "qwen3-0.6b"
 
 
@@ -69,7 +69,7 @@ def test_summary_runs_by_chunks_with_progress_and_cancel():
         first = user.split("] ", 1)[0].split("[")[-1]
         return f"[{first}] Explica un punto importante de este tramo."
     s.generate = fake
-    s.load = lambda: None  # sin modelo: cuenta palabras
+    s.load = lambda: None  # no model: counts words
     steps = []
     r = s.summarize(segs(600), "en", "Charla", progress=lambda d, t: steps.append((d, t)))
     parts = len(summarize.chunks(summarize.lines(segs(600))))
@@ -83,7 +83,7 @@ def test_summary_runs_by_chunks_with_progress_and_cancel():
 
 
 def test_long_video_overview_goes_by_groups():
-    """Muchos puntos no entran en una sola llamada: un párrafo por grupo y el panorama de esos párrafos."""
+    """Many points don't fit in a single call: one paragraph per group and the overview of those paragraphs."""
     s = summarize.Summarizer("qwen3-0.6b", "cpu")
     s.load = lambda: None
     asked = []
@@ -124,20 +124,20 @@ def test_exclusive_gpu_turn_sleeps_and_restores_models():
         pass
     log.clear()
 
-    def free():  # 1 GB libre con Whisper cargado; 7 GB al dormirlo
+    def free():  # 1 GB free with Whisper loaded; 7 GB when putting it to sleep
         return 7000 if ("unload", "asr") in log else 1000
 
     out = res.exclusive(5000, free, lambda: log.append(("sum",)) or 7, release=lambda: log.append(("free",)))
     assert out == 7 and log == [("unload", "asr"), ("sum",), ("free",), ("load", "asr")]
     log.clear()
-    # cabía sin dormir a nadie: igual suelta su modelo al terminar (si quedaba cargado, la voz se cargaba al lado, se
-    # pasaban los 8 GB y Windows se quedaba sin gráfica)
+    # it fit without putting anyone to sleep: it still releases its model when done (if it stayed loaded, the voice
+    # was loaded next to it, the 8 GB were exceeded and Windows was left without a graphics card)
     assert res.exclusive(500, lambda: 8000, lambda: 8, release=lambda: log.append(("free",))) == 8
     assert log == [("free",)]
     log.clear()
-    # deja 768 MB para Windows: 5 GB libres no alcanzan para 4,5 GB
+    # leaves 768 MB for Windows: 5 GB free aren't enough for 4.5 GB
     assert res.exclusive(4500, lambda: 5000, lambda: log.append(("sum",)), wait_s=0) is None
-    assert ("sum",) not in log and log[-1] == ("load", "asr")  # no cargó nada y despertó a los que durmió
+    assert ("sum",) not in log and log[-1] == ("load", "asr")  # loaded nothing and woke up the ones it put to sleep
 
 
 def test_summaries_queue_and_prefs():
@@ -154,9 +154,9 @@ def test_summaries_queue_and_prefs():
         tr.data["segments"] = segs(40)
         tr.save()
         prefs = Prefs(root / "prefs.json")
-        # automático por defecto: así cada video queda con su resumen y sus sugerencias para el agente
+        # automatic by default: that way every video gets its summary and its suggestions for the agent
         assert prefs.values["summary_mode"] == "auto"
-        assert not prefs.set("summary_model", "qwen3-0.6b")  # el modelo ahora es el del agente
+        assert not prefs.set("summary_model", "qwen3-0.6b")  # the model is now the agent's
         prefs.set("summary_mode", "manual")
         assert not prefs.set("export_dir", 3) and prefs.set("export_dir", "D:/Exportado")
         lib = type("L", (), {"data": {"videos": {"yt_aaaaaaaaaaa": {"title": "Charla"}}},
@@ -167,7 +167,7 @@ def test_summaries_queue_and_prefs():
             "device": "cpu", "model_dir": lambda self, download=True: root,
             "summarize": lambda self, *a, **k: {"overview": "Hola.", "points": [{"t": 0, "text": "Un punto."}],
                                                 "model": "qwen3-0.6b"}})()
-        sums.auto("yt_aaaaaaaaaaa")  # manual: no entra solo
+        sums.auto("yt_aaaaaaaaaaa")  # manual: doesn't go in on its own
         assert sums.state("yt_aaaaaaaaaaa") is None
         prefs.set("summary_mode", "auto")
         sums.auto("yt_aaaaaaaaaaa")
@@ -179,7 +179,7 @@ def test_summaries_queue_and_prefs():
         assert json.loads((root / "transcripts" / "yt_aaaaaaaaaaa.json").read_text(encoding="utf-8"))["summary"]
         assert lib.data["videos"]["yt_aaaaaaaaaaa"]["summarized"] is True
         assert sent[-1]["msg"]["type"] == "summary"
-        assert not sums.request("yt_aaaaaaaaaaa")  # ya tiene: solo si se pide rehacerlo
+        assert not sums.request("yt_aaaaaaaaaaa")  # already has one: only if asked to redo it
 
 
 def test_export_plain_text_summary_save_as_and_history():
@@ -194,7 +194,7 @@ def test_export_plain_text_summary_save_as_and_history():
 
     def wait(job):
         for _ in range(100):
-            if job["state"] in ("listo", "error"):
+            if job["state"] in ("done", "error"):
                 return
             time.sleep(0.1)
 
@@ -216,20 +216,20 @@ def test_export_plain_text_summary_save_as_and_history():
         assert ex.plan(["yt_qqqqqqqqqqq"], ["txt_es", "summary"], "Lote") == (False, "Lote")
         from vt.exporter import safe_file
         long = safe_file("x" * 200 + " (subtítulos español).srt")
-        assert long.endswith(".srt") and len(long) <= 115  # un título largo no pierde la extensión
-        # «Guardar como»: el nombre elegido, en la carpeta elegida
+        assert long.endswith(".srt") and len(long) <= 115  # a long title doesn't lose the extension
+        # "Save as": the chosen name, in the chosen folder
         job = ex.add(["yt_qqqqqqqqqqq"], ["txt_es"], dest=str(dest), filename="saludo.txt")
         wait(job)
-        assert job["state"] == "listo", job["error"]
+        assert job["state"] == "done", job["error"]
         assert Path(job["path"]) == dest / "saludo.txt"
         assert (dest / "saludo.txt").read_text(encoding="utf-8") == "Charla\n\nHi. How are you?\n\nFine.\n"
         both = ex.add(["yt_qqqqqqqqqqq"], ["txt_orig", "summary"], "Lote", dest=str(dest))
         wait(both)
-        assert both["state"] == "listo", both["error"]
+        assert both["state"] == "done", both["error"]
         names = sorted(p.name for p in Path(both["path"]).iterdir())
         assert names == ["Charla (resumen).txt", "Charla (texto original).txt"]
         assert "[0:00] Se saludan." in (Path(both["path"]) / "Charla (resumen).txt").read_text(encoding="utf-8")
-        # tras reiniciar, lo guardado en una carpeta sigue en la lista con su ruta (si sigue ahí)
+        # after restarting, what was saved to a folder stays in the list with its path (if it is still there)
         (dest / "saludo.txt").unlink()
         again = Exporter(root, store, lib, proc, None, type("P", (), {"values": {}})(), lambda m: None)
         assert [j["path"] for j in again.public()["jobs"]] == [both["path"]]
@@ -243,8 +243,8 @@ if __name__ == "__main__":
 
 
 def test_loading_a_model_without_room_asks_the_agent_to_let_go_of_the_gpu():
-    """Antes de cargar Whisper o la voz, si la VRAM libre no alcanza para él más la reserva para Windows, el agente suelta la
-    suya: los dos juntos pasaban los 8 GB y la PC se congelaba."""
+    """Before loading Whisper or the voice, if the free VRAM isn't enough for it plus the reserve for Windows, the agent
+    releases its own: the two together exceeded the 8 GB and the PC froze."""
     from vt.resources import Resources
 
     class M:
@@ -267,14 +267,14 @@ def test_loading_a_model_without_room_asks_the_agent_to_let_go_of_the_gpu():
     with res.use("asr"):
         pass
     assert asked == [1]
-    with res.use("mt"):  # ya hay lugar: no se le pide nada
+    with res.use("mt"):  # there is room already: nothing is asked of it
         pass
     assert asked == [1]
 
 
 def test_a_failure_while_taking_the_gpu_never_leaves_the_queue_waiting():
-    """Si dormir a los demás falla (la voz se cayó), la GPU vuelve a quedar compartida: si no, Whisper, el traductor
-    y la voz esperaban para siempre a que el resumen la soltara."""
+    """If putting the others to sleep fails (the voice went down), the GPU goes back to being shared: otherwise,
+    Whisper, the translator and the voice waited forever for the summary to release it."""
     import pytest
 
     from vt.resources import Resources
@@ -292,7 +292,8 @@ def test_a_failure_while_taking_the_gpu_never_leaves_the_queue_waiting():
 
 
 def test_without_a_reading_of_the_card_the_gpu_turn_does_not_wait():
-    """Sin dato de nvidia-smi (None) se duerme a los demás y se corre: no se espera a un lugar que no se puede medir."""
+    """Without nvidia-smi data (None) the others are put to sleep and it runs: it doesn't wait for room that can't be
+    measured."""
     from vt.resources import Resources
 
     class M:

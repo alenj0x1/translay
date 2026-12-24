@@ -1,8 +1,8 @@
-"""Mensajes binarios por tuberías (stdin/stdout) entre procesos.
+"""Binary messages over pipes (stdin/stdout) between processes.
 
-Trama: [u32 largo JSON][JSON utf-8][u32 largo binario][binario]. Lo usan el
-servidor (py 3.14) y el proceso de voz (entorno propio con torch), así cada
-motor TTS vive aislado con sus dependencias.
+Frame: [u32 JSON length][UTF-8 JSON][u32 binary length][binary]. Used by the
+server (py 3.14) and the voice process (its own environment with torch), so each
+TTS engine lives isolated with its dependencies.
 """
 
 import json

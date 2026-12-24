@@ -1,22 +1,22 @@
-"""Texto en pantalla: lo que está escrito en el video (títulos, letreros, diapositivas), traducido y
-puesto encima en el mismo lugar.
+"""On-screen text: what is written in the video (titles, signs, slides), translated and
+placed on top in the same spot.
 
-Por video, en la CPU y en paralelo con el reconocimiento de voz (la GPU solo traduce):
+Per video, on the CPU and in parallel with speech recognition (the GPU only translates):
 
-1. Muestreo: un cuadro cada STEP_S. Si el cuadro casi no cambió (miniatura en gris, por bloques)
-   no se vuelve a leer: lo que estaba sigue en pantalla.
-2. Lectura (vt/ocr.py): renglones con su caja. Un renglón en el mismo lugar y con la misma imagen
-   que en el cuadro anterior no se vuelve a leer (en una grabación de pantalla casi todo queda quieto).
-3. Bloques (`blocks`): renglones vecinos se juntan en párrafos; cada renglón tiene su tipo
-   (vt/textkind.py) y en un bloque de código lo dudoso también es código. Solo el texto común y
-   los comentarios se traducen; el código, los comandos y los enlaces quedan como están.
-4. Seguimiento (`Tracker`): el mismo bloque en cuadros seguidos es un solo elemento con su inicio
-   y su fin. Lo que aparece en un solo cuadro y con poca confianza se descarta (un parpadeo).
-5. Color: el del fondo (el borde alrededor del bloque) y el del texto, para que la caja que tapa
-   el original se vea como parte del video.
+1. Sampling: one frame every STEP_S. If the frame barely changed (gray thumbnail, by blocks)
+   it isn't read again: what was there is still on screen.
+2. Reading (vt/ocr.py): lines with their box. A line in the same place and with the same image
+   as in the previous frame isn't read again (in a screen recording almost everything stays still).
+3. Blocks (`blocks`): neighboring lines are joined into paragraphs; each line has its kind
+   (vt/textkind.py) and inside a code block what is doubtful is code too. Only ordinary text and
+   comments are translated; code, commands and links stay as they are.
+4. Tracking (`Tracker`): the same block in consecutive frames is a single item with its start
+   and its end. What appears in only one frame and with low confidence is discarded (a flicker).
+5. Color: that of the background (the border around the block) and that of the text, so the box that covers
+   the original looks like part of the video.
 
-Se guarda en `transcripts/<video>.screen.json` (aparte de la transcripción: se escribe desde otro
-hilo) y se manda a las pestañas por tandas, mientras avanza.
+It is saved in `transcripts/<video>.screen.json` (apart from the transcript: it is written from another
+thread) and sent to the tabs in batches, as it advances.
 """
 
 from __future__ import annotations
@@ -34,18 +34,18 @@ import numpy as np
 from . import clean, events, jsonio, textkind
 from . import diag
 
-STEP_S = 0.5            # un cuadro cada medio segundo
-MIN_CONF = 0.75         # renglón que se acepta
-KEEP_CONF = 0.9         # visto una sola vez: se guarda solo con esta confianza
-MIN_H = 0.02            # alto mínimo de un renglón (fracción del alto del video): lo menor no se lee
-FLUSH_S = 15.0          # cada cuánto tiempo de video se traducen y mandan los elementos cerrados
+STEP_S = 0.5            # one frame every half second
+MIN_CONF = 0.75         # line that is accepted
+KEEP_CONF = 0.9         # seen only once: saved only with this confidence
+MIN_H = 0.02            # minimum height of a line (fraction of the video height): anything smaller isn't read
+FLUSH_S = 15.0          # how often (in video time) the closed items are translated and sent
 THUMB = (192, 108)
-CHANGE = 6.0            # diferencia media (0–255) en algún bloque de 8×8 de la miniatura
+CHANGE = 6.0            # mean difference (0–255) in some 8×8 block of the thumbnail
 VERSION = 1
-GROW = 1.6              # una caja de un renglón crece hasta esto (el español suele ser más largo)
+GROW = 1.6              # a one-line box grows up to this (Spanish is usually longer)
 
 
-# ------------------------------------------------------------------ bloques
+# ------------------------------------------------------------------- blocks
 def _iou(a, b) -> float:
     ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
     iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
@@ -59,7 +59,7 @@ def _xyxy(b):
 
 
 def _row_merge(lines: list[dict]) -> list[dict]:
-    """Pedazos del mismo renglón (el detector a veces corta en un espacio grande) y del mismo tipo."""
+    """Pieces of the same line (the detector sometimes cuts at a large space) and of the same kind."""
     lines = sorted(lines, key=lambda x: (x["box"][1], x["box"][0]))
     out: list[dict] = []
     for ln in sorted(lines, key=lambda x: x["box"][0]):
@@ -68,7 +68,7 @@ def _row_merge(lines: list[dict]) -> list[dict]:
         for o in out:
             a0, b0, a1, b1 = o["box"]
             ov = min(y1, b1) - max(y0, b0)
-            # mismo tipo, misma fila, cerca y del mismo alto (la barra lateral chica no se pega al título)
+            # same kind, same row, close and same height (the small sidebar doesn't stick to the title)
             if o["kind"] == ln["kind"] and ov > 0.6 * min(h, b1 - b0) and 0 <= x0 - a1 < 0.8 * h \
                     and max(h, b1 - b0) < 1.4 * min(h, b1 - b0):
                 o["text"] += " " + ln["text"]
@@ -84,8 +84,8 @@ _INLINE = re.compile(r"\s(?://|#|--|/\*)\s")
 
 
 def _split_comment(ln: dict) -> list[dict]:
-    """`return data  # parsed settings`: el código y su comentario, cada uno con su parte de la caja
-    (por la posición de las letras: en el código casi siempre la letra es monoespaciada)."""
+    """`return data  # parsed settings`: the code and its comment, each with its part of the box
+    (by the position of the letters: in code the font is almost always monospaced)."""
     m = _INLINE.search(ln["text"])
     if not m or ln["kind"] not in ("code", "command"):
         return [ln]
@@ -93,7 +93,7 @@ def _split_comment(ln: dict) -> list[dict]:
     if not code or textkind.kind(comment) != "comment":
         return [ln]
     x0, y0, x1, y1 = ln["box"]
-    # el OCR junta los espacios dobles: medio carácter más allá para no tapar la última letra del código
+    # OCR joins double spaces: half a character further so the last letter of the code isn't covered
     ch = (x1 - x0) / len(ln["text"])
     cut = min(x1 - ch, x0 + ch * (m.start() + 1.5))
     return [dict(ln, text=code, box=(x0, y0, cut, y1)),
@@ -101,9 +101,9 @@ def _split_comment(ln: dict) -> list[dict]:
 
 
 def _terminal(lines: list[dict]):
-    """Contexto del cuadro: si hay una terminal (un prompt, salida de `ls -l`…), lo corto que está en su
-    zona y con su misma letra también es terminal: en un listado, `is`, `for` o `stuff` son archivos, no
-    palabras. Una frase (con su punto) o un texto de otro tamaño, no."""
+    """Context of the frame: if there is a terminal (a prompt, `ls -l` output…), the short things in its
+    area and in its same font are terminal too: in a listing, `is`, `for` or `stuff` are files, not
+    words. A sentence (with its period) or a text of another size, no."""
     term = [ln for ln in lines if ln["kind"] in ("code", "command") and textkind.shell(ln["text"])]
     if not term:
         return
@@ -120,10 +120,10 @@ def _terminal(lines: list[dict]):
 
 
 def blocks(lines: list[dict], W: int, H: int) -> list[dict]:
-    """Renglones leídos (px) → bloques: {box (x, y, w, h en fracción), px, text, kind, conf, lines}."""
+    """Read lines (px) → blocks: {box (x, y, w, h as fractions), px, text, kind, conf, lines}."""
     good = []
-    # cuántos textos chicos hay en el cuadro: muchos es una pantalla (su letra chica es interfaz); pocos,
-    # una animación o una diapositiva (su letra chica es contenido)
+    # how many small texts there are in the frame: many means a screen (its small print is interface); few,
+    # an animation or a slide (its small print is content)
     small = sum(1 for ln in lines if (ln["box"][3] - ln["box"][1]) / H < textkind.UI_H)
     for ln in lines:
         x0, y0, x1, y1 = ln["box"]
@@ -135,7 +135,7 @@ def blocks(lines: list[dict], W: int, H: int) -> list[dict]:
     _terminal(good)
     good = _row_merge(good)
     good.sort(key=lambda x: (x["box"][1], x["box"][0]))
-    # grupos por cercanía (sin mirar el tipo), para decidir el tipo con su contexto
+    # groups by closeness (without looking at the kind), to decide the kind with its context
     groups: list[list[dict]] = []
     for ln in good:
         x0, y0, x1, y1 = ln["box"]
@@ -165,7 +165,7 @@ def blocks(lines: list[dict], W: int, H: int) -> list[dict]:
         for ln, k in zip(g, kinds):
             ln["kind"] = k
             parts = _split_comment(ln)
-            ln = parts[0]  # un comentario al final de una línea de código es su propio bloque
+            ln = parts[0]  # a comment at the end of a line of code is its own block
             out.extend(_block([p], W, H) for p in parts[1:])
             k = ln["kind"]
             if run and (run[-1]["kind"] != k or k == "link"):
@@ -184,8 +184,8 @@ def _block(run: list[dict], W: int, H: int) -> dict:
     y1 = max(r["box"][3] for r in run)
     k = run[0]["kind"]
     text = textkind.joiner(k).join(r["text"] for r in run)
-    # alineado como el original: varios renglones que empiezan en el mismo x (y terminan en distinto)
-    # van a la izquierda; un comentario de código, siempre
+    # aligned like the original: several lines that start at the same x (and end at different ones)
+    # go to the left; a code comment, always
     h = float(np.mean([r["box"][3] - r["box"][1] for r in run]))
     lefts, rights = [r["box"][0] for r in run], [r["box"][2] for r in run]
     left = k == "comment" or (len(run) > 1 and max(lefts) - min(lefts) < 0.5 * h
@@ -196,8 +196,8 @@ def _block(run: list[dict], W: int, H: int) -> dict:
 
 
 def colors(frame: np.ndarray, px) -> tuple[str, str]:
-    """(fondo, texto) en #rrggbb: el fondo es el borde alrededor del bloque; el texto, lo de adentro
-    que más se aleja del fondo. frame en BGR."""
+    """(background, text) as #rrggbb: the background is the border around the block; the text, whatever inside
+    is farthest from the background. frame in BGR."""
     H, W = frame.shape[:2]
     x0, y0, x1, y1 = (int(round(v)) for v in px)
     m = 3
@@ -214,7 +214,7 @@ def colors(frame: np.ndarray, px) -> tuple[str, str]:
         fg = np.median(far, axis=0) if len(far) else 255 - bg
     else:
         fg = 255 - bg
-    if np.abs(fg - bg).sum() < 120:  # sin contraste claro: texto blanco o negro según el fondo
+    if np.abs(fg - bg).sum() < 120:  # without clear contrast: white or black text depending on the background
         fg = np.array([20, 20, 20]) if bg.mean() > 140 else np.array([245, 245, 245])
 
     def hexc(c):
@@ -223,14 +223,14 @@ def colors(frame: np.ndarray, px) -> tuple[str, str]:
     return hexc(bg), hexc(fg)
 
 
-# --------------------------------------------------------------- seguimiento
+# ------------------------------------------------------------------ tracking
 def _same_text(a: str, b: str) -> float:
     return SequenceMatcher(None, a.lower(), b.lower()).ratio()
 
 
 def _grows(a: dict, b: dict) -> bool:
-    """¿Es el mismo texto apareciendo letra por letra? (tipografía cinética, máquina de escribir): uno es el
-    comienzo del otro, en el mismo renglón, del mismo alto y alineados por la izquierda, el centro o la derecha."""
+    """Is it the same text appearing letter by letter? (kinetic typography, typewriter): one is the
+    beginning of the other, on the same line, same height and aligned on the left, the center or the right."""
     ta, tb = _norm(a["text"]), _norm(b["text"])
     if not ta or not tb or ta == tb:
         return False
@@ -254,13 +254,13 @@ class Tracker:
 
     def _close(self, it: dict):
         letters = sum(ch.isalpha() for ch in it["text"])
-        # un parpadeo: visto una vez y con poca confianza, o un trozo de 1–3 letras visto una sola vez
+        # a flicker: seen once with low confidence, or a 1–3 letter fragment seen only once
         if it["hits"] >= 2 or (it["conf"] >= KEEP_CONF and letters > 3):
             it["end"] = round(it["last"] + self.step / 2, 2)
             self.done.append(it)
 
     def extend(self, t: float):
-        """El cuadro no cambió: todo lo que estaba sigue en pantalla."""
+        """The frame didn't change: everything that was there is still on screen."""
         for it in self.active:
             it["last"] = t
             it["hits"] += 1
@@ -278,17 +278,17 @@ class Tracker:
                 match = next((it for it in free if _grows(it, b)), None)
                 grow = match is not None
             elif _grows(match, b):
-                grow = True  # se parece y además es el comienzo del otro: también va creciendo
+                grow = True  # it looks alike and is also the beginning of the other: it is growing too
             if match:
                 free.remove(match)
                 match["last"] = t
                 match["hits"] += 1
                 if grow:
-                    # texto que aparece (o se borra) letra por letra: un solo elemento con el texto completo
+                    # text that appears (or is erased) letter by letter: a single item with the full text
                     if len(_norm(b["text"])) > len(_norm(match["text"])):
                         match.update({k: b[k] for k in ("text", "conf", "box", "lines", "align", "kind", "bg", "fg")
                                       if k in b})
-                elif b["conf"] > match["conf"]:  # la mejor lectura se queda (texto, caja y colores)
+                elif b["conf"] > match["conf"]:  # the best reading stays (text, box and colors)
                     match.update({k: b[k] for k in ("text", "conf", "box", "lines", "align") if k in b})
                     if "bg" in b:
                         match.update(bg=b["bg"], fg=b["fg"])
@@ -331,13 +331,13 @@ def _sig(frame: np.ndarray, box) -> np.ndarray:
 
 
 def scan(path: Path, ocr, start: float = 0.0, step: float = STEP_S, stop=lambda: False, emit=lambda items, t: None):
-    """Lee el texto de todo el video desde `start`. emit(elementos cerrados, hasta dónde se leyó) cada
-    FLUSH_S de video y al final. Devuelve False si se pidió parar."""
+    """Reads the text of the whole video from `start`. emit(closed items, how far it has been read) every
+    FLUSH_S of video and at the end. Returns False if it was asked to stop."""
     import av
 
     tracker = Tracker(step)
     prev_thumb = None
-    prev_lines: list[tuple] = []  # (caja px, firma, texto, confianza) del último cuadro leído
+    prev_lines: list[tuple] = []  # (px box, signature, text, confidence) of the last frame read
     flushed = start
     with av.open(str(path), options=dict(clean.AV_OPTIONS)) as c:
         s = c.streams.video[0]
@@ -394,13 +394,13 @@ def scan(path: Path, ocr, start: float = 0.0, step: float = STEP_S, stop=lambda:
     return True
 
 
-# ------------------------------------------------------------- en la app
+# ------------------------------------------------------------ in the app
 def _norm(s: str) -> str:
     return "".join(ch for ch in s.lower() if ch.isalnum())
 
 
 class ScreenText:
-    """Cola propia: un video a la vez, el que se está viendo primero."""
+    """Own queue: one video at a time, the one being watched first."""
 
     def __init__(self, store, library, res, gpu, translator, prefs, notify, media, vaults=None, threads: int = 2):
         self.store, self.library, self.res, self.gpu = store, library, res, gpu
@@ -411,7 +411,7 @@ class ScreenText:
         self.focus: str | None = None
         self._ocr = None
         self._cond = threading.Condition()
-        threading.Thread(target=self._loop, daemon=True, name="texto-en-pantalla").start()
+        threading.Thread(target=self._loop, daemon=True, name="screen-text").start()
 
     # ------------------------------------------------------------- API
     def enabled(self) -> bool:
@@ -428,7 +428,7 @@ class ScreenText:
             return None
 
     def public(self, vid: str) -> dict | None:
-        """Para la vista: los elementos y si falta leer."""
+        """For the interface: the items and whether there is still reading to do."""
         d = self.load(vid)
         j = self.jobs.get(vid)
         if d is None and j is None:
@@ -439,7 +439,7 @@ class ScreenText:
                 "state": j["state"] if j else None}
 
     def request(self, vid: str, front: bool = False):
-        """Un video con imagen que se procesa o se mira: se lee su texto si aún no se hizo."""
+        """A video with picture that is processed or watched: its text is read if it hasn't been yet."""
         if not self.enabled():
             return
         v = self.library.data["videos"].get(vid) or {}
@@ -458,7 +458,7 @@ class ScreenText:
                 return
             if vid in self.jobs:
                 return
-            self.jobs[vid] = {"state": "en cola", "pct": 0}
+            self.jobs[vid] = {"state": "queued", "pct": 0}
             self._order.insert(0, vid) if front else self._order.append(vid)
             self._cond.notify_all()
 
@@ -470,22 +470,22 @@ class ScreenText:
             elif vid in self.jobs:
                 self.jobs[vid]["cancel"] = True
 
-    # ------------------------------------------------------------ bucle
+    # ------------------------------------------------------------- loop
     def _loop(self):
         while True:
             with self._cond:
                 while not self._order:
                     if not self._cond.wait(timeout=60 if self._ocr else None) and self._ocr and not self._order:
-                        self._ocr = None  # sin trabajo: los modelos dejan la memoria
+                        self._ocr = None  # no work: the models leave memory
                 vid = self._order.pop(0)
                 job = self.jobs.get(vid)
             if job is None:
                 continue
             try:
                 self._run(vid, job)
-            except Exception:  # noqa: BLE001 — un video que falla no frena a los demás
+            except Exception:  # noqa: BLE001 — a video that fails doesn't hold back the others
                 
-                diag.exception("texto_en_pantalla")
+                diag.exception("screen_text")
             finally:
                 with self._cond:
                     self.jobs.pop(vid, None)
@@ -505,7 +505,7 @@ class ScreenText:
         if not todo or not tr.translates:
             return
         vault = self.vaults.of(vid) if self.vaults else None
-        # un comentario se traduce sin su marca (`#`, `//`…): el traductor no la conoce y la vuelve «⁇»
+        # a comment is translated without its marker (`#`, `//`…): the translator doesn't know it and turns it into «⁇»
         parts = {it["id"]: textkind.comment_parts(it["text"]) if it["kind"] == "comment" else ("", it["text"], "")
                  for it in todo}
         texts = sorted({p[1] for p in parts.values() if p[1]})
@@ -514,7 +514,7 @@ class ScreenText:
         for it in todo:
             pre, body, post = parts[it["id"]]
             es = (got.get(body) or "").strip()
-            # ya estaba en español (o el traductor lo dejó igual): no se tapa nada
+            # it was already in Spanish (or the translator left it the same): nothing is covered
             if es and _norm(es) != _norm(body):
                 it["translation"] = f"{pre}{es}{post}"
 
@@ -525,14 +525,14 @@ class ScreenText:
     def _run(self, vid: str, job: dict):
         tr = self.store.open(vid)
         if tr.detecting or not tr.translates:
-            return  # sin idioma todavía (se pide de nuevo al detectarlo) o solo se transcribe
+            return  # no language yet (requested again once detected) or it is only transcribed
         src = self.media(vid)
         if src is None:
             return
         data = self.load(vid) or {}
         if data.get("v") != VERSION:
             data = {"v": VERSION, "items": [], "upto": 0.0, "done": False}
-        job["state"] = "leyendo"
+        job["state"] = "reading"
         eng = self._engine()
         dur = float((self.library.data["videos"].get(vid) or {}).get("duration") or 0)
         next_id = [max((it["id"] for it in data["items"]), default=-1) + 1]
@@ -560,13 +560,13 @@ class ScreenText:
         ok = scan(src, eng, start=data["upto"], stop=lambda: job.get("cancel") or not self.enabled(), emit=emit)
         if ok:
             n = sum(1 for it in data["items"] if it.get("translation"))
-            print(f"[texto] {vid}: {len(data['items'])} elementos, {n} traducidos "
-                  f"en {time.perf_counter() - began:.0f} s", flush=True)
+            print(f"[text] {vid}: {len(data['items'])} items, {n} translated "
+                  f"in {time.perf_counter() - began:.0f} s", flush=True)
             v = self.vaults.of(vid) if self.vaults else None
-            events.emit("texto.listo", v.id if v else None, video=vid, items=len(data["items"]), translated=n)
+            events.emit("screen_text.ready", v.id if v else None, video=vid, items=len(data["items"]), translated=n)
 
 
-# ------------------------------------------------------------ al exportar
+# -------------------------------------------------------------- on export
 def _ass_color(hexc: str) -> str:
     h = (hexc or "#000000").lstrip("#")
     r, g, b = h[0:2], h[2:4], h[4:6]
@@ -579,7 +579,7 @@ def _ass_time(t: float) -> str:
 
 
 def _wrap(text: str, width: float, size: float, char: float) -> list[str]:
-    """Renglones que caben en `width` con letra de alto `size` (ancho medio por letra: char × size)."""
+    """Lines that fit in `width` with letter of height `size` (average width per letter: char × size)."""
     out, cur = [], ""
     for w in text.split():
         nxt = f"{cur} {w}".strip()
@@ -592,8 +592,8 @@ def _wrap(text: str, width: float, size: float, char: float) -> list[str]:
 
 
 def ass(items: list[dict], W: int, H: int) -> str:
-    """Subtítulos ASS que dibujan cada traducción como en la vista: una caja del color del fondo y el
-    texto con el color original, del tamaño que entra en la caja. Para grabarlos en el video."""
+    """ASS subtitles that draw each translation as in the interface: a box of the background color and the
+    text with the original color, at the size that fits the box. To burn them into the video."""
     head = ("[Script Info]\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\n"
             f"PlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\n"
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, "
@@ -616,7 +616,7 @@ def ass(items: list[dict], W: int, H: int) -> str:
         char = 0.6 if code else 0.55
         size = h * H / max(1, it.get("lines") or 1) * 0.74
         left = it.get("align") == "left"
-        if (it.get("lines") or 1) == 1:  # en español suele ser más largo: la caja crece antes que achicar la letra
+        if (it.get("lines") or 1) == 1:  # Spanish is usually longer: the box grows before the font shrinks
             need = len(es) * char * size + 0.4 * size
             if need > bw:
                 nw = min(need, bw * GROW)
@@ -631,7 +631,7 @@ def ass(items: list[dict], W: int, H: int) -> str:
         ev.append(rf"Dialogue: 0,{a},{b},Box,,0,0,0,,{{\pos({bx:.0f},{by:.0f})\p1\1c{_ass_color(it.get('bg'))}"
                   rf"\bord0\shad0}}{rect}{{\p0}}")
         inner = bw - 0.4 * size
-        for _ in range(14):  # se achica hasta que entra, como en la vista
+        for _ in range(14):  # shrinks until it fits, as in the interface
             lines = _wrap(es, inner, size, char)
             if len(lines) * size * 1.15 <= bh and all(len(ln) * char * size <= inner for ln in lines):
                 break

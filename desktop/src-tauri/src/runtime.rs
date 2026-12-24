@@ -32,7 +32,7 @@ const SERVER_BYTES: u64 = 1_900_000_000;
 const VOICE_BYTES: u64 = 5_500_000_000;
 
 pub struct Paths {
-    /// `<LocalAppData>/dev.alejandro.translay`: runtime, logs and settings (removed by the uninstaller if asked).
+    /// `<LocalAppData>/dev.alenj0x1.translay`: runtime, logs and settings (removed by the uninstaller if asked).
     pub base: PathBuf,
     /// Translay's code (vt/, web/, run.py).
     pub code: PathBuf,
@@ -46,7 +46,7 @@ pub struct Paths {
 impl Paths {
     pub fn resolve(app: &tauri::App) -> Result<Self, String> {
         let path = app.path();
-        let base = path.app_local_data_dir().map_err(|e| e.to_string())?;
+        let base = adopt_previous(path.app_local_data_dir().map_err(|e| e.to_string())?, !cfg!(debug_assertions));
         let default_data = path
             .video_dir()
             .or_else(|_| path.home_dir())
@@ -88,6 +88,35 @@ impl Paths {
     }
 }
 
+/// The app's folder. Up to 1.19 it had another name (`dev.<…>.translay`): what is there (the installed server and voice
+/// engine, the settings, the page's data) is renamed to today's, so nothing is downloaded again. If something still holds
+/// it open, that folder is used as it is and the next launch tries again. `rename` is false in development, which shares
+/// it with the installed app.
+fn adopt_previous(base: PathBuf, rename: bool) -> PathBuf {
+    let used = |dir: &Path| dir.join("desktop.json").is_file() || dir.join("runtime").is_dir();
+    if used(&base) {
+        return base;
+    }
+    let previous = base.parent().and_then(|parent| std::fs::read_dir(parent).ok()).and_then(|entries| {
+        entries.flatten().map(|e| e.path()).find(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy();
+            *dir != base && name.starts_with("dev.") && name.ends_with(".translay") && used(dir)
+        })
+    });
+    let Some(previous) = previous else { return base };
+    if !rename {
+        return previous;
+    }
+    let _ = std::fs::remove_dir(&base); // only if it is empty
+    for _ in 0..20 {
+        if std::fs::rename(&previous, &base).is_ok() {
+            return base;
+        }
+        std::thread::sleep(Duration::from_millis(250)); // the version just updated is still closing
+    }
+    previous
+}
+
 /// Strips the `\\?\` prefix Tauri leaves on the resource folder: Python and uv reject some of those paths.
 #[cfg_attr(debug_assertions, allow(dead_code))]
 fn without_verbatim(path: PathBuf) -> PathBuf {
@@ -120,7 +149,7 @@ pub struct Settings {
     pub scene: Option<String>,
     #[serde(default)]
     pub lang: Option<String>,
-    /// Look for updates by itself (Ajustes › App de escritorio); None = yes.
+    /// Look for updates by itself (Settings › Desktop app); None = yes.
     #[serde(default)]
     pub check_updates: Option<bool>,
     /// The chosen profile has voice, so the voice engine is installed. None = installs from before profiles were
@@ -266,7 +295,7 @@ struct Step {
 /// Installs whatever is missing, emitting `setup` events: {step, state, percent, done_bytes, total_bytes, error?}.
 pub async fn install(app: AppHandle, paths: &Paths, voice: bool) -> Result<(), String> {
     if INSTALLING.swap(true, Ordering::SeqCst) {
-        return Err("La instalación ya está en curso.".into());
+        return Err(crate::text::t("The installation is already running."));
     }
     let result = run_install(&app, paths, voice).await;
     INSTALLING.store(false, Ordering::SeqCst);
@@ -375,7 +404,7 @@ async fn uv(paths: &Paths, args: &[&str], log: &Path, ctx: &Progress<'_>) -> Res
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW)
         .kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| format!("No se pudo iniciar uv: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| crate::text::tv("Couldn't start uv: {e}", &[("e", &e)]))?;
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
 
@@ -422,7 +451,7 @@ async fn uv(paths: &Paths, args: &[&str], log: &Path, ctx: &Progress<'_>) -> Res
         Ok(())
     } else {
         let last = tail.lock().unwrap().iter().rev().find(|l| !l.trim().is_empty()).cloned().unwrap_or_default();
-        Err(format!("La instalación se detuvo ({}). {}", status.code().map(|c| format!("código {c}")).unwrap_or_default(), last.trim()))
+        Err(crate::text::tv("The installation stopped (code {code}). {error}", &[("code", &status.code().unwrap_or(-1)), ("error", &last.trim())]))
     }
 }
 
@@ -470,10 +499,10 @@ pub async fn profiles(paths: &Paths, data: &Path) -> Result<Value, String> {
         .stderr(Stdio::piped())
         .output()
         .await
-        .map_err(|e| format!("No se pudieron leer los perfiles: {e}"))?;
+        .map_err(|e| crate::text::tv("Couldn't read the profiles: {e}", &[("e", &e)]))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("No se pudieron leer los perfiles. {}", err.lines().last().unwrap_or("")));
+        return Err(crate::text::tv("Couldn't read the profiles: {e}", &[("e", &err.lines().last().unwrap_or(""))]));
     }
     serde_json::from_slice(&out.stdout).map_err(|e| e.to_string())
 }
@@ -486,11 +515,12 @@ pub async fn prepare(app: &AppHandle, paths: &Paths, data: &Path, profile: &str)
     let mut child = python(paths)?
         .args(["-m", "vt.modelset", "prepare", "--profile", profile, "--data-dir"])
         .arg(data)
+        .env("TRANSLAY_LANG", crate::text::lang()) // the names of what it downloads
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("No se pudieron bajar los modelos: {e}"))?;
+        .map_err(|e| crate::text::tv("Couldn't download the models: {e}", &[("e", &e)]))?;
     let stderr = child.stderr.take().unwrap();
     let err_log = log.clone();
     let errs = tokio::spawn(async move {
@@ -524,7 +554,7 @@ pub async fn prepare(app: &AppHandle, paths: &Paths, data: &Path, profile: &str)
     if status.success() {
         Ok(())
     } else {
-        Err(format!("No se pudieron bajar los modelos. {}", last.trim()))
+        Err(crate::text::tv("Couldn't download the models: {e}", &[("e", &last.trim())]))
     }
 }
 
@@ -535,3 +565,50 @@ fn append(path: &Path, text: &str) {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("translay-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_previous_folder_becomes_todays() {
+        let root = folder("rename");
+        let (old, new) = (root.join("dev.someone.translay"), root.join("dev.alenj0x1.translay"));
+        std::fs::create_dir_all(old.join("runtime")).unwrap();
+        std::fs::write(old.join("desktop.json"), "{}").unwrap();
+        std::fs::create_dir_all(root.join("dev.someone.other").join("runtime")).unwrap();
+        std::fs::create_dir_all(&new).unwrap(); // empty: it doesn't get in the way
+        assert_eq!(adopt_previous(new.clone(), false), old); // in development it stays where it is
+        assert_eq!(adopt_previous(new.clone(), true), new);
+        assert!(new.join("runtime").is_dir() && new.join("desktop.json").is_file() && !old.exists());
+        assert_eq!(adopt_previous(new.clone(), true), new); // from then on, nothing to do
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_still_in_use_is_used_where_it_is() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = folder("held");
+        let (old, new) = (root.join("dev.someone.translay"), root.join("dev.alenj0x1.translay"));
+        std::fs::create_dir_all(old.join("runtime")).unwrap();
+        let held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(old.join("desktop.json")).unwrap();
+        assert_eq!(adopt_previous(new.clone(), true), old);
+        drop(held);
+        assert_eq!(adopt_previous(new.clone(), true), new);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_first_install_starts_in_todays() {
+        let root = folder("first");
+        assert_eq!(adopt_previous(root.join("dev.alenj0x1.translay"), true), root.join("dev.alenj0x1.translay"));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+}

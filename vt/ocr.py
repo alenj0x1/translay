@@ -1,17 +1,17 @@
-"""Leer el texto de una imagen: PP-OCRv5 (PaddleOCR, Apache 2.0) en ONNX, en la CPU.
+"""Reading the text in an image: PP-OCRv5 (PaddleOCR, Apache 2.0) in ONNX, on the CPU.
 
-Dos modelos oficiales de PaddlePaddle en Hugging Face, con la revisión fija:
+Two official PaddlePaddle models on Hugging Face, with the revision pinned:
 
-* detección (`PP-OCRv5_mobile_det`, 4.8 MB): un mapa de «aquí hay texto» del cuadro reducido
-  a 960 px por el lado largo. Lo que sigue es propio: binarizar, separar regiones con un
-  etiquetado por tramos de fila (sin OpenCV), puntuar cada región y agrandarla como el
-  post-proceso DB de PaddleOCR (`unclip_ratio` 1.5). El texto de un video va casi siempre
-  derecho, así que cada región es un rectángulo.
-* lectura (`latin_PP-OCRv5_mobile_rec`, 8 MB): cada renglón, a 48 px de alto, pasa a letras con
-  CTC voraz. El diccionario sale del `inference.yml` del mismo modelo. El alfabeto latino cubre
-  los idiomas que Translay reconoce (inglés, portugués y español), con sus tildes.
+* detection (`PP-OCRv5_mobile_det`, 4.8 MB): a "there is text here" map of the frame scaled down
+  to 960 px on its long side. What follows is our own: binarizing, separating regions with a
+  row-run labeling (without OpenCV), scoring each region and enlarging it like PaddleOCR's
+  DB post-processing (`unclip_ratio` 1.5). The text of a video is almost always
+  upright, so each region is a rectangle.
+* recognition (`latin_PP-OCRv5_mobile_rec`, 8 MB): each line, at 48 px high, is turned into letters with
+  greedy CTC. The dictionary comes from the same model's `inference.yml`. The Latin alphabet covers
+  the languages Translay recognizes (English, Portuguese and Spanish), with their accents.
 
-Los cuadros llegan de PyAV en BGR (el orden con el que se entrenaron los modelos).
+Frames arrive from PyAV in BGR (the order the models were trained with).
 """
 
 from __future__ import annotations
@@ -24,12 +24,12 @@ DET = ("PaddlePaddle/PP-OCRv5_mobile_det_onnx", "e6f4fa85f00e168c862bc462aebca69
 REC = ("PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx", "89d3a50e2c27e2e7cceeab0e944c25c807d5db4f")
 REPOS = (DET[0], REC[0])
 
-DET_LONG = 960          # lado largo del cuadro para la detección (DetResizeForTest de PaddleOCR)
-DET_THRESH = 0.3        # píxel con texto
-BOX_THRESH = 0.6        # región que se acepta (promedio del mapa dentro de ella)
+DET_LONG = 960          # long side of the frame for detection (PaddleOCR's DetResizeForTest)
+DET_THRESH = 0.3        # pixel with text
+BOX_THRESH = 0.6        # region that is accepted (average of the map inside it)
 UNCLIP = 1.5
 REC_H = 48
-REC_MAX_W = 1600        # un renglón más ancho se reduce (el modelo admite hasta 3200)
+REC_MAX_W = 1600        # a wider line is scaled down (the model takes up to 3200)
 REC_BATCH = 8
 
 
@@ -58,16 +58,16 @@ def download(tqdm_class=None):
 
 
 def _dictionary(yml_path: str) -> list[str]:
-    import yaml  # viene con huggingface_hub
+    import yaml  # comes with huggingface_hub
 
     with open(yml_path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     chars = [str(c) for c in cfg["PostProcess"]["character_dict"]]
-    return ["<blank>"] + chars + [" "]  # CTCLabelDecode: blanco al inicio y espacio al final
+    return ["<blank>"] + chars + [" "]  # CTCLabelDecode: blank at the start and space at the end
 
 
 def resize(img: np.ndarray, w: int, h: int) -> np.ndarray:
-    """Bilineal, en numpy (para los renglones: pocos y chicos)."""
+    """Bilinear, in numpy (for the lines: few and small)."""
     H, W = img.shape[:2]
     if (H, W) == (h, w):
         return img.astype(np.float32)
@@ -85,9 +85,9 @@ def resize(img: np.ndarray, w: int, h: int) -> np.ndarray:
 
 
 def regions(mask: np.ndarray) -> list[tuple[int, int, int, int, np.ndarray, np.ndarray]]:
-    """Regiones conectadas (8 vecinos) de una máscara: [(x0, y0, x1, y1, filas, tramos)], x1/y1
-    exclusivos. Por tramos de fila con unión-búsqueda: el texto ocupa poco del cuadro, así que hay
-    pocos tramos aunque la imagen sea grande."""
+    """Connected regions (8 neighbors) of a mask: [(x0, y0, x1, y1, rows, runs)], x1/y1
+    exclusive. By row runs with union-find: text takes up little of the frame, so there are
+    few runs even if the image is large."""
     m = np.pad(mask.astype(np.int8), ((0, 0), (1, 1)))
     d = np.diff(m, axis=1)
     rs, xs = np.nonzero(d == 1)
@@ -103,14 +103,14 @@ def regions(mask: np.ndarray) -> list[tuple[int, int, int, int, np.ndarray, np.n
             i = parent[i]
         return i
 
-    # índice del primer tramo de cada fila
+    # index of the first run of each row
     bounds = np.searchsorted(rs, np.arange(mask.shape[0] + 1))
     for r in range(1, mask.shape[0]):
         a0, a1 = bounds[r - 1], bounds[r]
         b0, b1 = bounds[r], bounds[r + 1]
         i, j = a0, b0
         while i < a1 and j < b1:
-            # se tocan (también en diagonal): [xs, xe) contra [xs-1, xe+1)
+            # they touch (diagonally too): [xs, xe) against [xs-1, xe+1)
             if xs[i] <= xe[j] and xs[j] <= xe[i]:
                 ri, rj = find(i), find(j)
                 if ri != rj:
@@ -129,9 +129,9 @@ def regions(mask: np.ndarray) -> list[tuple[int, int, int, int, np.ndarray, np.n
 
 
 def join_rows(boxes: list[tuple], gap: float = 1.0) -> list[tuple]:
-    """Une las cajas de un mismo renglón separadas por espacios (el detector corta las palabras de
-    una letra monoespaciada): mismo alto, casi la misma altura y a menos de `gap` altos de distancia.
-    Leer el renglón entero también es más rápido que leer cada palabra."""
+    """Joins the boxes of the same line separated by spaces (the detector cuts the words of
+    a monospaced font): same height, almost the same vertical position and less than `gap` heights apart.
+    Reading the whole line is also faster than reading each word."""
     out: list[list[float]] = []
     for b in sorted(boxes, key=lambda b: b[0]):
         x0, y0, x1, y1, sc = b
@@ -154,16 +154,16 @@ class OCR:
 
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = threads
-        opts.log_severity_level = 3  # sin los avisos de inicializadores sin usar
+        opts.log_severity_level = 3  # without the unused initializer warnings
         cpu = ["CPUExecutionProvider"]
         self.det = ort.InferenceSession(files(DET, "inference.onnx"), opts, providers=cpu)
         self.rec = ort.InferenceSession(files(REC, "inference.onnx"), opts, providers=cpu)
         self.chars = _dictionary(files(REC, "inference.yml"))
 
-    # ------------------------------------------------------------ detección
+    # ------------------------------------------------------------ detection
     def detect(self, small: np.ndarray, scale: float) -> list[tuple[float, float, float, float, float]]:
-        """small: el cuadro BGR ya reducido (lados múltiplos de 32). Cajas en píxeles del cuadro
-        original (dividiendo por scale): [(x0, y0, x1, y1, puntaje)]."""
+        """small: the BGR frame already scaled down (sides multiple of 32). Boxes in pixels of the original
+        frame (dividing by scale): [(x0, y0, x1, y1, score)]."""
         modelusage.mark(DET[0])
         x = (small.astype(np.float32) / 255.0 - (0.485, 0.456, 0.406)) / (0.229, 0.224, 0.225)
         prob = self.det.run(None, {"x": x.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
@@ -176,7 +176,7 @@ class OCR:
             score = float(np.mean(np.concatenate([prob[r, a:b] for r, (a, b) in zip(rows, spans)])))
             if score < BOX_THRESH:
                 continue
-            pad = w * h * UNCLIP / (2 * (w + h))  # lo que agranda el unclip de DB en un rectángulo
+            pad = w * h * UNCLIP / (2 * (w + h))  # what DB's unclip adds to a rectangle
             bx0, by0 = max(0.0, x0 - pad), max(0.0, y0 - pad)
             bx1, by1 = min(float(W), x1 + pad), min(float(H), y1 + pad)
             if min(bx1 - bx0, by1 - by0) < 5:
@@ -184,9 +184,9 @@ class OCR:
             out.append((bx0 / scale, by0 / scale, bx1 / scale, by1 / scale, score))
         return join_rows(out)
 
-    # ------------------------------------------------------------- lectura
+    # --------------------------------------------------------- recognition
     def recognize(self, crops: list[np.ndarray]) -> list[tuple[str, float]]:
-        """Renglones BGR → [(texto, confianza 0–1)]. Por tandas de anchos parecidos."""
+        """BGR lines → [(text, confidence 0–1)]. In batches of similar widths."""
         modelusage.mark(REC[0])
         res: list[tuple[str, float]] = [("", 0.0)] * len(crops)
         order = sorted(range(len(crops)), key=lambda i: crops[i].shape[1] / max(1, crops[i].shape[0]))
@@ -213,7 +213,7 @@ class OCR:
         return "".join(chars).strip(), float(conf[keep].mean()) if keep.any() else 0.0
 
     def read(self, frame: np.ndarray, small: np.ndarray, scale: float) -> list[dict]:
-        """Renglones de un cuadro: [{box: (x0, y0, x1, y1) en píxeles, text, conf}]."""
+        """Lines of a frame: [{box: (x0, y0, x1, y1) in pixels, text, conf}]."""
         boxes = self.detect(small, scale)
         if not boxes:
             return []

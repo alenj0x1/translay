@@ -1,9 +1,9 @@
-"""Naturalidad (UTMOS22 Strong, 1–5) de cada archivo de audio. Corre en el entorno de OmniVoice, que trae el
-modelo (omnivoice.eval); lo llama tools/lab/dub_quality.py.
+"""Naturalness (UTMOS22 Strong, 1–5) of each audio file. Runs in the OmniVoice environment, which brings the model
+(omnivoice.eval); tools/lab/dub_quality.py calls it.
 
     .venvs/omnivoice/Scripts/python.exe tools/lab/utmos_score.py <utmos22_strong_step7459_v1.pt> a.wav b.wav …
 
-Imprime {ruta: nota} en JSON. Usa la gráfica si hay, si no el procesador.
+Prints {path: score} as JSON. Uses the graphics card if there is one, otherwise the processor.
 """
 
 import json

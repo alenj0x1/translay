@@ -1,15 +1,15 @@
 "use strict";
 // Setup and loading screens of the desktop app (src-tauri/src/lib.rs):
-//   first launch  → "Preparar Translay": hardware, library folder, install the server with progress on the button;
-//                   then "Elige cómo usar Translay": the profile (recommended one first), which installs the voice
+//   first launch  → "Set up Translay": hardware, library folder, install the server with progress on the button;
+//                   then "Choose how to use Translay": the profile (recommended one first), which installs the voice
 //                   engine only if it has voice and downloads its models (vt/modelset.py), so Translay opens ready;
 //                   meanwhile the first-run wizard (wizard.js) sets up Translay, with that progress in its strip.
 //                   The server starts when the models are in, but the window opens Translay only once the wizard
 //                   ends (start with hold, then open_app); if it ends first, the startup strip shows until then
 //   every launch  → the startup screen while the server loads its models: what it is loading, its progress and tips;
 //                   then the window opens Translay
-//   server stopped → its last lines, "Reintentar" and the logs folder
-// Behind every screen, Translay's background scene (the one chosen in Ajustes › Apariencia; «Translay» the first
+//   server stopped → its last lines, "Try again" and the logs folder
+// Behind every screen, Translay's background scene (the one chosen in Settings › Appearance; «Translay» the first
 // time) in its accent color and language, as the app reported them last time (index.html, i18n.js).
 // el(), icon() and btn() come from Translay's web/js/ui.js; wordmark() from brand.js and mountScene() from
 // scenes.js (all in shared/).
@@ -19,7 +19,7 @@ const { listen } = window.__TAURI__.event;
 const win = window.__TAURI__.window.getCurrentWindow();
 const $ = (s) => document.querySelector(s);
 
-const STEP_TEXT = () => ({ server: t("Instalando el servidor"), voice: t("Instalando el motor de voz"), models: t("Descargando modelos") });
+const STEP_TEXT = () => ({ server: t("Installing the server"), voice: t("Installing the voice engine"), models: t("Downloading models") });
 const gb = (bytes) => (bytes / 1e9).toLocaleString(I18N.lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 });
 
 let status = null;
@@ -31,13 +31,13 @@ let titleMax = false;
 function syncTitleBar() {
   const theme = $("#theme-btn");
   const dark = document.documentElement.dataset.theme === "dark";
-  const label = dark ? t("Cambiar a claro") : t("Cambiar a oscuro");
+  const label = dark ? t("Switch to light") : t("Switch to dark");
   theme.replaceChildren(icon(dark ? "sun" : "moon"));
   theme.title = label;
   theme.setAttribute("aria-label", label);
   const max = $("#win-max");
   max.replaceChildren(icon(titleMax ? "unmaximize" : "maximize"));
-  for (const [b, text] of [[$("#win-min"), t("Minimizar")], [$("#win-close"), t("Cerrar")], [max, titleMax ? t("Restaurar") : t("Maximizar")]]) {
+  for (const [b, text] of [[$("#win-min"), t("Minimize")], [$("#win-close"), t("Close")], [max, titleMax ? t("Restore") : t("Maximize")]]) {
     b.title = text;
     b.setAttribute("aria-label", text);
   }
@@ -88,18 +88,18 @@ function show(id) {
 // ------------------------------------------------------------ first launch
 function renderSetup() {
   const g = status.gpu;
-  $("#gpu").textContent = g ? `${g.name}${g.vram_mb ? ` · ${Math.round(g.vram_mb / 1024)} GB` : ""}` : t("Sin GPU NVIDIA");
+  $("#gpu").textContent = g ? `${g.name}${g.vram_mb ? ` · ${Math.round(g.vram_mb / 1024)} GB` : ""}` : t("No NVIDIA GPU");
   const mode = $("#mode");
-  mode.textContent = status.voice ? t("Con voz") : t("Solo subtítulos");
+  mode.textContent = status.voice ? t("With voice") : t("Subtitles only");
   mode.className = "tag" + (status.voice ? " ok" : "");
   $("#data-dir").textContent = dataDir;
-  setBtn($("#pick"), t("Cambiar…"), "pencil");
+  setBtn($("#pick"), t("Change…"), "pencil");
   // first time: only the server; the profile chosen next decides the voice engine and the models
   $("#size").textContent = status.data_chosen
-    ? (status.voice_chosen && !status.voice_installed ? t("El motor de voz, unos 4,8 GB, para el perfil que elegiste.")
-      : t("Lo que cambió en esta versión."))
-    : t("El servidor, unos 2 GB. Después eliges el perfil: según él se instala el motor de voz y se bajan sus modelos.");
-  setBtn($("#install"), status.server_ok ? t("Actualizar e instalar") : t("Instalar"), "download");
+    ? (status.voice_chosen && !status.voice_installed ? t("The voice engine, about 4.8 GB, for the profile you chose.")
+      : t("What changed in this version."))
+    : t("The server, about 2 GB. Then you choose the profile, which decides whether the voice engine is installed and which models are downloaded.");
+  setBtn($("#install"), status.server_ok ? t("Update and install") : t("Install"), "download");
   show("setup");
 }
 
@@ -109,13 +109,13 @@ $("#pick").addEventListener("click", async () => {
 });
 
 let installing = false;
-// where progress shows; verb is the Spanish text, translated when shown
-let working = { btn: "#install", note: "#install-note", verb: "Instalando" };
+// where progress shows and what its button says meanwhile
+let working = { btn: "#install", note: "#install-note", verb: t("Installing") };
 
 function busy(b, verb) {
   b.classList.add("dl", "busy");
   b.style.setProperty("--p", "0%");
-  setBtn(b, `${t(verb)} 0 %`, "download");
+  setBtn(b, `${verb} 0 %`, "download");
 }
 function idle(b, label, ic) {
   b.classList.remove("dl", "busy");
@@ -126,8 +126,8 @@ async function install() {
   if (installing) return;
   installing = true;
   const b = $("#install");
-  working = { btn: "#install", note: "#install-note", verb: "Instalando" };
-  busy(b, "Instalando");
+  working = { btn: "#install", note: "#install-note", verb: t("Installing") };
+  busy(b, working.verb);
   $("#pick").disabled = true;
   $("#install-note").textContent = "";
   try {
@@ -141,7 +141,7 @@ async function install() {
     }
   } catch (e) {
     installing = false;
-    idle(b, t("Reintentar"), "reload");
+    idle(b, t("Try again"), "reload");
     $("#pick").disabled = false;
     $("#install-note").textContent = String(e);
   }
@@ -154,16 +154,16 @@ listen("setup", ({ payload: p }) => {
   b.style.setProperty("--p", `${p.percent}%`);
   // downloaded, now unpacking: say so instead of a percent that stands still
   const finishing = p.state === "finishing";
-  setBtn(b, finishing ? t("Terminando de instalar") : `${t(working.verb)} ${p.percent} %`, "download");
+  setBtn(b, finishing ? t("Finishing the install") : `${working.verb} ${p.percent} %`, "download");
   if (p.step && p.total_bytes) {
     const label = p.step === "models" && p.label ? ` · ${p.label}` : "";
-    $(working.note).textContent = `${STEP_TEXT()[p.step]}${label} · ${t("{a} de {b} GB", { a: gb(p.done_bytes), b: gb(p.total_bytes) })}`;
+    $(working.note).textContent = `${STEP_TEXT()[p.step]}${label} · ${t("{a} of {b} GB", { a: gb(p.done_bytes), b: gb(p.total_bytes) })}`;
   }
   // the first-run wizard shows the same in its bottom strip (and the startup strip, if the wizard already ended)
   if (wizardOpen() || wizardEnded) {
-    const what = STEP_TEXT()[p.step] || t("Preparando");
-    const size = p.total_bytes ? ` · ${t("{a} de {b} GB", { a: gb(p.done_bytes), b: gb(p.total_bytes) })}` : "";
-    progressSay(finishing ? `${what} · ${t("Terminando de instalar")}` : `${what}${size}`, finishing ? null : p.percent);
+    const what = STEP_TEXT()[p.step] || t("Preparing");
+    const size = p.total_bytes ? ` · ${t("{a} of {b} GB", { a: gb(p.done_bytes), b: gb(p.total_bytes) })}` : "";
+    progressSay(finishing ? `${what} · ${t("Finishing the install")}` : `${what}${size}`, finishing ? null : p.percent);
   }
 });
 
@@ -182,21 +182,21 @@ let chosen = "";
 
 async function chooseProfile() {
   show("profile");
-  $("#profiles").replaceChildren(el("div", { class: "row" }, el("p", { class: "note", text: t("Midiendo tu equipo…") })));
-  setBtn($("#prepare"), t("Instalar y abrir"), "download");
+  $("#profiles").replaceChildren(el("div", { class: "row" }, el("p", { class: "note", text: t("Measuring your computer…") })));
+  setBtn($("#prepare"), t("Install and open"), "download");
   $("#prepare").disabled = true;
   try {
     plans = await invoke("profiles", { dataDir });
   } catch (e) {
     $("#profiles").replaceChildren();
-    setBtn($("#prepare"), t("Reintentar"), "reload");
+    setBtn($("#prepare"), t("Try again"), "reload");
     $("#prepare").disabled = false;
     $("#prepare").onclick = () => { $("#prepare").onclick = null; chooseProfile(); };
     $("#prepare-note").textContent = String(e);
     return;
   }
   $("#prepare-note").textContent = "";
-  // el recomendado, salvo que tenga voz y esta GPU no pueda con ella: entonces el primero que sí
+  // the recommended one, unless it has voice and this GPU can't run it: then the first one that can
   const can = (p) => !(p.voice && !status.voice);
   chosen = can(plans.profiles.find((p) => p.id === plans.recommended) || {}) ? plans.recommended
     : (plans.profiles.find(can) || plans.profiles[plans.profiles.length - 1]).id;
@@ -208,14 +208,14 @@ function renderProfiles() {
   $("#profiles").replaceChildren(...plans.profiles.map((p) => {
     const blocked = p.voice && !voiceOk;
     const bytes = p.download_bytes + (p.voice && p.voice_env ? plans.voice_env_bytes : 0);
-    const facts = [p.voice ? t("Con voz") : t("Solo subtítulos"), p.state_label,
-      bytes ? t("Descarga {n} GB", { n: gb(bytes) }) : t("Ya está descargado")];
+    const facts = [p.voice ? t("With voice") : t("Subtitles only"), t(p.state_label),
+      bytes ? t("{n} GB download", { n: gb(bytes) }) : t("Already downloaded")];
     const b = el("button", { type: "button", class: "row pick" + (p.id === chosen ? " on" : ""), disabled: blocked,
       on: { click: () => { chosen = p.id; renderProfiles(); } } },
       el("span", { class: "radio" }),
       el("div", { class: "row-text" },
-        el("strong", {}, p.name, p.id === plans.recommended ? el("span", { class: "tag ok", text: t("Recomendado") }) : null),
-        el("p", { text: blocked ? t("Necesita una GPU NVIDIA con al menos 4 GB para la voz.") : p.desc }),
+        el("strong", {}, t(p.name), p.id === plans.recommended ? el("span", { class: "tag ok", text: t("Recommended") }) : null),
+        el("p", { text: blocked ? t("Voice needs an NVIDIA GPU with at least 4 GB.") : t(p.desc) }),
         el("p", { class: "facts", text: facts.join(" · ") })));
     return b;
   }));
@@ -227,27 +227,27 @@ async function prepare() {
   installing = true;
   const p = plans.profiles.find((x) => x.id === chosen);
   const b = $("#prepare");
-  working = { btn: "#prepare", note: "#prepare-note", verb: "Preparando" };
-  busy(b, "Preparando");
+  working = { btn: "#prepare", note: "#prepare-note", verb: t("Preparing") };
+  busy(b, working.verb);
   for (const r of document.querySelectorAll("#profiles .pick")) r.disabled = true;
   $("#prepare-note").textContent = "";
   // first launch: the wizard opens while all of this downloads (wizard.js); its strip shows the progress
   if (!status.data_chosen && !wizardOpen() && !wizardEnded) {
     openWizard({ dataDir, voice: p.voice, onDone: wizardDone });
-    wzProgress(p.voice ? STEP_TEXT().voice : STEP_TEXT().models, null);
+    wzProgress(() => (p.voice ? STEP_TEXT().voice : STEP_TEXT().models), null);
   }
   try {
     await invoke("install", { voice: p.voice });  // the voice engine, only if this profile uses it
     // the recommended one stays automatic: it follows the machine if it changes
-    await invoke("prepare", { dataDir, profile: chosen === plans.recommended ? "auto" : chosen });  // «auto»: solo el recomendado
+    await invoke("prepare", { dataDir, profile: chosen === plans.recommended ? "auto" : chosen });  // «auto»: only the recommended one
     await start();
   } catch (e) {
     installing = false;
-    idle(b, t("Reintentar"), "reload");
+    idle(b, t("Try again"), "reload");
     renderProfiles();
     $("#prepare-note").textContent = String(e);
     if (wizardOpen()) wzProgress(String(e), null, "error", prepare);
-    else if (wizardEnded) show("profile");  // the wizard already ended: the profile screen with the error and «Reintentar»
+    else if (wizardEnded) show("profile");  // the wizard already ended: the profile screen with the error and «Try again»
   }
 }
 
@@ -258,7 +258,7 @@ function wizardDone(ready) {
   if (!ready) {
     show("loading");
     rotateTips();
-    stripSay(lastProgress.text || t("Abriendo Translay"), lastProgress.pct);  // where the download or the loading is
+    stripSay(lastProgress.text || t("Opening Translay"), lastProgress.pct);  // where the download or the loading is
   }
   invoke("open_app").catch(() => {});
 }
@@ -275,25 +275,25 @@ function stripSay(text, pct) {
 }
 function loadingLine(line) {
   const say = progressSay;  // the startup strip, or the wizard's while it is open
-  const dl = /^Descargando (.+?): (\d{1,3})%\|/.exec(line);
-  if (dl) return say(t("Descargando {x}", { x: dl[1] }), +dl[2]);
+  const dl = /^Downloading (.+?): (\d{1,3})%\|/.exec(line);
+  if (dl) return say(t("Downloading {x}", { x: dl[1] }), +dl[2]);
   const pct = /(\d{1,3})%\|/.exec(line);
   // «Fetching N files» is Hugging Face checking what is already on disk, not a download
-  if (pct) return say(/^Fetching/.test(line) ? t("Revisando los modelos") : t("Descargando modelos"), +pct[1]);
-  if (/^Equipo/.test(line)) return say(t("Revisando el equipo"));
-  if (/^Preparando traductor/.test(line)) return say(t("Cargando el traductor"));
-  if (/^Preparando/.test(line)) return say(t("Cargando el reconocimiento de voz"));
+  if (pct) return say(/^Fetching/.test(line) ? t("Checking the models") : t("Downloading models"), +pct[1]);
+  if (/^Hardware/.test(line)) return say(t("Checking the computer"));
+  if (/^Preparing translator/.test(line)) return say(t("Loading the translator"));
+  if (/^Preparing/.test(line)) return say(t("Loading speech recognition"));
 }
 
 // in the language loaded at boot (a function: the catalogue arrives after this file runs)
 const TIPS = () => [
-  t("Pasa el mouse por el texto escrito en un video para copiarlo o preguntarle a Lumi."),
-  t("Ver dividido muestra el original y el traducido lado a lado."),
-  t("Mientras un video se procesa, la línea de avance marca lo que ya tiene voz."),
-  t("La velocidad del video cambia sin alterar el tono de la voz."),
-  t("Doble clic en el borde de un panel lo devuelve a su ancho habitual."),
-  t("El fondo y el color de énfasis se cambian en Ajustes › Apariencia."),
-  t("Cada biblioteca tiene su propio color y su patrón."),
+  t("Hover over the text written in a video to copy it or ask Lumi about it."),
+  t("Split view shows the original and the translated video side by side."),
+  t("While a video is processing, the progress line marks what already has voice."),
+  t("Changing the video's speed keeps the voice's pitch."),
+  t("Double-click a panel's edge to bring it back to its usual width."),
+  t("The background and accent color are in Settings › Appearance."),
+  t("Each library has its own color and pattern."),
 ];
 let tipTimer = 0;
 function rotateTips() {
@@ -314,7 +314,7 @@ function rotateTips() {
 }
 
 async function start() {
-  progressSay(t("Abriendo Translay"), null);
+  progressSay(t("Opening Translay"), null);
   // while the first-run wizard is open the window stays on it when the server is ready (open_app releases it)
   const hold = wizardOpen();
   if (!hold) {
@@ -326,23 +326,23 @@ async function start() {
 
 listen("server", ({ payload: p }) => {
   if (p.state === "starting") loadingLine(p.line);
-  if (p.state === "ready" && wizardOpen()) wzProgress(t("Translay está listo"), 100, "ready");
+  if (p.state === "ready" && wizardOpen()) wzProgress(() => t("Translay is ready"), 100, "ready");
   if (p.state === "error") failed(p.tail || []);
 });
 
 // ------------------------------------------------------------ stopped
 function failed(tail) {
   clearInterval(tipTimer);
-  if (wizardOpen()) {  // the server stopped during the wizard: what was chosen is kept, «Reintentar» opens Translay
+  if (wizardOpen()) {  // the server stopped during the wizard: what was chosen is kept, «Try again» opens Translay
     finishWizard(false);
     wizardEnded = true;
     invoke("open_app").catch(() => {});
   }
   const lines = tail.filter((l) => l.trim());
-  $("#fail-msg").textContent = t("El servidor se cerró. Estas son sus últimas líneas");
-  $("#fail-log").textContent = lines.slice(-20).join("\n") || t("Sin salida");
-  setBtn($("#retry"), t("Reintentar"), "reload");
-  setBtn($("#open-logs"), t("Abrir registros"), "folder");
+  $("#fail-msg").textContent = t("The server closed. These are its last lines");
+  $("#fail-log").textContent = lines.slice(-20).join("\n") || t("No output");
+  setBtn($("#retry"), t("Try again"), "reload");
+  setBtn($("#open-logs"), t("Open logs"), "folder");
   show("failed");
 }
 $("#retry").addEventListener("click", () => start().catch((e) => failed([String(e)])));
@@ -360,10 +360,10 @@ $("#open-logs").addEventListener("click", () => invoke("open_folder", { which: "
   if (query.has("error")) {
     failed(await invoke("server_tail"));
   } else if (query.has("welcome") && status.ready) {
-    // «Ver la bienvenida» (Ajustes › App de escritorio): the wizard again over what is installed; Translay keeps
+    // «Show the welcome» (Settings › Desktop app): the wizard again over what is installed; Translay keeps
     // running behind it and opens again when it ends
     openWizard({ dataDir, voice: status.voice !== false, replay: true, onDone: () => invoke("open_app").catch(() => {}) });
-    wzProgress(t("Todo listo"), 100, "ready");
+    wzProgress(() => t("All set"), 100, "ready");
   } else if (status.ready) {
     start().catch((e) => failed([String(e)]));
   } else {

@@ -33,7 +33,7 @@ Cada página existe en los dos idiomas con la misma ruta (`guide/queue.mdx` y `e
   - scripts/
     - gen_reference.py lee vt/ y escribe src/data/*.json
     - sync.mjs corre lo anterior y copia los dos changelogs
-    - capturas.mjs toma las capturas desde una instancia de prueba
+    - screenshots.mjs toma las capturas desde una instancia de prueba
   - src/
     - content/docs/ una página por archivo .mdx en inglés
       - es/ las mismas páginas en español
@@ -73,11 +73,11 @@ Si trabajas con Claude Code, `CLAUDE.md` en la raíz le pide actualizar la docum
 
 ## Capturas
 
-Las capturas de `src/assets/capturas/` (documentación, README y portada) siempre muestran la versión actual, en oscuro (`nombre.webp`) y en claro (`nombre-claro.webp`). Se toman de una instancia de prueba con videos de dominio público, nunca de una biblioteca personal:
+Las capturas de `src/assets/screenshots/<idioma>/` (documentación, README y portada) siempre muestran la versión actual y el idioma de la página (`en` y `es`), en oscuro (`nombre.webp`) y en claro (`nombre-light.webp`). Se toman de una instancia de prueba con videos de dominio público, nunca de una biblioteca personal:
 
 1. Arranca Translay con su propia carpeta de datos y su puerto: `python run.py --no-browser --port 8799 --data-dir <carpeta vacía>`.
-2. Agrega videos de dominio público de la NASA y la NOAA a «Principal» (con una entrevista de varias personas, para «Personas») y crea las bibliotecas «Espacio» y «Océanos»; deja que la cola termine.
-3. Corre `node docs/scripts/capturas.mjs <carpeta> dark` y `… light` (con `CHROME` apuntando a un Chromium instalado) y convierte cada PNG a WebP de 2000 px de ancho (780 px para `movil-inicio`).
+2. Agrega videos de dominio público de la NASA y la NOAA a «Principal» (con una entrevista de varias personas, para «Personas») y crea dos bibliotecas más; deja que la cola termine.
+3. Corre `node docs/scripts/screenshots.mjs <carpeta> en dark`, `… en light` y lo mismo con `es` (con `CHROME` apuntando a un Chromium instalado) y convierte cada PNG a WebP de 2000 px de ancho (780 px para `mobile-home`).
 
 ## Publicar
 

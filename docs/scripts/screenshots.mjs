@@ -1,25 +1,31 @@
-// Capturas de la documentación, el README y la portada (docs/src/assets/capturas/) tomadas de una
-// instancia de prueba con videos de dominio público (nunca de una biblioteca personal). Ver
+// Screenshots for the documentation, the README and the landing page (docs/src/assets/screenshots/<lang>/), taken from a
+// test instance with public domain videos (never from a personal library). See
 // docs/src/content/docs/development/docs.mdx, «Screenshots».
-//   node docs/scripts/capturas.mjs <carpeta> [dark|light] [nombre,nombre…]
-// Entorno: TRANSLAY_URL (por defecto http://localhost:8799/), CHROME (un Chromium instalado) y
-// PLAYWRIGHT (un package.json cuyo node_modules tenga playwright; por defecto el de docs/).
+//   node docs/scripts/screenshots.mjs <folder> [en|es] [dark|light] [name,name…]
+// Environment: TRANSLAY_URL (default http://localhost:8799/), CHROME (an installed Chromium) and
+// PLAYWRIGHT (a package.json whose node_modules has playwright; default the one in docs/).
 import { createRequire } from "node:module";
 import path from "node:path";
 const { chromium } = createRequire(process.env.PLAYWRIGHT || path.join(import.meta.dirname, "..", "package.json"))("playwright");
-const [,, out, mode = "dark", only = ""] = process.argv;
+const [,, out, lang = "en", mode = "dark", only = ""] = process.argv;
 const URL = process.env.TRANSLAY_URL || "http://localhost:8799/";
 const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--autoplay-policy=no-user-gesture-required"] });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function page(width = 1440, height = 900, vault = "Principal") {
+async function page(width = 1440, height = 900, second = false) {
   const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: 2, colorScheme: mode });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => console.log("  pageerror", e.message));
   await p.goto(URL, { waitUntil: "load" });
   await p.waitForFunction(() => typeof lib !== "undefined" && lib.loaded, null, { timeout: 20000 });
-  await p.evaluate((name) => { const v = vaults.list.find((x) => x.name === name); if (v && v.id !== vaults.current) openVault(v.id); }, vault);
-  // el color de énfasis de fábrica (violeta), el que ve quien recién instala: nunca botones negros o blancos en las capturas
+  if (await p.evaluate(() => prefs.language) !== lang) {  // the whole app in the page's language
+    await p.evaluate((l) => setPref("language", l), lang); await sleep(1200);
+    await p.reload({ waitUntil: "load" });
+    await p.waitForFunction(() => typeof lib !== "undefined" && lib.loaded, null, { timeout: 20000 });
+  }
+  // Main, or the first of the others
+  await p.evaluate((other) => { const v = vaults.list.find((x) => !!x.main !== other); if (v && v.id !== vaults.current) openVault(v.id); }, second);
+  // the factory accent color (violet), what a new install sees: never black or white buttons in the screenshots
   await p.evaluate(() => { if (prefs.accent_color !== "#7d5ba6") setPref("accent_color", "#7d5ba6"); });
   await sleep(2500);
   await p.addStyleTag({ content: "*{caret-color:transparent!important} .toast,.toasts{display:none!important}" });
@@ -28,7 +34,7 @@ async function page(width = 1440, height = 900, vault = "Principal") {
 const vid = (p, text) => p.evaluate((t) => Object.values(lib.videos).find((v) => (v.title || v.name || "").includes(t))?.id, text);
 
 async function player(p, text, at) {
-  await p.evaluate(() => { if (prefs.layout !== "ampliada") setPref("layout", "ampliada"); }); await sleep(600);
+  await p.evaluate(() => { if (prefs.layout !== "expanded") setPref("layout", "expanded"); }); await sleep(600);
   const id = await vid(p, text);
   await p.evaluate((i) => applyRoute(`#/video/${i}`), id);
   await sleep(3500);
@@ -40,73 +46,73 @@ async function player(p, text, at) {
   await sleep(300);
 }
 
-// en claro, el inicio destaca un video luminoso (uno oscuro no combina con el modo claro): se mira un rato y se vuelve
+// in light mode, home features a bright video (a dark one clashes with light mode): watch it a while and go back
 async function lightHero(p) {
   if (mode !== "light") return;
   await player(p, "Two Sides", 40);
   await p.evaluate(() => applyRoute("#/")); await sleep(1500);
-  await p.evaluate(() => document.querySelector("#mini-close")?.click()); await sleep(1200);  // sin la miniatura flotante
+  await p.evaluate(() => document.querySelector("#mini-close")?.click()); await sleep(1200);  // without the floating thumbnail
 }
 const shots = {
-  async inicio() { const p = await page(); await lightHero(p); await p.mouse.move(5, 890); return p; },
-  async reproductor() { const p = await page(); await player(p, "Power of Light", 31); return p; },
-  async dividido() {
+  async home() { const p = await page(); await lightHero(p); await p.mouse.move(5, 890); return p; },
+  async player() { const p = await page(); await player(p, "Power of Light", 31); return p; },
+  async split() {
     const p = await page(); await player(p, "Power of Light", 47);
-    await p.evaluate(() => [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Ver dividido" && x.offsetParent)?.click()); await sleep(800);
-    // con la transcripción al costado (si quedó oculta, se muestra)
-    await p.evaluate(() => document.body.classList.contains("side-off") && [...document.querySelectorAll("button")].find((x) => x.textContent.trim() === "Transcripción" && x.offsetParent && !x.closest(".side-tabs"))?.click()); await sleep(1500); await p.mouse.move(700, 450); return p;
+    await p.evaluate(() => setPref("layout", "split")); await sleep(800);
+    // with the transcript at the side (if it was hidden, show it)
+    await p.evaluate(() => { if (document.body.classList.contains("side-off")) setSide(true); $('#side-tabs [data-tab="transcript"]').click(); }); await sleep(1500); await p.mouse.move(700, 450); return p;
   },
-  async personas() {
+  async people() {
     const p = await page(); await player(p, "Wiseman", 62);
-    await p.click(".side-tabs button:has-text('Personas')"); await sleep(1200); return p;
+    await p.click('#side-tabs [data-tab="people"]'); await sleep(1200); return p;
   },
-  async coleccion() {
+  async collection() {
     const p = await page();
     await p.evaluate(() => { const c = lib.collections.find((x) => x.name === "NASA Science"); applyRoute(`#/c/${c.id}`); });
     await sleep(3000); await p.mouse.move(5, 890); return p;
   },
-  async cola() { const p = await page(); await p.evaluate(() => applyRoute("#/cola")); await sleep(2000); return p; },
-  async importar() {
+  async queue() { const p = await page(); await p.evaluate(() => applyRoute("#/queue")); await sleep(2000); return p; },
+  async import() {
     const p = await page();
     await p.evaluate(() => openMulti(["HBtdbaSKexU", "1MDw2zrbAAs", "R9IbfB0B4FU", "WD7GVvkDjy0"].map((i) => "https://www.youtube.com/watch?v=" + i).join("\n")));
     await sleep(1500); return p;
   },
-  async exportar() {
+  async export() {
     const p = await page(); const id = await vid(p, "Power of Light");
     await p.evaluate((i) => openExport([i]), id); await sleep(1500); return p;
   },
-  async busqueda() {
-    const p = await page(); await p.fill("#lib-q", "luz"); await sleep(2500); return p;
+  async search() {
+    const p = await page(); await p.fill("#lib-q", lang === "es" ? "luz" : "light"); await sleep(2500); return p;
   },
-  // la pantalla Bibliotecas (web/js/vaults.js › openVaultScreen)
-  async bibliotecas() {
+  // the Libraries screen (web/js/vaults.js › openVaultScreen)
+  async libraries() {
     const p = await page(); await p.evaluate(() => openVaultScreen()); await sleep(2500); await p.mouse.move(5, 890); return p;
   },
-  // el agente en el reproductor: su estrella, la tarjeta del resumen y las sugerencias (web/js/agentui.js)
-  async agente() {
+  // the agent in the player: its star, the summary card and the suggestions (web/js/agentui.js)
+  async agent() {
     const p = await page(); await player(p, "Power of Light", 31);
     await p.evaluate(() => { if (document.body.classList.contains("side-off")) setSide(true); $('#side-tabs [data-tab="summary"]').click(); });
     await sleep(3000);
-    // despierto (no dormido con sus «z») y desde arriba: la estrella y la tarjeta del resumen
+    // awake (not asleep with its «z») and from above: the star and the summary card
     await p.evaluate(() => { agentMoodFixed = ""; state.agent.stick = false; renderAgent(); $("#ag-scroll").scrollTop = 0; });
     await sleep(2500); await p.mouse.move(700, 450); return p;
   },
-  // texto en pantalla traducido, con la barrita «Copiar · Preguntar» de un texto bajo el mouse (web/js/screentext.js)
-  async texto() {
-    const p = await page(1440, 900, "Espacio"); await player(p, "Hot Atmosphere", 38);
+  // translated on-screen text, with the «Copy · Ask» bar of a text under the mouse (web/js/screentext.js)
+  async "screen-text"() {
+    const p = await page(1440, 900, true); await player(p, "Hot Atmosphere", 38);
     const box = await p.locator(".screen .st-item").first().boundingBox();
     await p.mouse.move(box.x + box.width / 2, box.y + box.height - 4); await sleep(900); return p;
   },
-  async preferencias() { const p = await page(); await p.evaluate(() => applyRoute("#/preferencias/audio")); await sleep(2000); return p; },
-  async acceso() { const p = await page(); await p.evaluate(() => applyRoute("#/preferencias/acceso")); await sleep(2000); return p; },
-  async "movil-inicio"() { const p = await page(390, 844); await lightHero(p); return p; },
+  async settings() { const p = await page(); await p.evaluate(() => applyRoute("#/settings/audio")); await sleep(2000); return p; },
+  async access() { const p = await page(); await p.evaluate(() => applyRoute("#/settings/access")); await sleep(2000); return p; },
+  async "mobile-home"() { const p = await page(390, 844); await lightHero(p); return p; },
 };
 
 for (const [name, fn] of Object.entries(shots)) {
   if (only && !only.split(",").includes(name)) continue;
   try {
     const p = await fn();
-    await p.screenshot({ path: `${out}/${name}${mode === "light" ? "-claro" : ""}.png` });
+    await p.screenshot({ path: `${out}/${name}${mode === "light" ? "-light" : ""}.png` });
     console.log("ok", name);
     await p.context().close();
   } catch (e) { console.log("FAIL", name, e.message.split("\n")[0]); }

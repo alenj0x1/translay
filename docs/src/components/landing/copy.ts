@@ -1,11 +1,11 @@
-// Textos y datos de la portada (src/pages/index.astro y es/index.astro), en inglés y español.
-// Todo lo que dice la portada tiene que ser cierto en el repositorio: los números salen de README.md
-// («Performance», «What it does»), las funciones de la guía (docs/src/content/docs/guide) y las novedades, de
-// CHANGELOG.md / CHANGELOG.es.md. Las demostraciones usan datos de ejemplo (una conversación sobre cultivos en órbita).
+// Texts and data of the landing page (src/pages/index.astro and es/index.astro), in English and Spanish.
+// Everything the landing page says has to be true in the repository: the numbers come from README.md
+// («Performance», «What it does»), the features from the guide (docs/src/content/docs/guide) and the news from
+// CHANGELOG.md / CHANGELOG.es.md. The demos use sample data (a conversation about crops in orbit).
 
 export type Lang = "en" | "es";
 
-// Perfil automático por GPU y velocidad medida (README.md › Measured speed, en negrita).
+// Automatic profile by GPU and measured speed (README.md › Measured speed, in bold).
 export const perf = [
   { gpu: "8 GB", profile: { es: "Máxima calidad", en: "Maximum quality" }, speed: 2.2, voice: true, vram: 4.6, ram: 12 },
   { gpu: "6 GB", profile: { es: "Equilibrado", en: "Balanced" }, speed: 2.5, voice: true, vram: 3.5, ram: 11 },
@@ -14,21 +14,21 @@ export const perf = [
   { gpu: "cpu", profile: { es: "Subtítulos ligeros", en: "Light subtitles" }, speed: 1.2, voice: false, vram: 0.6, ram: 2.2 },
 ];
 
-// Las escenas públicas de la app (web/js/scenes.js) y los colores de énfasis (vt/prefs.py › accent_color).
+// The app's public scenes (web/js/scenes.js) and the accent colors (vt/prefs.py › accent_color).
 export const scenes = [
-  { id: "viaje", es: "El viaje", en: "The journey" },
+  { id: "trip", es: "El viaje", en: "The journey" },
   { id: "translay", es: "Translay", en: "Translay" },
-  { id: "luna", es: "Luna", en: "Moon" },
-  { id: "tierra", es: "Tierra", en: "Earth" },
-  { id: "nubes", es: "Nubes", en: "Clouds" },
-  { id: "atardecer", es: "Atardecer", en: "Sunset" },
-  { id: "mar", es: "Fondo marino", en: "Seabed" },
-  { id: "arrecife", es: "Arrecife", en: "Reef" },
-  { id: "ballena", es: "Ballena", en: "Whale" },
-  { id: "medusas", es: "Medusas", en: "Jellyfish" },
-  { id: "abismo", es: "Abismo", en: "Abyss" },
-  { id: "naufragio", es: "Naufragio", en: "Shipwreck" },
-  { id: "arañas", es: "Arañas", en: "Spiders" },
+  { id: "moon", es: "Luna", en: "Moon" },
+  { id: "earth", es: "Tierra", en: "Earth" },
+  { id: "clouds", es: "Nubes", en: "Clouds" },
+  { id: "sunset", es: "Atardecer", en: "Sunset" },
+  { id: "seabed", es: "Fondo marino", en: "Seabed" },
+  { id: "reef", es: "Arrecife", en: "Reef" },
+  { id: "whale", es: "Ballena", en: "Whale" },
+  { id: "jellyfish", es: "Medusas", en: "Jellyfish" },
+  { id: "abyss", es: "Abismo", en: "Abyss" },
+  { id: "shipwreck", es: "Naufragio", en: "Shipwreck" },
+  { id: "spiders", es: "Arañas", en: "Spiders" },
 ];
 export const accents = [
   { c: "#7d5ba6", es: "Violeta", en: "Violet" },
@@ -40,7 +40,7 @@ export const accents = [
   { c: "#8d6e63", es: "Café", en: "Brown" },
 ];
 
-// La conversación del reproductor de muestra (el original, en inglés) y su traducción a cada idioma.
+// The conversation of the sample player (the original, in English) and its translation into each language.
 export const lines = [
   { who: 0, t: 1, end: 6.5, en: "Welcome back to the station. Today we're looking at how the crew grows food in orbit.", es: "Bienvenidos de nuevo a la estación. Hoy vemos cómo la tripulación cultiva alimentos en órbita.", pt: "Bem-vindos de volta à estação. Hoje vemos como a tripulação cultiva alimentos em órbita." },
   { who: 1, t: 7.5, end: 11, en: "Lettuce was the first crop we actually ate up here.", es: "La lechuga fue el primer cultivo que de verdad comimos aquí arriba.", pt: "A alface foi o primeiro cultivo que realmente comemos aqui em cima." },
@@ -108,7 +108,7 @@ const es = {
     sub: "Títulos, letreros, diapositivas y comentarios del código aparecen traducidos encima del original, en el mismo lugar y con sus colores. Pasa el mouse por cualquier texto.",
     toggle: "Texto del video en español",
     copy: "Copiar", ask: "Preguntar a Lumi", open: "Abrir", copied: "Copiado",
-    // [original, traducido, tipo] · el código y los enlaces quedan como están
+    // [original, translated, type] · code and links stay as they are
     items: [
       ["Growing food in orbit", "Cultivar alimentos en órbita", "title"],
       ["Lettuce · 33 days to harvest", "Lechuga · 33 días para cosechar", "text"],
@@ -197,8 +197,8 @@ const es = {
     t1: "Así se ve", t2: "por dentro",
     sub: "Capturas reales de la versión actual, con videos de dominio público de la NASA y la NOAA.",
     tabs: [
-      ["inicio", "Inicio"], ["reproductor", "Reproductor"], ["dividido", "Vista dividida"], ["agente", "Agente"], ["texto", "Texto del video"],
-      ["bibliotecas", "Bibliotecas"], ["exportar", "Exportar"], ["cola", "Cola"], ["busqueda", "Búsqueda"], ["acceso", "Acceso"],
+      ["home", "Inicio"], ["player", "Reproductor"], ["split", "Vista dividida"], ["agent", "Agente"], ["screen-text", "Texto del video"],
+      ["libraries", "Bibliotecas"], ["export", "Exportar"], ["queue", "Cola"], ["search", "Búsqueda"], ["access", "Acceso"],
     ],
     alt: "Captura de Translay",
   },
@@ -429,8 +429,8 @@ const en: typeof es = {
     t1: "This is how", t2: "it looks inside",
     sub: "Real screenshots of the current version, with public-domain videos from NASA and NOAA.",
     tabs: [
-      ["inicio", "Home"], ["reproductor", "Player"], ["dividido", "Split view"], ["agente", "Agent"], ["texto", "Video text"],
-      ["bibliotecas", "Libraries"], ["exportar", "Export"], ["cola", "Queue"], ["busqueda", "Search"], ["acceso", "Access"],
+      ["home", "Home"], ["player", "Player"], ["split", "Split view"], ["agent", "Agent"], ["screen-text", "Video text"],
+      ["libraries", "Libraries"], ["export", "Export"], ["queue", "Queue"], ["search", "Search"], ["access", "Access"],
     ],
     alt: "Translay screenshot",
   },

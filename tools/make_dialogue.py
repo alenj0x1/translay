@@ -1,15 +1,15 @@
-"""Genera diálogos de prueba multi-voz con Kokoro (inglés) y variantes con ruido.
+"""Generates multi-voice test dialogues with Kokoro (English) and noisy variants.
 
-Se ejecuta con el entorno de Kokoro:
+Runs with the Kokoro environment:
 
     .venvs/kokoro/Scripts/python tools/make_dialogue.py tools/samples/podcast.txt \
         --noise clean cafe:10 music:12 pink:5
 
-Guion: una línea por intervención "voz|texto" (voces de Kokoro: af_heart,
-am_michael, bf_emma, bm_lewis…); línea vacía = pausa larga.
+Script: one line per turn "voice|text" (Kokoro voices: af_heart, am_michael, bf_emma, bm_lewis…); empty line = long
+pause.
 
-Salida en samples/: <nombre>[_<ruido><snr>].mp4 y <nombre>.truth.json con la
-verdad de referencia (quién habla, cuándo, qué dice) para medir diarización.
+Output in samples/: <name>[_<noise><snr>].mp4 and <name>.truth.json with the ground truth (who speaks, when, what they
+say) to measure diarization.
 """
 
 import argparse
@@ -55,7 +55,7 @@ def main():
             truth.append({"speaker": voice, "start": round(t, 3), "end": round(t + len(y) / SR, 3), "text": text})
             audio.append(y)
             t += len(y) / SR
-            gap = float(rng.uniform(0.25, 0.55))  # cambio de turno natural
+            gap = float(rng.uniform(0.25, 0.55))  # natural turn change
         audio.append(np.zeros(int(gap * SR), np.float32))
         t += gap
     clean = np.concatenate(audio)

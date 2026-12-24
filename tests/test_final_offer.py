@@ -1,5 +1,6 @@
-"""«Mejorar doblaje»: la pasada final (vt/fit.py) de videos ya doblados, al abrirlos o elegidos en la biblioteca,
-sin procesarlos de nuevo. Solo el dueño, solo videos de la biblioteca abierta y solo los que la necesitan."""
+""""Improve dubbing": the final pass (vt/fit.py) over already dubbed videos, when they are opened or chosen in the
+library, without processing them again. Only the owner, only videos from the open library and only those that
+need it."""
 
 import asyncio
 import json
@@ -52,11 +53,11 @@ def _trs(tmp_path):
     (tmp_path / "transcripts").mkdir(exist_ok=True)
     p = lambda v: tmp_path / "transcripts" / f"{v}.json"  # noqa: E731
     return {
-        "viejo": Tr(p("viejo")),                                   # doblado antes de 1.17: sin pasada final
-        "hecho": Tr(p("hecho"), final_pass=fit.FINAL_PASS),        # ya la tiene
-        "anterior": Tr(p("anterior"), final_pass=fit.FINAL_PASS - 1),  # de una versión anterior de la pasada
-        "texto": Tr(p("texto"), translates=False),                 # solo transcribir: nunca
-        "raro": Tr(p("raro"), final_pass="x"),                     # un valor roto cuenta como sin pasada
+        "viejo": Tr(p("viejo")),                                   # dubbed before 1.17: no final pass
+        "hecho": Tr(p("hecho"), final_pass=fit.FINAL_PASS),        # already has it
+        "anterior": Tr(p("anterior"), final_pass=fit.FINAL_PASS - 1),  # from a previous version of the pass
+        "subtitles": Tr(p("subtitles"), translates=False),                 # transcribe only: never
+        "raro": Tr(p("raro"), final_pass="x"),                     # a broken value counts as no pass
     }
 
 
@@ -68,22 +69,22 @@ def test_needs_final_only_for_dubbed_videos_without_the_current_pass(tmp_path):
 def test_opening_or_choosing_a_video_queues_its_final_pass_once(tmp_path):
     trs = _trs(tmp_path)
     f = _fitter(tmp_path, trs)
-    assert f.state("viejo") == "need" and f.state("hecho") == "" and f.state("texto") == ""
-    assert f.offer("viejo") and not f.offer("viejo")  # dos pedidos (abrirlo y el botón): una sola pasada
+    assert f.state("viejo") == "need" and f.state("hecho") == "" and f.state("subtitles") == ""
+    assert f.offer("viejo") and not f.offer("viejo")  # two requests (opening it and the button): a single pass
     assert f.queued == ["viejo"] and f.state("viejo") == "queued"
-    assert json.loads(trs["viejo"].path.read_text())["final_pending"] == 1  # resume() la retoma si la app se cierra
-    assert not f.offer("hecho") and not f.offer("texto") and not f.offer("fuera") and not f.offer("nadie")
-    assert f.offer("anterior")  # una pasada de una versión anterior se rehace
+    assert json.loads(trs["viejo"].path.read_text())["final_pending"] == 1  # resume() picks it up if the app closes
+    assert not f.offer("hecho") and not f.offer("subtitles") and not f.offer("fuera") and not f.offer("nadie")
+    assert f.offer("anterior")  # a pass from a previous version is redone
     assert "final_pass" not in trs["anterior"].data
     assert f.queued == ["viejo", "anterior"]
 
 
 def test_a_video_the_queue_is_processing_waits_for_its_own_end(tmp_path):
-    """Lo que la cola procesa (o está a medias) la pide al terminar (Processor.on_done), no al abrirlo."""
+    """What the queue processes (or is halfway) requests it when it finishes (Processor.on_done), not when opened."""
     trs = _trs(tmp_path)
     f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: vid != "viejo")
     assert f.state("viejo") == "" and not f.offer("viejo") and f.queued == []
-    off = _fitter(tmp_path, trs, enabled=False)  # «Doblaje a tiempo» apagado o sin voz
+    off = _fitter(tmp_path, trs, enabled=False)  # "Timed dubbing" off or no voice
     assert off.state("raro") == "" and not off.offer("raro")
 
 
@@ -120,8 +121,8 @@ def _session(tmp_path, access, f):
 
 def test_only_the_owner_can_ask_for_it():
     s = Session.__new__(Session)
-    for access in (Access(perms={"principal": "importar"}), Access(perms={"principal": "ver"}),
-                   Access(key={"id": "k"}, perms={"principal": "escritura"})):
+    for access in (Access(perms={"principal": "import"}), Access(perms={"principal": "view"}),
+                   Access(key={"id": "k"}, perms={"principal": "write"})):
         s.access = access
         assert not s._allowed("final_pass", {"type": "final_pass", "videos": ["viejo"]})
     s.access = Access(owner=True)
@@ -133,12 +134,12 @@ def test_the_bulk_action_takes_only_videos_of_the_open_library(tmp_path):
     f = _fitter(tmp_path, trs)
     s = _session(tmp_path, Access(owner=True), f)
     asyncio.run(s._final_pass({"type": "final_pass",
-                               "videos": ["viejo", "viejo", "hecho", "texto", "../x", "fuera", 7, {"a": 1}, "anterior"]}))
+                               "videos": ["viejo", "viejo", "hecho", "subtitles", "../x", "fuera", 7, {"a": 1}, "anterior"]}))
     assert f.queued == ["viejo", "anterior"]
-    assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 2,  # «hecho» y «texto»; lo ajeno no cuenta
+    assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 2,  # "done" and "text"; others don't count
                              "why": {"done": 2}}
     assert s.notified == [{"type": "final_state", "videos": {"viejo": "queued", "anterior": "queued"}}]
-    asyncio.run(s._final_pass({"type": "final_pass", "videos": "viejo"}))  # no es una lista: nada
+    asyncio.run(s._final_pass({"type": "final_pass", "videos": "viejo"}))  # not a list: nothing
     assert len(s.ws.sent) == 1
 
 
@@ -147,9 +148,9 @@ def test_the_bulk_action_is_capped_and_says_when_it_is_off(tmp_path, monkeypatch
     f = _fitter(tmp_path, trs)
     s = _session(tmp_path, Access(owner=True), f)
     monkeypatch.setattr(fit, "MAX_OFFER", 3)
-    asyncio.run(s._final_pass({"type": "final_pass", "videos": ["hecho", "texto", "hecho", "viejo"]}))
-    assert f.queued == [] and s.ws.sent[-1]["count"] == 0  # solo los 3 primeros se miran
-    for dubber, why in ((object(), "pref"), (None, "voice")):  # «Doblaje a tiempo» apagado · sin motor de voz
+    asyncio.run(s._final_pass({"type": "final_pass", "videos": ["hecho", "subtitles", "hecho", "viejo"]}))
+    assert f.queued == [] and s.ws.sent[-1]["count"] == 0  # only the first 3 are looked at
+    for dubber, why in ((object(), "pref"), (None, "voice")):  # "Timed dubbing" off · no voice engine
         g = _fitter(tmp_path, trs, enabled=False)
         g.dubber = dubber
         off = _session(tmp_path, Access(owner=True), g)
@@ -159,13 +160,14 @@ def test_the_bulk_action_is_capped_and_says_when_it_is_off(tmp_path, monkeypatch
 
 def test_guests_never_hear_about_it():
     s = Session.__new__(Session)
-    s.access = Access(perms={"publica": "ver"})
+    s.access = Access(perms={"public": "view"})
     assert s.forward_bg({"type": "final_state", "videos": {"viejo": "queued"}}) is None
 
 
 def test_a_failed_pass_waits_before_running_again_on_its_own(tmp_path, monkeypatch):
-    """Una pasada que falla no se repite en cada apertura: espera FAIL_WAIT_S, y tras FAIL_MAX fallos queda para
-    «Mejorar doblaje», que siempre la fuerza. Sin lugar en la gráfica no es un fallo: solo espera ROOM_WAIT_S."""
+    """A pass that fails isn't repeated on each open: it waits FAIL_WAIT_S, and after FAIL_MAX failures it is left for
+    "Improve dubbing", which always forces it. No room on the graphics card isn't
+    a failure: it only waits ROOM_WAIT_S."""
     import time
 
     trs = _trs(tmp_path)
@@ -177,19 +179,19 @@ def test_a_failed_pass_waits_before_running_again_on_its_own(tmp_path, monkeypat
     def boom(vid, cancelled=lambda: False):
         raise RuntimeError("falló")
     f.run = boom
-    once = f._one  # lo que hace la cola de pasadas con cada video
+    once = f._one  # what the pass queue does with each video
 
     assert f.offer("viejo", auto=True)
     once("viejo")
-    assert trs["viejo"].data["final_fail"]["n"] == 1 and calls == ["ajuste.video"]  # una línea en app.log
-    assert not f.offer("viejo", auto=True)  # al abrirlo de nuevo: espera
-    assert f.state("viejo") == "need"  # la biblioteca sigue ofreciendo «Mejorar doblaje»
-    trs["viejo"].data["final_fail"]["t"] = time.time() - fit.FAIL_WAIT_S - 1  # pasó un día
+    assert trs["viejo"].data["final_fail"]["n"] == 1 and calls == ["fit.video"]  # one line in app.log
+    assert not f.offer("viejo", auto=True)  # when opened again: waits
+    assert f.state("viejo") == "need"  # the library keeps offering "Improve dubbing"
+    trs["viejo"].data["final_fail"]["t"] = time.time() - fit.FAIL_WAIT_S - 1  # a day went by
     assert f.offer("viejo", auto=True)
     f._pending.clear()
-    trs["viejo"].data["final_fail"]["n"] = fit.FAIL_MAX  # falló muchas veces: ya no se intenta sola
+    trs["viejo"].data["final_fail"]["n"] = fit.FAIL_MAX  # failed many times: it is no longer tried on its own
     assert not f.offer("viejo", auto=True)
-    assert f.offer("viejo")  # «Mejorar doblaje» la fuerza
+    assert f.offer("viejo")  # "Improve dubbing" forces it
 
     def done(vid, cancelled=lambda: False):
         trs[vid].data["final_pass"] = fit.FINAL_PASS
@@ -202,9 +204,9 @@ def test_a_failed_pass_waits_before_running_again_on_its_own(tmp_path, monkeypat
     f.run = busy
     assert f.offer("anterior", auto=True)
     once("anterior")
-    assert "final_fail" not in trs["anterior"].data and trs["anterior"].data["final_room"]  # no cuenta como fallo
+    assert "final_fail" not in trs["anterior"].data and trs["anterior"].data["final_room"]  # doesn't count as a failure
     assert not f.offer("anterior", auto=True)
-    trs["anterior"].data["final_room"] = time.time() - fit.ROOM_WAIT_S - 1  # una hora después
+    trs["anterior"].data["final_room"] = time.time() - fit.ROOM_WAIT_S - 1  # an hour later
     assert f.offer("anterior", auto=True)
 
 
@@ -215,7 +217,7 @@ def test_resume_skips_a_pass_that_failed_recently(tmp_path):
     f = _fitter(tmp_path, trs)
     for v in ("viejo", "anterior"):
         trs[v].data["final_pending"] = 1
-        trs[v].data.pop("final_pass", None)  # pendiente: request la quitó al anotarla
+        trs[v].data.pop("final_pass", None)  # pending: request removed it when noting it
     trs["viejo"].data["final_fail"] = {"n": 1, "t": time.time()}
     for t in trs.values():
         t.save()
@@ -227,9 +229,9 @@ def test_final_ready_with_a_fake_processor():
     from vt.app import final_ready, queue_ids
 
     class P:
-        data = {"jobs": [{"id": "espera", "state": "en cola"}, {"id": "ahora", "state": "procesando"},
-                         {"id": "listo", "state": "listo"}, {"id": "roto", "state": "error"}]}
-        dub = {"espera": 1.0, "ahora": 1.0, "listo": 1.0, "roto": 1.0, "medio": 0.5, "suelto": 0.995}
+        data = {"jobs": [{"id": "espera", "state": "queued"}, {"id": "ahora", "state": "processing"},
+                         {"id": "done", "state": "done"}, {"id": "roto", "state": "error"}]}
+        dub = {"espera": 1.0, "ahora": 1.0, "done": 1.0, "roto": 1.0, "medium": 0.5, "suelto": 0.995}
         asked = []
 
         def progress(self, vid):
@@ -238,13 +240,13 @@ def test_final_ready_with_a_fake_processor():
 
     p = P()
     assert queue_ids(p) == {"espera", "ahora"}
-    assert not final_ready(p, "espera") and not final_ready(p, "ahora")  # la cola la pide al terminar
-    assert not final_ready(p, "medio")  # doblado a medias
-    assert final_ready(p, "listo") and final_ready(p, "roto") and final_ready(p, "suelto")
+    assert not final_ready(p, "espera") and not final_ready(p, "ahora")  # the queue requests it when it finishes
+    assert not final_ready(p, "medium")  # half dubbed
+    assert final_ready(p, "done") and final_ready(p, "roto") and final_ready(p, "suelto")
     p.asked.clear()
     busy = queue_ids(p)
-    assert [final_ready(p, v, busy) for v in ("espera", "listo")] == [False, True]
-    assert p.asked == ["listo"]  # con la cola calculada una vez, ni se mira el avance de lo que está en ella
+    assert [final_ready(p, v, busy) for v in ("espera", "done")] == [False, True]
+    assert p.asked == ["done"]  # with the queue computed once, the progress of what's in it isn't even looked at
 
 
 def test_the_library_asks_the_queue_once(tmp_path):
@@ -254,14 +256,14 @@ def test_the_library_asks_the_queue_once(tmp_path):
     f.queue_ids = lambda: n.append(1) or {"viejo"}
     busy = f.queue_ids()
     states = {v: f.state(v, busy) for v in trs}
-    assert n == [1] and states == {"viejo": "", "hecho": "", "anterior": "need", "texto": "", "raro": "need"}
+    assert n == [1] and states == {"viejo": "", "hecho": "", "anterior": "need", "subtitles": "", "raro": "need"}
 
 
 def test_a_video_without_media_is_never_opened(tmp_path):
-    """Una playlist importada de miles: sus videos sin descargar no se abren ni se crean en la caché del Store."""
+    """A playlist of thousands imported: its videos not yet downloaded aren't opened or created in the Store cache."""
     trs = _trs(tmp_path)
     f = _fitter(tmp_path, trs)
-    f.vault.library.data["videos"]["viejo"] = {}  # sin descargar
+    f.vault.library.data["videos"]["viejo"] = {}  # not downloaded
     f.vault.opened.clear()
     assert f.state("viejo") == "" and not f.offer("viejo") and f.reason("viejo", set()) == "unfinished"
     assert "viejo" not in f.vault.opened
@@ -279,7 +281,7 @@ def test_the_bulk_action_says_why_each_was_skipped_and_survives_a_locked_file(tm
     trs = _trs(tmp_path)
     f = _fitter(tmp_path, trs, ready=lambda vid, busy=None, dub=None: vid not in busy)
     f.queue_ids = lambda: {"anterior"}
-    f._pending.add("raro")  # ya espera (pedida desde otra pestaña)
+    f._pending.add("raro")  # already waiting (requested from another tab)
     logged = []
     monkeypatch.setattr("vt.session_library.diag.exception", lambda where: logged.append(where))
     trs["nuevo"] = Tr(tmp_path / "transcripts" / "nuevo.json")
@@ -294,7 +296,7 @@ def test_the_bulk_action_says_why_each_was_skipped_and_survives_a_locked_file(tm
     assert f.queued == ["viejo", "nuevo"] and "roto" not in f._pending
     assert s.ws.sent[-1] == {"type": "final_queued", "count": 2, "skipped": 4,
                              "why": {"error": 1, "done": 1, "waiting": 1, "queue": 1}}
-    assert logged == ["ajuste.pedir"]
+    assert logged == ["fit.request"]
     assert s.notified == [{"type": "final_state", "videos": {"viejo": "queued", "nuevo": "queued"}}]
 
 
@@ -314,16 +316,16 @@ def test_processing_again_clears_old_failures_but_forcing_does_not(tmp_path):
     trs = _trs(tmp_path)
     f = _fitter(tmp_path, trs)
     trs["viejo"].data["final_fail"] = {"n": 2, "t": time.time()}
-    assert f.offer("viejo")  # «Mejorar doblaje»: los fallos siguen hasta que una pasada termine
+    assert f.offer("viejo")  # "Improve dubbing": the failures go on until a pass finishes
     assert trs["viejo"].data["final_fail"]["n"] == 2
     f._pending.clear()
     trs["anterior"].data.update(final_fail={"n": 3, "t": time.time()}, final_room=time.time(), final_pending=1)
-    assert f.request("anterior")  # la cola lo procesó de nuevo (on_done)
+    assert f.request("anterior")  # the queue processed it again (on_done)
     assert not {"final_fail", "final_room"} & trs["anterior"].data.keys()
 
 
 def test_marks_are_written_under_the_transcript_lock(tmp_path):
-    """Transcript.save() de otro hilo recorre el mismo dict: cambiarlo sin su candado rompía el guardado."""
+    """Transcript.save() from another thread walks the same dict: changing it without its lock broke the save."""
     import threading
 
     trs = _trs(tmp_path)

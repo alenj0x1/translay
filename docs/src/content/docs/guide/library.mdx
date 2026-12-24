@@ -6,36 +6,36 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
 The library is the screen Translay opens with. On the left is the sidebar with the collections; on the right, the home page or the selected collection.
 
-<Captura name="inicio" alt="Home page of the Principal library: the featured continue-watching video over the background scene, and the sidebar with channels and categories" />
+<Screenshot name="home" alt="Home page of the Main library: the featured continue-watching video over the background scene, and the sidebar with channels and categories" />
 
 ## Home page
 
-**Inicio** (Home) starts with what you are watching: its thumbnail, title, the sentence you were on in both languages, **Continuar** (Continue), **Desde el inicio** (From the start) and **Exportar**, with the light of its thumbnail behind (or the last video added, if you haven't started any). On large screens it grows with the window and also shows its summary's key ideas and first chapters; a chapter starts the video at that moment. Adding and recording are in the top bar, on every screen.
+**Home** starts with what you are watching: its thumbnail, title, the sentence you were on in both languages, **Continue**, **From the start** and **Export**, with the light of its thumbnail behind (or the last video added, if you haven't started any). On large screens it grows with the window and also shows its summary's key ideas and first chapters; a chapter starts the video at that moment. Adding and recording are in the top bar, on every screen.
 
-The background is chosen in Settings › Apariencia › **Fondo** (Background), with the real home page as a preview beside the options: an animated scene made only of characters, **Translay** (the logo's voice wave speaking in the center, with a music note, a video, a class, the agent, a microphone, subtitles, languages and a chat floating around it; the default), **Recorrido** (a journey through all the scenes below, one after another: from the logo to the Moon, down to the Earth, the sunset and the bottom of the sea), **Luna** (Translay's icons orbiting the Moon), **Tierra** (the Earth turning, with its continents and clouds), **Nubes** (clouds), **Atardecer** (sunset), **Fondo marino** (seabed with fish), **Arrecife** (a coral reef with a sea turtle), **Ballena** (a whale), **Medusas** (jellyfish), **Abismo** (the deep, with an anglerfish and its glowing lure), **Naufragio** (a shipwreck) and **Arañas** (spiders, with webs and dew), or **Imagen propia** (your own image, darkened; it is reduced in the browser and saved in `data/ui/home-bg.jpg`). The scene sits behind every screen (on screens other than the home page it is dimmer, so it doesn't compete with the text), takes the theme's accent color (soft pastels in light mode, more intense ones in dark mode) and stays still when the system asks to reduce motion. The featured text turns light or dark depending on what is behind it, so it can always be read.
+The background is chosen in Settings › Appearance › **Background**, with the real home page as a preview beside the options: an animated scene made only of characters, **Translay** (the logo's voice wave speaking in the center, with a music note, a video, a class, the agent, a microphone, subtitles, languages and a chat floating around it; the default), **Journey** (a journey through all the scenes below, one after another: from the logo to the Moon, down to the Earth, the sunset and the bottom of the sea), **Moon** (Translay's icons orbiting the Moon), **Earth** (the Earth turning, with its continents and clouds), **Clouds**, **Sunset**, **Seabed** (seabed with fish), **Reef** (a coral reef with a sea turtle), **Whale**, **Jellyfish**, **Abyss** (the deep, with an anglerfish and its glowing lure), **Shipwreck** and **Spiders** (spiders, with webs and dew), or **Own image** (your own image, darkened; it is reduced in the browser and saved in `data/ui/home-bg.jpg`). The scene sits behind every screen (on screens other than the home page it is dimmer, so it doesn't compete with the text), takes the theme's accent color (soft pastels in light mode, more intense ones in dark mode) and stays still when the system asks to reduce motion. The featured text turns light or dark depending on what is behind it, so it can always be read.
 
 
 Hovering over a downloaded video's thumbnail for half a second plays it without sound, from where you left off (or from 10 %), like YouTube; it stops when the pointer leaves.
 
-Below are the rows, each with its «Ver todo» (See all) when it has more than four videos:
+Below are the rows, each with its **See all** when it has more than four videos:
 
-- **Seguir viendo** (Continue watching): the other videos you started and haven't finished, from the last one opened to the first.
-- **Recientes** (Recent).
+- **Continue watching**: the other videos you started and haven't finished, from the last one opened to the first.
+- **Recent**.
 - Up to eight of your collections and playlists.
 - The four channels with the most videos and the two categories with the most videos (only those with more than one).
 
-With an empty library, the home page says so and offers **Agregar video** (Add video), the same as the top bar's button.
+With an empty library, the home page says so and offers **Add video**, the same as the top bar's button.
 
-<div class="capturas-par">
-  <Captura name="movil-inicio" alt="The home page on a phone, with the collections as tabs" width={390} />
+<div class="shot-pair">
+  <Screenshot name="mobile-home" alt="The home page on a phone, with the collections as tabs" width={390} />
   <p>On a phone, the collections become a row of tabs at the top and the home page takes the full width. In light mode it looks like this:</p>
 </div>
 
-![The home page in light mode](../../../assets/capturas/inicio-claro.webp)
+<Screenshot name="home" light alt="The home page in light mode" />
 
 ## Automatic collections
 
@@ -43,73 +43,73 @@ They are built from the videos themselves; they can't be renamed or deleted.
 
 | Collection | What it shows |
 |---|---|
-| Recientes | Videos already on the machine and what was just added (even if it is still downloading), from the last opened or added to the first. What is pending in a playlist appears only in its playlist. |
-| Todos (All) | Every video in the library, including those still to download, from the last added to the first. |
-| Canales (Channels) | One per YouTube channel, with the channel's real avatar and banner. They can be hidden in Ajustes › Agregar y descargar › «Canales en la barra lateral» (Settings › Add and download › "Channels in the sidebar"). |
-| Categorías (Categories) | One per YouTube category, with its Spanish name (Educación, Ciencia y tecnología, Música…). |
+| Recent | Videos already on the machine and what was just added (even if it is still downloading), from the last opened or added to the first. What is pending in a playlist appears only in its playlist. |
+| All | Every video in the library, including those still to download, from the last added to the first. |
+| Channels | One per YouTube channel, with the channel's real avatar and banner. They can be hidden in Settings › Add and download › **Channels in the sidebar**. |
+| Categories | One per YouTube category, with its name in the app's language (Education, Science & technology, Music…). |
 
-Categories and channels are calculated from the videos in Recientes. The full list of categories is in `vt/library.py`.
+Categories and channels are calculated from the videos in Recent. The full list of categories is in `vt/library.py`.
 
-<Captura name="coleccion" alt="The NASA Science channel collection with its banner and four videos ready in Spanish" />
+<Screenshot name="collection" alt="The NASA Science channel collection with its banner and four videos ready in Spanish" />
 
 ## Custom collections
 
-You create them with the **+** next to the «Colecciones» (Collections) heading in the sidebar, with «Nueva colección…» (New collection…) from the context menu, or from the player with «Guardar en…» (Save to…). The first time you open a video that is not in the library or in a playlist, the «Guardar en…» panel opens by itself so you can choose where to save it.
+You create them with the **+** next to the **Collections** heading in the sidebar, with **New collection…** from the context menu, or from the player with **Save to…**. The first time you open a video that is not in the library or in a playlist, the **Save to…** panel opens by itself so you can choose where to save it.
 
-A video can be in several collections. To remove it from one, use the **×** on its card («Quitar de la colección», Remove from the collection) or the context menu. Deleting a collection does not delete its videos.
+A video can be in several collections. To remove it from one, use the **×** on its card (**Remove from collection**) or the context menu. Deleting a collection does not delete its videos.
 
 ## Playlists
 
-An imported YouTube playlist is saved as a collection, with the order number on each card and the buttons «Reproducir» (Play) and «Abrir en YouTube» (Open on YouTube). Its videos enter the queue and are downloaded and processed in order. Importing the same playlist again updates it with its current order.
+An imported YouTube playlist is saved as a collection, with the order number on each card and the buttons **Play** and **Open on YouTube**. Its videos enter the queue and are downloaded and processed in order. Importing the same playlist again updates it with its current order.
 
 When you delete a playlist, downloaded videos stay in the library; those that were still to download leave the queue and the library. How to add them: [Add videos](../import/#playlists).
 
 ## Cards
 
-Each card shows the thumbnail, the language spoken in the video (EN, PT, ES…, next to the duration), the duration, the channel and what is left to do: «En cola · sin descargar» (Queued · not downloaded), «Descargando 40 % · 2,3 MB/s · quedan 0:12» (Downloading 40% · 2.3 MB/s · 0:12 left), «Procesando · 42 %» (Processing · 42%), «Descargado, sin traducir» (Downloaded, not translated) and «Listo en español» (Ready in Spanish), or «Descargado, sin transcribir» (Downloaded, not transcribed) and «Transcrito» (Transcribed) if it is [only transcribed](../import/#language-and-transcribe-only). The ring over the thumbnail shows how much is translated and how much is dubbed; the thin bar at the bottom shows how far you have watched.
+Each card shows the thumbnail, the language spoken in the video (EN, PT, ES…, next to the duration), the duration, the channel and what is left to do: "Queued · not downloaded", "Downloading 40 % · 2.3 MB/s · 0:12 left", "Processing · 42 %", "Downloaded, not translated" and "Ready in Spanish", or "Downloaded, not transcribed" and "Transcribed" if it is [only transcribed](../import/#language-and-transcribe-only). The ring over the thumbnail shows how much is translated and how much is dubbed; the thin bar at the bottom shows how far you have watched.
 
-One click anywhere on the card opens the video (there are no «Ver» or «Continuar» buttons). The **⋯** button opens the same menu as the right click. The card's buttons change depending on its state:
+One click anywhere on the card opens the video (there are no **View** or **Continue** buttons). The **⋯** button opens the same menu as the right click. The card's buttons change depending on its state:
 
 | Button | When it appears |
 |---|---|
-| «Procesar» (Process) | If it is not translated and not in the queue. |
-| «Descargar video» (Download video) | If only the audio was downloaded. |
+| **Process** | If it is not translated and not in the queue. |
+| **Download video** | If only the audio was downloaded. |
 | Export | Always (the download icon). See [Export](../export/). |
 
-The library draws cards 200 at a time; «Mostrar más» (Show more) adds the next ones.
+The library draws cards 200 at a time; **Show more** adds the next ones.
 
 ## Headers and their light
 
-A collection, playlist, channel or category opens with its badge (the channel's avatar, or its icon on its color), its name, how many videos it has and its actions. Behind it there is a soft light, like YouTube's ambient mode: the channel's YouTube banner, or the thumbnails of its videos, blurred and dimmed; without images, the light of its color. Each collection's color comes from its name, so it is always the same; «Otro color» (Another color) in the context menu changes it, and the choice is stored in the browser.
+A collection, playlist, channel or category opens with its badge (the channel's avatar, or its icon on its color), its name, how many videos it has and its actions. Behind it there is a soft light, like YouTube's ambient mode: the channel's YouTube banner, or the thumbnails of its videos, blurred and dimmed; without images, the light of its color. Each collection's color comes from its name, so it is always the same; **Another color** in the context menu changes it, and the choice is stored in the browser.
 
 ## Multiple selection
 
-Each card has a checkbox. In a collection that mixes downloaded videos with others still in the queue, **Seleccionar descargados (N)** (Select downloaded) in the header selects only the ones already on your computer (with their audio or video), for example to export their audio. With at least one video selected, the header changes to «N seleccionados» (N selected) with these actions (on the home page too, and on a phone they stay under the header however far down you scroll):
+Each card has a checkbox. In a collection that mixes downloaded videos with others still in the queue, **Select downloaded (N)** in the header selects only the ones already on your computer (with their audio or video), for example to export their audio. With at least one video selected, the header changes to "N selected" with these actions (on the home page too, and on a phone they stay under the header however far down you scroll):
 
-- «Abrir» (Open): plays them in order; they stay in the «Siguientes» (Up next) tab.
-- «Procesar»: sends them to the queue to be translated and dubbed.
-- «Exportar».
-- «Descargar video (N)» (Download video): of the selected ones that only have the audio.
-- «Mejorar doblaje (N)» (Improve dubbing): the [final pass](../../how-it-works/voice/#the-final-pass) of the selected ones dubbed before it existed (people with one voice each, translation reviewed with context, sentences that fit), in the background and without processing them again. It appears only if some need it, and only for the owner.
-- «Mover a…» (Move to…): to another library (appears if you have more than one).
-- «Eliminar» (Delete) and «Quitar selección» (Clear selection).
+- **Open**: plays them in order; they stay in the **Next** tab.
+- **Process**: sends them to the queue to be translated and dubbed.
+- **Export**.
+- **Download video (N)**: of the selected ones that only have the audio.
+- **Improve dubbing (N)**: the [final pass](../../how-it-works/voice/#the-final-pass) of the selected ones dubbed before it existed (people with one voice each, translation reviewed with context, sentences that fit), in the background and without processing them again. It appears only if some need it, and only for the owner.
+- **Move to…**: to another library (appears if you have more than one).
+- **Delete** and **Clear selection**.
 
 ## Rename
 
-«Renombrar…» (Rename…) in the context menu of a card or of the video you're watching gives a video your own name, for example to turn a file called `21_10` into «Clase de estadística». The name changes at once everywhere it appears, and it stays: downloading the video again, opening it or reading its title from YouTube doesn't overwrite it.
+**Rename…** in the context menu of a card or of the video you're watching gives a video your own name, for example to turn a file called `21_10` into "Statistics class". The name changes at once everywhere it appears, and it stays: downloading the video again, opening it or reading its title from YouTube doesn't overwrite it.
 
 ## Transcribe again
 
-«Volver a transcribir», in a video's menu, redoes it from its audio with the current version: transcription, translation and dubbing. It helps with a video processed before version 1.17, when the transcription could lose its punctuation and cut the sentences halfway; «Mejorar doblaje» improves the translation and the voice, but keeps the sentences as they were cut.
+**Transcribe again**, in a video's menu, redoes it from its audio with the current version: transcription, translation and dubbing. It helps with a video processed before version 1.17, when the transcription could lose its punctuation and cut the sentences halfway; **Improve dubbing** improves the translation and the voice, but keeps the sentences as they were cut.
 
 - It asks before starting, and the video goes to the queue. Only the owner sees it, and the video has to be downloaded on this computer: without its audio nothing is erased.
-- Your comments go to the new sentence of the same moment, and the names and voices of «Personas» are kept.
+- Your comments go to the new sentence of the same moment, and the names and voices of **People** are kept.
 - A translation you corrected by hand comes back if the new sentence says the same. If the sentence changed, the correction stays there as a comment.
 - The voices of the old sentences are deleted when it finishes.
 
 ## Delete
 
-«Eliminar» (in the selection, or «Eliminar video» in the context menu) moves the video to the [trash](../trash/) with its translation, its voices and what was downloaded: the notice includes **Deshacer** (Undo) and it can be restored for 30 days. Emptying the whole library is in the library's «⋯» menu and asks you to type its name.
+**Delete** (in the selection, or **Delete video** in the context menu) moves the video to the [trash](../trash/) with its translation, its voices and what was downloaded: the notice includes **Undo** and it can be restored for 30 days. Emptying the whole library is in the library's "⋯" menu and asks you to type its name.
 
 ## Context menu
 
@@ -117,22 +117,22 @@ Right-clicking opens a menu that depends on where you click:
 
 | Where | What it offers |
 |---|---|
-| Video card | Ver or Continuar, Ver desde el inicio, Traducir y doblar (or Transcribir), Idioma y traducción, Renombrar…, Guardar en, Volver a transcribir, Mejorar doblaje (or Mejorando el doblaje while it runs), Mover a, Exportar…, Abrir en YouTube, Copiar enlace, Seleccionar, Eliminar video. |
-| Collection (sidebar, home page row or banner) | Abrir, Reproducir, Agregar aquí…, Exportar todo…, Mejorar doblaje (N), Otro patrón, Renombrar…, Eliminar. |
-| Queue job | Abrir el video, Detener or Continuar, Priorizar, Traducir y doblar, Detener toda la cola, Copiar enlace, Quitar de la cola. |
-| Transcript sentence | Ir a este momento, Copiar en español and in the original's language (or just Copiar if it is only transcribed), Copiar enlace a este momento, Comentar. |
-| Video | Reproducir or Pausar, Escuchar el original or en español (if it is translated), Pantalla completa, Mostrar or Ocultar el panel, Renombrar…, Guardar en…, Exportar…, Copiar enlace a este momento. |
-| Empty space | Agregar enlaces…, Agregar archivos…, Nueva colección…, Inicio, Cola, Ajustes, contraer la barra lateral, Recargar. |
+| Video card | View or Continue, Watch from the start, Translate and dub (or Transcribe), Language and translation, Rename…, Save to, Transcribe again, Improve dubbing (or Improving the dubbing while it runs), Move to, Export…, Open on YouTube, Copy link, Select, Delete video. |
+| Collection (sidebar, home page row or banner) | Open, Play, Add here…, Export all…, Improve dubbing (N), Another color, Rename…, Delete collection. |
+| Queue job | Open the video, Stop or Continue, Prioritize, Translate and dub, Pause the whole queue, Copy link, Remove from the queue. |
+| Transcript sentence | Go to this moment, Copy in Spanish and in the original's language (or just Copy if it is only transcribed), Copy link to this moment, Comment. |
+| Video | Play or Pause, Listen to the original or in Spanish (if it is translated), Full screen, Show or Hide the panel, Rename…, Save to…, Export…, Copy link to this moment. |
+| Empty space | Add links…, Add files…, New collection…, Home, Queue, Settings, Collapse the sidebar, Reload. |
 
 On a card's checkbox it's the video's menu. In text fields, on a link or with selected text, the browser's menu is kept. The code is in `web/js/contextmenu.js`.
 
 ## Sidebar
 
-At the top, Inicio, Recientes and Todos stay fixed; below, with their own scrolling, Colecciones, Playlists, Canales and Categorías, each with its number of videos. The button next to the logo collapses it into a column of icons (in the player, that same button shows or hides the transcript). Your choice is remembered in the browser.
+At the top, Home, Recent and All stay fixed; below, with their own scrolling, Collections, Playlists, Channels and Categories, each with its number of videos. The button next to the logo collapses it into a column of icons (in the player, that same button shows or hides the transcript). Your choice is remembered in the browser.
 
 ## Dialogs
 
-Any dialog closes when you click outside it, on the dark backdrop, the same as «Cancelar» (Cancel). A click that starts inside and ends outside (for example, selecting text in the dialog and releasing the mouse past its edge) doesn't close it. The only exception is the first-run welcome, which closes only with its own buttons.
+Any dialog closes when you click outside it, on the dark backdrop, the same as **Cancel**. A click that starts inside and ends outside (for example, selecting text in the dialog and releasing the mouse past its edge) doesn't close it. The only exception is the first-run welcome, which closes only with its own buttons.
 
 ## The address remembers where you are
 
@@ -141,10 +141,10 @@ The page address changes with each screen, so reloading leaves you in the same p
 | Address | Screen |
 |---|---|
 | `#/` | Home |
-| `#/c/<colección>` | A collection, playlist, channel or category |
+| `#/c/<collection>` | A collection, playlist, channel or category |
 | `#/video/<id>` | The player with that video |
-| `#/cola` | The Cola (Queue) screen |
-| `#/preferencias/<sección>` | A Ajustes section |
+| `#/queue` | The Queue screen |
+| `#/settings/<section>` | A Settings section |
 
 While data arrives after a reload, you see the page's silhouette. The code is in `web/js/route.js`.
 

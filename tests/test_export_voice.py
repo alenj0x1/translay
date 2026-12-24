@@ -1,4 +1,4 @@
-"""La voz del video exportado se pone al día cuando se atrasa, sin pisar ni perder ninguna frase.
+"""The voice of the exported video catches up when it falls behind, without overlapping or losing any sentence.
 
     python -m pytest tests/test_export_voice.py
 """
@@ -21,7 +21,7 @@ from vt.exporter import CATCH_UP, LATE_S, SLIP_S, SR, Exporter, voice_clips  # n
 
 
 def talk(tmp_path, spans):
-    """Frases (inicio, cuánto dura su voz), cada una con un tono propio."""
+    """Sentences (start, how long their voice lasts), each with its own tone."""
     segs = []
     for i, (start, dur) in enumerate(spans):
         t = np.arange(int(dur * SR)) / SR
@@ -42,12 +42,12 @@ def test_a_voice_on_time_is_left_alone(tmp_path):
 
 
 def test_a_late_voice_catches_up_without_a_pause(tmp_path):
-    # tres réplicas rápidas dejan 3 s de atraso; después se habla sin pausas y cada frase llena su espacio
+    # three quick replies leave a 3 s lag; then people talk without pauses and each sentence fills its slot
     segs = talk(tmp_path, [(0, 2.0), (1, 2.0), (2, 2.0)] + [(3 + 4 * i, 4.0) for i in range(14)])
     clips = voice_clips(segs, tmp_path)
     late = lags(segs, clips)
     assert max(late) < 3.0
-    assert late[-1] <= LATE_S + 0.01  # sin alcanzarlo quedaría en 3 s hasta el final
+    assert late[-1] <= LATE_S + 0.01  # without catching up it would stay at 3 s until the end
     assert all(len(x) >= SR * s["dub"]["dur"] / CATCH_UP * 0.98 for s, (_, x) in zip(segs, clips))
 
 
@@ -79,7 +79,7 @@ def test_a_damaged_sentence_does_not_stop_the_export(tmp_path):
     (tmp_path / "5.wav").write_bytes((tmp_path / "5.wav").read_bytes()[:20])
     segs[6]["dub"]["file"] = "../fuera.wav"
     write_wav(tmp_path.parent / "fuera.wav", np.zeros(SR), SR)
-    for rate in (0, 47999):  # una cabecera dañada: 47999 Hz pedía 51 GB
+    for rate in (0, 47999):  # a damaged header: 47999 Hz asked for 51 GB
         bad = bytearray((tmp_path / "7.wav").read_bytes())
         bad[24:28] = rate.to_bytes(4, "little")
         (tmp_path / f"r{rate}.wav").write_bytes(bad)
@@ -90,7 +90,7 @@ def test_a_damaged_sentence_does_not_stop_the_export(tmp_path):
 def test_a_voice_far_behind_hurries(tmp_path):
     segs = talk(tmp_path, [(0, 9.0), (1, 2.0)] + [(3 + 2.2 * i, 2.2) for i in range(14)])
     late = lags(segs, voice_clips(segs, tmp_path))
-    assert max(late) > SLIP_S and late[-1] < SLIP_S  # solo a CATCH_UP quedaría en 5,8 s
+    assert max(late) > SLIP_S and late[-1] < SLIP_S  # with CATCH_UP only it would stay at 5.8 s
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
@@ -107,7 +107,7 @@ def test_the_last_sentence_is_heard_whole(tmp_path):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(tmp_path / "out.mp3"), "-ar", str(SR), "-ac", "1",
                     str(tmp_path / "out.wav")], check=True)
     x, _ = read_wav(tmp_path / "out.wav")
-    assert 6.6 < len(x) / SR < 7.1  # el video dura 5 s; la segunda voz termina a los ~6,8
+    assert 6.6 < len(x) / SR < 7.1  # the video lasts 5 s; the second voice ends at ~6.8
     assert np.abs(x[int(6.2 * SR):int(6.6 * SR)]).max() > 0.1 and seen[-1] == 1.0
 
 
@@ -120,14 +120,15 @@ def test_a_voice_is_replaced_whole_even_while_it_plays(tmp_path):
 
 
 def test_a_sentence_after_the_end_keeps_the_clean_background(tmp_path):
-    """El fondo sin la voz original se usa si todas las frases del video tienen voz: una que empieza después no es de él."""
+    """The background without the original voice is used if all the video's sentences have a voice: one that starts
+    afterwards isn't part of it."""
     root = tmp_path / "lib"
     (root / "audio" / "v").mkdir(parents=True)
     segs = talk(root / "audio", [(1, 1.0), (5.02, 1.0)])
     for s in segs:
         s["translation"] = "x"
     tone = 0.5 * np.sin(np.arange(5 * SR) * 2 * np.pi * 440 / SR)
-    write_wav(tmp_path / "o.wav", tone, SR)  # la voz original
+    write_wav(tmp_path / "o.wav", tone, SR)  # the original voice
     write_wav(tmp_path / "f.wav", np.zeros(5 * SR), SR)
     subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(tmp_path / "f.wav"), str(root / "audio" / "v" / "fondo.m4a")],
                    check=True)

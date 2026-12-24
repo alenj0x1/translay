@@ -1,11 +1,11 @@
-"""Glosario propio: términos que no se traducen o que siempre se traducen igual.
+"""Own glossary: terms that are not translated or are always translated the same way.
 
 data/glossary.json:  [{"src": "Jupyter Notebook", "dst": ""}, {"src": "prompt", "dst": "instrucción"}]
-  dst vacío = no traducir (queda como en inglés)
+  empty dst = don't translate (it stays as in English)
 
-Antes de traducir, cada término se cambia por un marcador que el traductor deja
-intacto (ZQXJ1, ZQXJ2…; medido con Opus-MT: pasan 3 de 3) y después se repone por
-su traducción fija. Así no se "traduce" un nombre ni se cambia un término acordado.
+Before translating, each term is swapped for a placeholder that the translator leaves
+intact (ZQXJ1, ZQXJ2…; measured with Opus-MT: 3 of 3 pass through) and afterwards its
+fixed translation is put back. That way a name isn't "translated" and an agreed term isn't changed.
 """
 
 import hashlib
@@ -16,11 +16,11 @@ from pathlib import Path
 
 from . import jsonio
 
-# el marcador como vuelve del traductor: Opus-MT lo deja intacto, MADLAD a veces lo parte («ZQX J2», «ZQXJ 2»)
+# the placeholder as the translator returns it: Opus-MT keeps it, MADLAD sometimes splits it («ZQX J2», «ZQXJ 2»)
 _MARK = re.compile(r"Z\s?Q\s?X\s?J\s?(\d+)", re.I)
-# coreano y japonés: las partículas van pegadas al nombre («투둥이의», «트와이스를», «東京で»), así que un término que
-# termina en hangul, kana o kanji no pide borde detrás; el japonés tampoco separa palabras con espacios, así que uno que
-# empieza en kana o kanji tampoco lo pide delante
+# Korean and Japanese: particles are attached to the name («투둥이의», «트와이스를», «東京で»), so a term that
+# ends in hangul, kana or kanji asks for no boundary after it; Japanese has no spaces between words either, so one
+# that starts with kana or kanji asks for none before it
 _HANGUL = re.compile(r"[가-힯ᄀ-ᇿ]")
 _KANA_KANJI = re.compile(r"[぀-ヿ㐀-鿿]")
 
@@ -39,7 +39,7 @@ class Glossary:
         self._lock = threading.Lock()
         self.entries: list[dict] = []
         try:
-            # tomado por otro programa: Unreadable (la biblioteca no se abre) en vez de guardar uno vacío encima
+            # held by another program: Unreadable (the library doesn't open) instead of saving an empty one over it
             self.entries = self._clean(jsonio.load_or_fail(path, [], check=lambda d: isinstance(d, list))[0])
         except (ValueError, TypeError, KeyError, AttributeError):
             self.entries = []
@@ -57,7 +57,7 @@ class Glossary:
         return out
 
     def _compile(self):
-        # los términos más largos primero ("Jupyter Notebook" antes que "Notebook")
+        # the longest terms first ("Jupyter Notebook" before "Notebook")
         ordered = sorted(self.entries, key=lambda e: -len(e["src"]))
         self._rules = [(re.compile(_before(e["src"]) + re.escape(e["src"]) + _after(e["src"]), re.I), e) for e in ordered]
 
@@ -66,7 +66,7 @@ class Glossary:
         return hashlib.sha1(json.dumps(self.entries, sort_keys=True).encode()).hexdigest()[:8]
 
     def set(self, items) -> tuple[list[dict], list[dict]]:
-        """Guarda el glosario. Devuelve (anterior, nuevo) para ver qué cambió."""
+        """Saves the glossary. Returns (previous, new) to see what changed."""
         with self._lock:
             old = self.entries
             self.entries = self._clean(items)
@@ -74,13 +74,13 @@ class Glossary:
             jsonio.write_json(self.path, self.entries)
             return old, self.entries
 
-    # ------------------------------------------------------------- traducir
+    # ------------------------------------------------------------ translate
     def protect(self, text: str) -> tuple[str, list[str]]:
-        """Cambia cada término por un marcador; devuelve el texto y el reemplazo de cada marcador."""
+        """Swaps each term for a placeholder; returns the text and the replacement of each placeholder."""
         repl: list[str] = []
         for rx, e in self._rules:
             def sub(m, e=e):
-                repl.append(e["dst"] or m.group(0))  # sin traducción fija: el término tal cual
+                repl.append(e["dst"] or m.group(0))  # without a fixed translation: the term as is
                 return f"ZQXJ{len(repl)}"
             text = rx.sub(sub, text)
         return text, repl
@@ -92,7 +92,7 @@ class Glossary:
         return _MARK.sub(lambda m: repl[int(m.group(1)) - 1] if 0 < int(m.group(1)) <= len(repl) else m.group(0), text)
 
     def matches(self, text: str, entries: list[dict] | None = None) -> bool:
-        """¿La frase contiene algún término (de `entries`, o de todo el glosario)?"""
+        """Does the sentence contain any term (of `entries`, or of the whole glossary)?"""
         terms = entries if entries is not None else self.entries
         low = (text or "").lower()
         return any(e["src"].lower() in low for e in terms)

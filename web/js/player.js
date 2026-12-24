@@ -1,13 +1,13 @@
 "use strict";
-// Controles del reproductor, subtítulos (botón, tecla C y clic derecho) y «Copiar para un agente».
-// Comparte el ámbito global con app.js (se carga justo después).
+// Player controls, captions (button, C key and right click) and "Copy for an agent".
+// Shares the global scope with app.js (loaded right after it).
 
-/* ------------------------------------------------------------ controles del reproductor */
-// Propios (los del navegador no siguen el estilo): reproducir, tiempo, línea de
-// avance con lo procesado, idioma, volumen y pantalla completa.
+/* ------------------------------------------------------------ player controls */
+// Our own (the browser's don't follow the style): play, time, progress
+// line with what is processed, language, volume and full screen.
 function togglePlay() {
   if (vEn.paused || vEn.ended) {
-    state.forcePlay = !readiness.ok;  // reproducir a mano aunque no esté listo
+    state.forcePlay = !readiness.ok;  // play manually even if not ready
     state.autoWait = false;
     vEn.play();
   } else {
@@ -27,7 +27,7 @@ function trackTime(e) {
   const r = $("#track").getBoundingClientRect();
   return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (vEn.duration || 0);
 }
-// la rueda del mouse sobre la barra adelanta o retrocede 5 s por paso
+// the mouse wheel over the bar skips forward or back 5 s per step
 $("#track").addEventListener("wheel", (e) => {
   if (!vEn.duration) return;
   e.preventDefault();
@@ -48,16 +48,16 @@ $("#track").addEventListener("pointermove", (e) => {
   if (!vEn.duration) return;
   const tip = $("#t-tip");
   const r = $("#track").getBoundingClientRect();
-  // cerca de una marca de comentario: se muestra su texto (y un clic salta ahí)
+  // near a comment mark: its text is shown (and a click jumps there)
   const near = [...$("#t-notes").children].find((i) => Math.abs(i.getBoundingClientRect().left + 3 - e.clientX) < 7);
-  // si no, el minuto y, con capítulos, el nombre del capítulo encima
+  // otherwise, the minute and, with chapters, the chapter name above
   const at = trackTime(e);
   const ch = near ? null : chapterAt(at);
   if (near) tip.textContent = `${fmt(+near.dataset.t)} · ${near.dataset.text.slice(0, 80)}${near.dataset.text.length > 80 ? "…" : ""}`;
   else tip.replaceChildren(...(ch ? [el("span", { class: "t-ch", text: ch.title })] : []), fmt(at));
   tip.classList.toggle("note", !!near);
   tip.hidden = false;
-  const half = Math.min(r.width / 2, tip.offsetWidth / 2);  // un nombre largo tampoco se sale por los extremos
+  const half = Math.min(r.width / 2, tip.offsetWidth / 2);  // a long name doesn't stick out at the ends either
   tip.style.left = `${Math.max(half, Math.min(r.width - half, e.clientX - r.left))}px`;
 });
 $("#track").addEventListener("pointerleave", () => { $("#t-tip").hidden = true; });
@@ -71,21 +71,21 @@ function setVolume(v, muted = player.muted) {
 }
 $("#c-vol").addEventListener("input", (e) => setVolume(parseFloat(e.target.value), false));
 $("#c-mute").addEventListener("click", () => setVolume(player.volume || 1, !player.muted));
-// la rueda del mouse sobre el volumen lo sube o lo baja de a 5 %
+// the mouse wheel over the volume raises or lowers it by 5 %
 $(".ctrl .vol").addEventListener("wheel", (e) => {
   e.preventDefault();
   const v = Math.round(Math.max(0, Math.min(1, (player.muted ? 0 : player.volume) + (e.deltaY < 0 ? 0.05 : -0.05))) * 100) / 100;
   setVolume(v, false);
 }, { passive: false });
 
-// velocidad: cada clic pasa a la siguiente; Shift + < / > también
+// speed: each click moves to the next one; Shift + < / > too
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const fmtRate = (r) => `${r.toLocaleString(LOCALE)}×`;
 function setRate(r) {
   vEn.playbackRate = r;
-  try { localStorage.setItem("vt-rate", String(r)); } catch (e) { /* sin almacenamiento */ }
+  try { localStorage.setItem("vt-rate", String(r)); } catch (e) { /* no storage */ }
 }
-// el número gira como una rueda: el nuevo entra desde abajo si sube y desde arriba si baja
+// the number spins like a wheel: the new one comes in from below if going up and from above if going down
 let shownRate = null;
 function rollRate(r) {
   const odo = $("#c-speed .odo");
@@ -105,13 +105,13 @@ $("#c-speed").addEventListener("click", () => {
   const i = RATES.indexOf(vEn.playbackRate);
   setRate(RATES[(i + 1) % RATES.length]);
 });
-// la rueda del mouse sobre la velocidad la sube o la baja (sin dar la vuelta)
+// the mouse wheel over the speed raises or lowers it (without wrapping around)
 $("#c-speed").addEventListener("wheel", (e) => {
   e.preventDefault();
   const i = Math.max(0, RATES.indexOf(vEn.playbackRate));
   setRate(RATES[Math.max(0, Math.min(RATES.length - 1, i + (e.deltaY < 0 ? 1 : -1)))]);
 }, { passive: false });
-try { const r = parseFloat(localStorage.getItem("vt-rate")); if (RATES.includes(r)) vEn.defaultPlaybackRate = vEn.playbackRate = r; } catch (e) { /* nada */ }
+try { const r = parseFloat(localStorage.getItem("vt-rate")); if (RATES.includes(r)) vEn.defaultPlaybackRate = vEn.playbackRate = r; } catch (e) { /* nothing */ }
 rollRate(vEn.playbackRate);
 
 function toggleFull() {
@@ -121,7 +121,7 @@ function toggleFull() {
 $("#c-full").addEventListener("click", toggleFull);
 vEn.addEventListener("dblclick", toggleFull);
 
-/* ------------------------------------------------------------ subtítulos: botón, tecla C y clic derecho */
+/* ------------------------------------------------------------ captions: button, C key and right click */
 const subsOn = () => !!(prefs.sub_es || prefs.sub_orig || prefs.screen_text !== false);
 function setSub(key, on) {
   setPref(key, on);
@@ -133,41 +133,41 @@ function applySubs() {
   $("#c-cc").classList.toggle("on", !!(prefs.sub_es || prefs.sub_orig));
   if (typeof renderScreenText === "function") renderScreenText();
 }
-// C: apaga todos los subtítulos (y el texto del video), o vuelve a prender los que estaban
+// C: turns off all captions (and the video's text), or turns back on the ones that were there
 function toggleSubs() {
   if (subsOn()) {
     state.subsWere = { sub_es: !!prefs.sub_es, sub_orig: !!prefs.sub_orig, screen_text: prefs.screen_text !== false };
     for (const k of Object.keys(state.subsWere)) if (state.subsWere[k]) setPref(k, false);
-    toast(t("Subtítulos desactivados"), "ok");
+    toast(t("Subtitles off"), "ok");
   } else {
     const was = state.subsWere || { sub_es: true, sub_orig: true, screen_text: true };
     for (const [k, v] of Object.entries(was)) if (v) setPref(k, true);
-    toast(t("Subtítulos activados"), "ok");
+    toast(t("Subtitles on"), "ok");
   }
   applySubs();
 }
 const subsMenu = () => [
-  state.translates && { label: t("En {lang}", { lang: langName(targetLang()) }), icon: "captions", check: !!prefs.sub_es, onClick: () => setSub("sub_es", !prefs.sub_es) },
-  { label: state.translates ? t("Del original ({lang})", { lang: langName(state.lang) }) : t("Subtítulos"), icon: "captions", check: !!prefs.sub_orig,
+  state.translates && { label: t("In {lang}", { lang: langName(targetLang()) }), icon: "captions", check: !!prefs.sub_es, onClick: () => setSub("sub_es", !prefs.sub_es) },
+  { label: state.translates ? t("From the original ({lang})", { lang: langName(state.lang) }) : t("Subtitles"), icon: "captions", check: !!prefs.sub_orig,
     onClick: () => setSub("sub_orig", !prefs.sub_orig) },
-  state.translates && { label: t("Texto del video en {lang}", { lang: langName(targetLang()) }), icon: "eye", check: prefs.screen_text !== false,
+  state.translates && { label: t("On-screen text in {lang}", { lang: langName(targetLang()) }), icon: "eye", check: prefs.screen_text !== false,
     onClick: () => setSub("screen_text", prefs.screen_text === false) },
   "sep",
-  { label: subsOn() ? t("Apagar todos") : t("Prender todos"), icon: subsOn() ? "x" : "check", kbd: "C", onClick: toggleSubs },
+  { label: subsOn() ? t("Turn all off") : t("Turn all on"), icon: subsOn() ? "x" : "check", kbd: "C", onClick: toggleSubs },
 ].filter(Boolean);
 $("#c-cc").addEventListener("click", (e) => {
-  openMenu(subsMenu(), e.currentTarget.getBoundingClientRect());  // DOMRect: abajo si cabe, si no arriba
+  openMenu(subsMenu(), e.currentTarget.getBoundingClientRect());  // DOMRect: below if it fits, otherwise above
 });
 
-/* ------------------------------------------------------------ copiar todo el video para un agente */
-// el servidor arma el Markdown (vt/videocontext.py): transcripción con hora y persona, traducción,
-// resumen y lo escrito en pantalla; con la posición, también hasta dónde se vio
+/* ------------------------------------------------------------ copy the whole video for an agent */
+// the server builds the Markdown (vt/videocontext.py): transcript with time and person, translation,
+// summary and what is written on screen; with the position, also how far it was watched
 function copyForAgent(vid, withPosition) {
   state.agentCopy = vid;
   send({ type: "agent_context", video: vid, ...(withPosition ? { position: vEn.currentTime } : {}) });
 }
 
-// teclado: espacio reproduce, flechas ±5 s, f pantalla completa, m silencio
+// keyboard: space plays, arrows ±5 s, f full screen, m mute
 document.addEventListener("keydown", (e) => {
   if (currentView() !== "player" || e.target.closest("input, textarea, select, dialog") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === " " || e.key === "k") { e.preventDefault(); togglePlay(); }
@@ -182,10 +182,10 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// texto del campo de enlaces según el ancho: nunca cortado
+// link field text according to the width: never cut off
 const narrowMQ = window.matchMedia("(max-width: 760px)");
 function fitLinkHint() {
-  $("#yt-url").placeholder = narrowMQ.matches ? t("Pega un enlace") : t("Pega un enlace de YouTube o Dropbox");
+  $("#yt-url").placeholder = narrowMQ.matches ? t("Paste a link") : t("Paste a YouTube or Dropbox link");
 }
 narrowMQ.addEventListener("change", fitLinkHint);
 fitLinkHint();

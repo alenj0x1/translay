@@ -4,18 +4,20 @@ on:
   pull_request:
 
 jobs:
-  convencion:
+  convention:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Revisar los mensajes del PR
+      - name: Check that everything is in English and its translations are complete
+        run: python3 tools/language_guard.py repo . && python3 tools/i18n.py --check
+      - name: Check the pull request's messages
         run: |
           fail=0
           for sha in $(git rev-list --no-merges ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}); do
             git log -1 --format=%B "$sha" > /tmp/msg
-            if ! VT_SOLO_FORMATO=1 sh .githooks/commit-msg /tmp/msg; then
+            if ! VT_FORMAT_ONLY=1 sh .githooks/commit-msg /tmp/msg; then
               echo "::error::$(head -1 /tmp/msg)"; fail=1
             fi
           done

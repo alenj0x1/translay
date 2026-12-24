@@ -1,21 +1,21 @@
-"""El resumen completo de un video, con el motor del agente (vt/llm.py: GPU, gráfica integrada o CPU).
+"""The full summary of a video, with the agent's engine (vt/llm.py: GPU, integrated graphics or CPU).
 
-Lo que sale (se guarda en la transcripción como `summary`, versión 2):
-  overview      de qué se trató, en dos o tres párrafos
-  chapters      capítulos [{t, title, points: [{t, text}]}]: la estructura del video con sus minutos
-  points        todos los puntos en orden (los mismos de los capítulos; lo que ya usaban la vista,
-                la exportación y la API)
-  terms         conceptos clave [{term, meaning, t}]
-  takeaways     ideas para llevarse
-  resources     lo que aparece escrito y conviene tener a mano [{kind, text, t}] (enlaces, comandos,
-                código), sacado del texto en pantalla (vt/videocontext.py), sin modelo
-  suggestions   preguntas para el agente según el video: se guardan con el resumen, así están aunque el
-                agente esté apagado (al tocar una, se enciende)
+What comes out (saved in the transcript as `summary`, version 2):
+  overview      what it was about, in two or three paragraphs
+  chapters      chapters [{t, title, points: [{t, text}]}]: the structure of the video with its minutes
+  points        all the points in order (the same ones as in the chapters; what the interface,
+                the export and the API already used)
+  terms         key concepts [{term, meaning, t}]
+  takeaways     ideas to take away
+  resources     what appears in writing and is worth having at hand [{kind, text, t}] (links, commands,
+                code), taken from the on-screen text (vt/videocontext.py), without a model
+  suggestions   questions for the agent based on the video: saved with the summary, so they are there even if the
+                agent is off (tapping one turns it on)
 
-Cómo (piezas propias): la transcripción se corta en tramos que entran en el presupuesto del modelo del
-equipo; de cada tramo salen sus secciones, puntos y conceptos en JSON con esquema obligatorio (llama.cpp
-lo cumple con una gramática: hasta un modelo chico entrega la estructura completa). Los minutos se ajustan
-al de una frase real del tramo. Con los capítulos se escribe el panorama, las ideas y las sugerencias.
+How (own pieces): the transcript is cut into chunks that fit the budget of this computer's model; from each
+chunk come its sections, points and concepts as JSON with a mandatory schema (llama.cpp
+enforces it with a grammar: even a small model delivers the complete structure). The minutes are snapped
+to that of a real sentence in the chunk. With the chapters, the overview, the ideas and the suggestions are written.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import json
 import re
 import time
 
-from . import langs
+from . import i18n, langs
 from .videocontext import elements, stamp
 
 _TIME = re.compile(r"(\d{1,2}):(\d{2})(?::(\d{2}))?")
@@ -60,7 +60,7 @@ FINAL_SCHEMA = {
     "required": ["overview", "takeaways", "suggestions"],
 }
 
-# en inglés con la orden de escribir en el idioma de la app (tools/lab/lang_adherence.py)
+# in English with the order to write in the app's language (tools/lab/lang_adherence.py)
 SECTION_SYSTEM = """You summarize one part of a video for a reader of {language}. You get the transcript of that part with the minute of each sentence ([m:ss]) and, when there is any, what is written on screen.
 Return:
 - sections: 1 to 4 sections of this part, in order. Each one with the minute where it starts (t, like "3:15"), a short title and its important points: each point is a complete, concrete sentence in your own words (don't copy sentences from the transcript), with the data, names, examples or commands that matter, and the minute where it is said.
@@ -76,8 +76,8 @@ Write everything in {language}. Use only what is in the chapters."""
 
 
 def _lines(tr, screen: dict | None) -> list[tuple[float, str]]:
-    """Las frases con su minuto (en el idioma original: los modelos lo entienden mejor) y lo escrito en
-    pantalla en su momento."""
+    """The sentences with their minute (in the original language: models understand it better) and what is written
+    on screen at its moment."""
     names = tr.data.get("speaker_names") or {}
     order: dict = {}
     for s in tr.segments:
@@ -103,7 +103,7 @@ def _chunks(lines: list[tuple[float, str]], budget_chars: int) -> list[list[tupl
         cur.append((t, s))
         size += len(s) + 1
     if cur:
-        # un último tramo muy corto se suma al anterior
+        # a very short last chunk is added to the previous one
         if out and size < budget_chars // 4:
             out[-1].extend(cur)
         else:
@@ -112,8 +112,8 @@ def _chunks(lines: list[tuple[float, str]], budget_chars: int) -> list[list[tupl
 
 
 def _locate(text: str, chunk: list[tuple[float, str]], match: dict) -> float | None:
-    """El minuto de un punto por su contenido: la frase del tramo (original + traducción) con más palabras
-    en común. Un modelo chico copia mal las horas; el contenido no miente."""
+    """The minute of a point by its content: the sentence of the chunk (original + translation) with the most words
+    in common. A small model copies times badly; the content doesn't lie."""
     from .agent import _terms
 
     q = set(_terms(text))
@@ -128,8 +128,8 @@ def _locate(text: str, chunk: list[tuple[float, str]], match: dict) -> float | N
 
 
 def _snap(value: str, chunk: list[tuple[float, str]], text: str = "", match: dict | None = None) -> float:
-    """El minuto de un punto: por su contenido si se encuentra en el tramo; si no, el que dice el modelo,
-    ajustado al de una frase real del tramo."""
+    """The minute of a point: by its content if found in the chunk; otherwise, the one the model says,
+    snapped to that of a real sentence in the chunk."""
     times = [t for t, _ in chunk]
     if text and match:
         at = _locate(text, chunk, match)
@@ -146,13 +146,13 @@ def _snap(value: str, chunk: list[tuple[float, str]], text: str = "", match: dic
 
 
 def _json(text: str) -> dict:
-    """El JSON del modelo; si se cortó al llegar al límite de tokens, lo que quedó completo."""
+    """The model's JSON; if it was cut off on reaching the token limit, whatever was left complete."""
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     try:
         return json.loads(text)
     except ValueError:
         pass
-    # reparar: se recorta hasta el último objeto cerrado y se cierran los corchetes abiertos
+    # repair: trim back to the last closed object and close the open brackets
     for end in range(len(text), 0, -1):
         if text[end - 1] != "}":
             continue
@@ -182,14 +182,14 @@ def _json(text: str) -> dict:
 
 def summarize(srv, info: dict, tr, screen: dict | None, budget_tokens: int, progress=None,
               cancelled=lambda: False, model: str = "", lang: str | None = None) -> dict | None:
-    """El resumen completo con un llm.Server ya cargado, en el idioma de la app (o `lang`). None si se canceló."""
+    """The full summary with an llm.Server already loaded, in the app's language (or `lang`). None if canceled."""
     t0 = time.perf_counter()
     lang = lang or langs.ui()
     language = langs.PROMPT[lang]
     lines = _lines(tr, screen)
     from .agent import _terms
 
-    # para ubicar cada punto: las palabras de cada frase en el original y en la traducción
+    # to place each point: the words of each sentence in the original and in the translation
     match: dict = {}
     for sg in tr.segments:
         match.setdefault(sg["start"], set()).update(_terms(f"{sg.get('text', '')} {sg.get('translation') or ''}"))
@@ -219,7 +219,7 @@ def summarize(srv, info: dict, tr, screen: dict | None, budget_tokens: int, prog
                    for p in sec.get("points", []) if p.get("text", "").strip()]
             if pts:
                 pts.sort(key=lambda p: p["t"])
-                # la sección empieza con su primer punto (más confiable que la hora que escribió el modelo)
+                # the section starts with its first point (more reliable than the time the model wrote)
                 chapters.append({"t": pts[0]["t"], "title": sec.get("title", "").strip(), "points": pts})
         for x in d.get("terms", []):
             if x.get("term", "").strip() and x.get("meaning", "").strip():
@@ -230,7 +230,7 @@ def summarize(srv, info: dict, tr, screen: dict | None, budget_tokens: int, prog
     if progress:
         progress(total - 1, total)
     chapters.sort(key=lambda c: c["t"])
-    # el cierre: con los capítulos (títulos y puntos) que entran en el presupuesto
+    # the closing: with the chapters (titles and points) that fit the budget
     outline, size = [], 0
     for ch in chapters:
         block = f"## [{stamp(ch['t'])}] {ch['title']}\n" + "\n".join(f"- {p['text']}" for p in ch["points"])
@@ -262,16 +262,17 @@ def summarize(srv, info: dict, tr, screen: dict | None, budget_tokens: int, prog
 
 
 def as_text(title: str, s: dict) -> str:
-    """El resumen completo como texto (exportar, copiar)."""
-    out = [title, "", "Resumen", "", (s.get("overview") or "").strip(), ""]
+    """The full summary as text (export, copy)."""
+    lang = s.get("lang")
+    out = [title, "", i18n.t("Summary", lang), "", (s.get("overview") or "").strip(), ""]
     if s.get("takeaways"):
-        out += ["Ideas clave", ""] + [f"- {x}" for x in s["takeaways"]] + [""]
+        out += [i18n.t("Key ideas", lang), ""] + [f"- {x}" for x in s["takeaways"]] + [""]
     for ch in s.get("chapters") or []:
         out += [f"[{stamp(ch['t'])}] {ch['title']}"] + [f"  [{stamp(p['t'])}] {p['text']}" for p in ch["points"]] + [""]
     if not s.get("chapters") and s.get("points"):
-        out += ["Puntos importantes", ""] + [f"[{stamp(p['t'])}] {p['text']}" for p in s["points"]] + [""]
+        out += [i18n.t("Key points", lang), ""] + [f"[{stamp(p['t'])}] {p['text']}" for p in s["points"]] + [""]
     if s.get("terms"):
-        out += ["Conceptos clave", ""] + [f"- {x['term']}: {x['meaning']} [{stamp(x['t'])}]" for x in s["terms"]] + [""]
+        out += [i18n.t("Key concepts", lang), ""] + [f"- {x['term']}: {x['meaning']} [{stamp(x['t'])}]" for x in s["terms"]] + [""]
     if s.get("resources"):
-        out += ["Recursos del video", ""] + [f"[{stamp(x['t'])}] {x['text']}" for x in s["resources"]] + [""]
+        out += [i18n.t("Video resources", lang), ""] + [f"[{stamp(x['t'])}] {x['text']}" for x in s["resources"]] + [""]
     return "\n".join(out) + "\n"

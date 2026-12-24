@@ -1,8 +1,8 @@
-"""Estructura del código: nada se pisa en silencio.
+"""Code structure: nothing gets silently overwritten.
 
-Una clase con dos métodos del mismo nombre se queda con el último sin avisar (vt/session.py tenía
-_next_dub dos veces). Session se arma con partes (vt/session_*.py): un método repetido entre ellas
-también ocultaría a otro según el orden de herencia.
+A class with two methods of the same name keeps the last one without warning (vt/session.py had
+_next_dub twice). Session is assembled from parts (vt/session_*.py): a method repeated across them
+would also hide another depending on the inheritance order.
 """
 
 import ast
@@ -21,7 +21,7 @@ def test_no_class_defines_a_method_twice():
             for n in cls.body:
                 if not isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                # @x.setter / @x.deleter repiten el nombre a propósito
+                # @x.setter / @x.deleter repeat the name on purpose
                 if any(isinstance(d, ast.Attribute) and d.attr in ("setter", "deleter") for d in n.decorator_list):
                     continue
                 if n.name in seen:
@@ -35,7 +35,7 @@ def test_session_parts_do_not_shadow_each_other():
 
     owners: dict[str, str] = {}
     clash = []
-    for part in Session.__mro__[:-1]:  # Session y sus partes, sin object
+    for part in Session.__mro__[:-1]:  # Session and its parts, without object
         for name, value in vars(part).items():
             if name.startswith("__") or not callable(value) and not isinstance(value, property):
                 continue

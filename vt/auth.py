@@ -1,27 +1,27 @@
-"""Acceso: quién puede ver y hacer qué.
+"""Access: who can see and do what.
 
-  · Dueño: desde este mismo equipo entra sin iniciar sesión; desde otro equipo, con
-    la contraseña del dueño (Ajustes → Acceso).
-  · Cada biblioteca tiene su visibilidad (libraries.json → "access"; la de Principal, en su vault.json):
-        privada      solo el dueño
-        clave        cualquiera con el enlace y la contraseña de la biblioteca
-        publica      cualquiera con el enlace
-    y lo que puede hacer quien entra: "ver" (ver, buscar, exportar) o "importar"
-    (además, agregar videos y mandarlos a la cola).
-  · Claves de API (Authorization: Bearer vt_…): para todas las bibliotecas o una,
-    de "lectura" o "escritura".
+  · Owner: from this same computer, gets in without signing in; from another computer, with
+    the owner's password (Settings → Access).
+  · Each library has its visibility (libraries.json → "access"; Main's is in its vault.json):
+        private      only the owner
+        password     anyone with the link and the library's password
+        public       anyone with the link
+    and what whoever gets in can do: "view" (watch, search, export) or "import"
+    (also add videos and send them to the queue).
+  · API keys (Authorization: Bearer vt_…): for all libraries or one,
+    "read" or "write".
 
-Las contraseñas y claves se guardan con hash (scrypt / sha256), nunca en claro.
-Las sesiones son una cookie con un token al azar (30 días).
+Passwords and keys are stored hashed (scrypt / sha256), never in the clear.
+Sessions are a cookie with a random token (30 days).
 
-"Este equipo" = la conexión viene de 127.0.0.1 sin cabeceras de proxy: un túnel
-(Cloudflare, ngrok) corre en el equipo pero agrega X-Forwarded-For y similares,
-así que lo que llega por él cuenta como remoto.
+"This computer" = the connection comes from 127.0.0.1 without proxy headers: a tunnel
+(Cloudflare, ngrok) runs on the computer but adds X-Forwarded-For and the like,
+so whatever arrives through it counts as remote.
 
-Otros sitios: el navegador del dueño manda sus cookies (y, desde este equipo, ni
-hacen falta) a cualquier página que le pida algo a localhost:8765. Por eso el
-WebSocket y todo pedido que cambia algo exigen que la cabecera Origin sea la
-propia app (same_origin); los scripts con clave de API no la necesitan.
+Other sites: the owner's browser sends its cookies (and, from this computer, they aren't
+even needed) to any page that requests something from localhost:8765. That's why the
+WebSocket and every request that changes something require the Origin header to be the
+app itself (same_origin); scripts with an API key don't need it.
 """
 
 import hashlib
@@ -32,12 +32,12 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import jsonio
+from . import i18n, jsonio, values
 
 SESSION_DAYS = 30
 _PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "x-forwarded-host")
-MODES = ("privada", "clave", "publica")
-PERMS = ("ver", "importar")
+MODES = ("private", "password", "public")
+PERMS = ("view", "import")
 
 
 def hash_pw(pw: str, salt: str | None = None) -> dict:
@@ -57,9 +57,9 @@ def _sha(t: str) -> str:
 
 
 def same_origin(headers: dict, allowed: tuple = ()) -> bool:
-    """¿El pedido viene de la propia app? Sin Origin = no es un navegador (curl, scripts).
-    Vale si el Origin coincide con el Host (o el X-Forwarded-Host de un proxy) o está en
-    `allowed` (--allow-origin). "null" (iframes aislados, archivos locales) nunca vale."""
+    """Does the request come from the app itself? No Origin = not a browser (curl, scripts).
+    It passes if the Origin matches the Host (or a proxy's X-Forwarded-Host) or is in
+    `allowed` (--allow-origin). "null" (isolated iframes, local files) never passes."""
     origin = headers.get("origin")
     if origin is None:
         return True
@@ -72,8 +72,8 @@ def same_origin(headers: dict, allowed: tuple = ()) -> bool:
 
 
 def _loopback_host(host: str) -> bool:
-    """¿El Host es este mismo equipo? (localhost, 127.0.0.1, [::1], *.localhost o su nombre).
-    Una página de otro dominio cuyo DNS apunta a 127.0.0.1 (DNS rebinding) trae su propio Host."""
+    """Is the Host this same computer? (localhost, 127.0.0.1, [::1], *.localhost or its name).
+    A page on another domain whose DNS points to 127.0.0.1 (DNS rebinding) brings its own Host."""
     import socket
 
     name = host.strip().lower()
@@ -88,24 +88,24 @@ def is_local(req) -> bool:
 
 
 class Access:
-    """Lo que puede hacer una conexión: dueño (todo) o permisos por biblioteca."""
+    """What a connection can do: owner (everything) or per-library permissions."""
 
     def __init__(self, owner: bool = False, perms: dict | None = None, key: dict | None = None, local: bool = False):
         self.owner = owner
-        self.perms = perms or {}  # biblioteca → "ver" | "importar" (| "escritura" para claves)
+        self.perms = perms or {}  # library → "view" | "import" (| "write" for keys)
         self.key = key
         self.local = local
 
     def perm(self, vault_id: str) -> str | None:
         if self.owner:
-            return "dueño"
+            return "owner"
         return self.perms.get(vault_id)
 
     def can_view(self, vault_id: str) -> bool:
         return self.perm(vault_id) is not None
 
     def can_import(self, vault_id: str) -> bool:
-        return self.perm(vault_id) in ("dueño", "importar", "escritura")
+        return self.perm(vault_id) in ("owner", "import", "write")
 
     @property
     def any(self) -> bool:
@@ -120,23 +120,25 @@ class Auth:
         self.path, self.vaults = path, vaults
         self._lock = threading.Lock()
         self.data = {"owner": None, "sessions": {}, "keys": []}
-        self.broken = False  # estaba dañado: se cerró todo (vt/session.py se lo avisa al dueño)
+        self.broken = False  # it was damaged: everything got closed (vt/session.py tells the owner)
         saved, how = self._load(path)
         if how == "broken":
-            # falla cerrado: sin contraseña de dueño ni sesiones, claves o acceso desde la red. Desde otro equipo
-            # nadie entra como dueño hasta que se vuelva a poner la contraseña en este equipo (vt/jsonio.py)
+            # fails closed: no owner password, no sessions, keys or network access. From another computer nobody
+            # gets in as owner until the password is set again on this computer (vt/jsonio.py)
             self.broken = True
             jsonio.note(path, "broken", jsonio.aside.get(str(path)), kind="auth",
-                        detail="sin contraseña de dueño, sesiones, claves de API ni acceso desde la red")
+                        detail="no owner password, sessions, API keys or network access")
         self.data.update(saved or {})
+        for k in self.data["keys"]:
+            k["perm"] = values.of(values.PERMS, k.get("perm"))
         now = time.time()
         self.data["sessions"] = {k: s for k, s in self.data["sessions"].items() if s.get("exp", 0) > now}
 
     @staticmethod
     def _load(path: Path) -> tuple[dict | None, str]:
-        """Sin respaldo .bak: una versión anterior podría devolver una clave revocada, una contraseña cambiada o el
-        acceso desde la red ya apagado. Si otro programa lo tiene tomado, se reintenta y, si sigue así, la app no
-        arranca: arrancar sin él y guardar encima borraría la contraseña."""
+        """No .bak backup: an earlier version could bring back a revoked key, a changed password or network
+        access that was already turned off. If another program is holding it, it retries and, if it stays that way,
+        the app doesn't start: starting without it and saving over it would erase the password."""
         def ok(d):
             owner = d.get("owner") if isinstance(d, dict) else None
             return (isinstance(d, dict) and isinstance(d.get("sessions", {}), dict) and isinstance(d.get("keys", []), list)
@@ -149,38 +151,38 @@ class Auth:
         with self._lock:
             jsonio.write_json(self.path, self.data, backup=False)
 
-    # ------------------------------------------------------------ dueño
+    # ------------------------------------------------------------ owner
     @property
     def owner_set(self) -> bool:
         return bool(self.data.get("owner"))
 
     def set_owner_password(self, pw: str):
-        """Cambiar la contraseña cierra las sesiones de dueño abiertas en otros equipos."""
+        """Changing the password closes the owner sessions open on other computers."""
         self.data["owner"] = hash_pw(pw) if pw else None
         self.data["sessions"] = {k: s for k, s in self.data["sessions"].items() if not s.get("owner")}
         self._save()
 
-    # ----------------------------------------------------------- sesiones
+    # ----------------------------------------------------------- sessions
     def verify(self, password: str, vault_id: str = ""):
-        """¿La contraseña vale? False, o lo que da: None (dueño) o el permiso de la biblioteca.
-        Solo calcula el hash (lento): se puede llamar desde otro hilo."""
+        """Is the password valid? False, or what it grants: None (owner) or the library's permission.
+        It only computes the hash (slow): it can be called from another thread."""
         if vault_id:
             v = self.vaults.get(vault_id)
             acc = (v.meta.get("access") or {}) if v else {}
-            if not v or acc.get("mode") != "clave" or not check_pw(password, acc.get("pw")):
+            if not v or acc.get("mode") != "password" or not check_pw(password, acc.get("pw")):
                 return False
             return {"vault": vault_id, "pv": acc.get("pv", 0)}
         return None if check_pw(password, self.data.get("owner")) else False
 
     def login(self, password: str, vault_id: str = "", token: str = "", grant=False) -> str | None:
-        """Contraseña del dueño (sin biblioteca) o de una biblioteca. Devuelve el token de sesión.
-        grant: el resultado de verify() si ya se comprobó."""
+        """Owner password (no library) or a library's. Returns the session token.
+        grant: the result of verify() if it was already checked."""
         if grant is False:
             grant = self.verify(password, vault_id)
             if grant is False:
                 return None
-        # siempre un token nuevo (los permisos que ya tenía la sesión pasan a él): un token
-        # plantado antes de iniciar sesión no sirve para colarse en la sesión de otro
+        # always a new token (the permissions the session already had move to it): a token
+        # planted before signing in doesn't work to slip into someone else's session
         old = self.data["sessions"].pop(_sha(token), None) if token else None
         token = secrets.token_urlsafe(32)
         s = {"owner": bool(old and old.get("owner")), "grants": list((old or {}).get("grants", [])), "exp": 0}
@@ -197,12 +199,12 @@ class Auth:
         if self.data["sessions"].pop(_sha(token or ""), None) is not None:
             self._save()
 
-    # ---------------------------------------------------------- claves de API
+    # ---------------------------------------------------------- API keys
     def create_key(self, name: str, scope: str, perm: str) -> tuple[dict, str]:
         token = "vt_" + secrets.token_urlsafe(30)
-        k = {"id": secrets.token_hex(4), "name": name.strip()[:60] or "Clave", "hash": _sha(token),
+        k = {"id": secrets.token_hex(4), "name": name.strip()[:60] or i18n.t("Key"), "hash": _sha(token),
              "hint": token[:7] + "…" + token[-4:], "scope": scope if scope == "all" or self.vaults.get(scope) else "all",
-             "perm": perm if perm in ("lectura", "escritura") else "lectura", "created": time.time(), "used": 0}
+             "perm": perm if perm in ("read", "write") else "read", "created": time.time(), "used": 0}
         self.data["keys"].append(k)
         self._save()
         return k, token
@@ -214,7 +216,7 @@ class Auth:
     def keys_public(self) -> list[dict]:
         return [{k: v for k, v in key.items() if k != "hash"} for key in self.data["keys"]]
 
-    # ------------------------------------------------------------- permisos
+    # ------------------------------------------------------------- permissions
     def access(self, req) -> Access:
         local = is_local(req)
         bearer = req.headers.get("authorization", "")
@@ -225,10 +227,10 @@ class Auth:
                 return Access(local=local)
             if time.time() - key.get("used", 0) > 60:
                 key["used"] = time.time()
-                # en otro hilo: access() corre en el bucle de asyncio y el guardado espera al disco (fsync)
+                # in another thread: access() runs on the asyncio loop and saving waits for the disk (fsync)
                 threading.Thread(target=self._save, daemon=True, name="auth-used").start()
             ids = [v.id for v in self.vaults.all()] if key["scope"] == "all" else [key["scope"]]
-            perm = "escritura" if key["perm"] == "escritura" else "ver"
+            perm = "write" if key["perm"] == "write" else "view"
             return Access(perms={i: perm for i in ids if self.vaults.get(i)}, key=key, local=local)
         if local:
             return Access(owner=True, local=True)
@@ -240,12 +242,12 @@ class Auth:
         perms = {}
         for v in self.vaults.all():
             acc = v.meta.get("access") or {}
-            mode, perm = acc.get("mode", "privada"), acc.get("perm", "ver")
+            mode, perm = acc.get("mode", "private"), acc.get("perm", "view")
             if perm not in PERMS:
                 continue
-            if mode == "publica":
+            if mode == "public":
                 perms[v.id] = perm
-            elif mode == "clave" and s and any(g["vault"] == v.id and g.get("pv", 0) == acc.get("pv", 0)
+            elif mode == "password" and s and any(g["vault"] == v.id and g.get("pv", 0) == acc.get("pv", 0)
                                                 for g in s.get("grants", [])):
                 perms[v.id] = perm
         return Access(perms=perms)
@@ -253,24 +255,24 @@ class Auth:
     def set_vault_access(self, vault_id: str, mode: str, perm: str, password: str = ""):
         v = self.vaults.get(vault_id)
         if v is None or mode not in MODES or perm not in PERMS:
-            raise ValueError("acceso no válido")
+            raise ValueError(i18n.t("invalid access"))
         acc = dict(v.meta.get("access") or {})
-        if mode == "clave":
+        if mode == "password":
             if password:
                 acc["pw"] = hash_pw(password)
-                acc["pv"] = acc.get("pv", 0) + 1  # contraseña nueva: quien entró con la vieja ya no entra
+                acc["pv"] = acc.get("pv", 0) + 1  # new password: whoever got in with the old one no longer gets in
             elif not acc.get("pw"):
-                raise ValueError("falta la contraseña de la biblioteca")
-            elif acc.get("mode") != "clave":
-                acc["pv"] = acc.get("pv", 0) + 1  # vuelve a pedir contraseña: las sesiones de antes no reviven
+                raise ValueError(i18n.t("the library password is missing"))
+            elif acc.get("mode") != "password":
+                acc["pv"] = acc.get("pv", 0) + 1  # asks for the password again: earlier sessions don't come back to life
         acc.update(mode=mode, perm=perm)
         v.meta["access"] = acc
         if v.main:
             v.save_meta()
         else:
-            self.vaults._save()  # en este equipo, no en la carpeta
+            self.vaults._save()  # on this computer, not in the folder
 
     @staticmethod
     def vault_access_public(v) -> dict:
         acc = v.meta.get("access") or {}
-        return {"mode": acc.get("mode", "privada"), "perm": acc.get("perm", "ver"), "has_pw": bool(acc.get("pw"))}
+        return {"mode": acc.get("mode", "private"), "perm": acc.get("perm", "view"), "has_pw": bool(acc.get("pw"))}

@@ -1,11 +1,11 @@
 /* =====================================================================
-   Colores de código: un resaltador propio (sin dependencias) y los temas de Ajustes › Apariencia.
-   Sirve para lo que el video tiene escrito: bloques de código, comandos y comentarios del código,
-   en la transcripción (web/js/screentext.js) y en el agente.
+   Code colors: a highlighter of our own (no dependencies) and the themes in Settings › Appearance.
+   It is used for what the video has written: code blocks, commands and code comments,
+   in the transcript (web/js/screentext.js) and in the agent.
 
-   highlight(text) → fragmento con <span class="tk-…">: comentario, texto, número, palabra clave,
-   función, tipo, variable, etiqueta y atributo (HTML), prompt y opción de terminal, puntuación.
-   Los temas son colores, aplicados como variables en :root (--code-bg, --tk-kw…).
+   highlight(text) → fragment with <span class="tk-…">: comment, string, number, keyword,
+   function, type, variable, tag and attribute (HTML), terminal prompt and option, punctuation.
+   The themes are colors, applied as variables on :root (--code-bg, --tk-kw…).
    ===================================================================== */
 
 const CODE_THEMES = {
@@ -36,8 +36,8 @@ const CODE_THEMES = {
 };
 const CODE_THEME_DEFAULT = "vscode-dark";
 
-// la otra versión de cada tema: el bloque de código sigue el modo de la app (claro u oscuro). Las oficiales
-// cuando existen (Light+ de VS Code, One Light, Latte, GitHub Dark, Alucard de Dracula); Monokai y Nord, claras propias.
+// each theme's other version: the code block follows the app's mode (light or dark). The official ones
+// when they exist (VS Code's Light+, One Light, Latte, GitHub Dark, Dracula's Alucard); Monokai and Nord, our own light ones.
 const CODE_PAIRS = {
   "vscode-dark": { light: true, bg: "#f7f7f7", fg: "#1f1f1f", com: "#008000", str: "#a31515", num: "#098658", kw: "#0000ff",
     ctl: "#af00db", fn: "#795e26", ty: "#267f99", var: "#001080", tag: "#800000", attr: "#e50000", op: "#3b3b3b",
@@ -61,7 +61,7 @@ const CODE_PAIRS = {
     prompt: "#7ee787", flag: "#79c0ff" },
 };
 
-// el tema elegido en la versión del modo actual de la app
+// the chosen theme in the version of the app's current mode
 function codeThemeFor(key, light = document.documentElement.dataset.theme === "light") {
   const t = CODE_THEMES[key] || CODE_THEMES[CODE_THEME_DEFAULT];
   if (!!t.light === light) return t;
@@ -72,15 +72,15 @@ function codeThemeFor(key, light = document.documentElement.dataset.theme === "l
 function applyCodeTheme(key = prefs.code_theme) {
   const t = codeThemeFor(key);
   const s = document.documentElement.style;
-  // en claro, blanco (un gris claro se ve sucio); en oscuro, el fondo del tema llevado al negro de la app: conserva
-  // su tinte pero no queda como una caja gris más clara que los paneles
+  // in light, white (a light gray looks dirty); in dark, the theme's background taken toward the app's black: it keeps
+  // its tint but doesn't end up as a gray box lighter than the panels
   s.setProperty("--code-bg", t.light ? "#ffffff" : `color-mix(in srgb, ${t.bg} 45%, #0f0f0f)`);
   s.setProperty("--code-fg", t.fg);
   for (const k of ["com", "str", "num", "kw", "ctl", "fn", "ty", "var", "tag", "attr", "op", "prompt", "flag"]) s.setProperty(`--tk-${k}`, t[k]);
   document.documentElement.classList.toggle("code-light", !!t.light);
 }
 
-// palabras clave de los lenguajes que más aparecen en cursos (Python, JS/TS, C#, Java, Go, Rust, SQL, shell)
+// keywords of the languages that show up most in courses (Python, JS/TS, C#, Java, Go, Rust, SQL, shell)
 const KW = new Set(("def class function func fn const let var return import from export as async await public private " +
   "protected static void int string bool float double char using namespace package struct enum interface impl " +
   "new lambda yield pub mut val type extends implements module require self this super null none true false nil " +
@@ -131,7 +131,7 @@ function highlight(text) {
   return frag;
 }
 
-// muestra para Ajustes: C#, con un poco de todo para comparar temas (alto como la lista de temas)
+// sample for Settings: C#, with a bit of everything to compare themes (as tall as the theme list)
 const CODE_SAMPLE = `using System.Text.Json;
 
 namespace Store.Api;

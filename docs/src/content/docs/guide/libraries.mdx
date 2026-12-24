@@ -6,11 +6,11 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
 A library is a folder with everything that belongs to it, like Obsidian vaults. You can have one for documentaries and another for talks, each on a different disk if you want, and switch between them from the header.
 
-<Captura name="bibliotecas" alt="The Bibliotecas (Libraries) screen: the open library, Principal, large with its pattern, and Espacio, Océanos and «Nueva biblioteca» (New library) beside it" />
+<Screenshot name="libraries" alt="The Libraries screen: the open library, Main, large with its pattern, and Space, Oceans and New library beside it" />
 
 ## What each one stores
 
@@ -26,57 +26,57 @@ Inside a library's folder:
 | `audio/` and `voices/` | The Spanish voice of each sentence and each person's reference voices. |
 | `people/` | People saved so their voice can be used in other videos (see [People](../transcript-and-people/#saved-people)). |
 
-Three preferences are also specific to each library: **Modo** (Mode: light, dark or follow the system), **Al agregar** (On add) and **Qué descargar** (What to download). A new library starts with the values of the one that was open. When you have more than one library, the Ajustes (Settings) sections that include them say so with «Se guarda en» (Saved in) and the name of the open library.
+Three preferences are also specific to each library: **Mode** (light, dark or follow the system), **When adding** and **What to download**. A new library starts with the values of the one that was open. When you have more than one library, the Settings sections that include them say so with **Saved in** and the name of the open library.
 
 Everything else is shared by all and lives in `data/`: the queue, the YouTube session (`cookies.txt` and the connected account in `yt-session/`), the general preferences and the list of libraries (`data/libraries.json`). The details are in [Data on disk](../../how-it-works/data/).
 
-## Principal
+## Main
 
-The **Principal** library is the `data/` folder itself, where everything was before libraries existed. It can't be removed or deleted.
+The **Main** library is the `data/` folder itself, where everything was before libraries existed. It can't be removed or deleted.
 
 ## Switch and create
 
-The button with the library's name, next to the logo, opens the list with each library's pattern, its number of videos and a pencil to edit it. Below are «Nueva biblioteca» (New library) and «Ver todas» (See all). When you switch libraries, the view returns to its home.
+The button with the library's name, next to the logo, opens the list with each library's pattern, its number of videos and a pencil to edit it. Below are **New library** and **See all**. When you switch libraries, the view returns to its home.
 
 The new library dialog asks for:
 
-- **Nombre** (Name).
+- **Name**.
 - **Color**, among eight.
-- **Ícono** (Icon), among eighteen (Ciencia, Humor, Música, Viajes…).
-- **Dónde se guarda** (Where it is stored): «En la carpeta de la app» (In the app's folder, `data/libraries/<id>`) or «En otra carpeta» (In another folder). With «Elegir» (Choose) the Windows folder dialog opens on the machine where the server runs; you can also type the full path (for example `D:\Videos\Ciencia`).
+- **Avatar**, an icon among eighteen (Science, Humor, Music, Travel…).
+- **Location**: **In the app folder** (`data/libraries/<id>`) or **In another folder**. With **Choose** the Windows folder dialog opens on the machine where the server runs; you can also type the full path (for example `D:\Videos\Science`).
 
-At the top you see its scene, the pattern of characters it will have. «Otro patrón» (Another pattern) draws another one and «Al azar» (Random) picks color, icon and pattern at once, and a name too if the library is new.
+At the top you see its scene, the pattern of characters it will have. **Another pattern** draws another one and **Random** picks color, icon and pattern at once, and a name too if the library is new.
 
 ## Color and icon
 
 Each library has a pattern of characters in its color and an avatar, solid, with its icon. Both are stored on the server, so they look the same in every browser.
 
-With Ajustes › Apariencia › «Color de cada biblioteca» (Settings › Appearance › "Color of each library"), buttons, progress and playback use the open library's color instead of the accent color (Ajustes › Apariencia › «Color de énfasis»).
+With Settings › Appearance › **Color of each library**, buttons, progress and playback use the open library's color instead of the accent color (Settings › Appearance › **Accent color**).
 
-## The «Bibliotecas» screen
+## The Libraries screen
 
-«Ver todas» opens a screen where the open library is featured, with its scene of characters, and the others are compact cards with their pattern in the corner. Each one shows its icon, name, number of videos («12 videos · 9 en el equipo», 12 videos · 9 on this machine) and whether it is public or password-protected. One click opens the library. The «Más» (More) button (or right-click) offers:
+**See all** opens a screen where the open library is featured, with its scene of characters, and the others are compact cards with their pattern in the corner. Each one shows its icon, name, number of videos ("12 videos · 9 on this computer") and whether it is public or password-protected. One click opens the library. The **More** button (or right-click) offers:
 
-- **Abrir** (Open) and **Editar…** (Edit…)
-- **Quitar de la lista** (Remove from the list): the library stops appearing, but its videos and files stay in its folder. You can open it again with «Abrir carpeta» (Open folder).
-- **Vaciar…** (Empty…): sends all its videos and collections to the [trash](../trash/). It asks you to type the library's name.
-- **Eliminar** (Delete): sends the entire library (only what belongs to it: the files and folders in the table above) to Principal's trash, from where it can be restored for 30 days. It also asks you to type its name.
+- **Open** and **Edit…**
+- **Remove from list**: the library stops appearing, but its videos and files stay in its folder. You can open it again with **Open folder**.
+- **Empty…**: sends all its videos and collections to the [trash](../trash/). It asks you to type the library's name.
+- **Delete**: sends the entire library (only what belongs to it: the files and folders in the table above) to Main's trash, from where it can be restored for 30 days. It also asks you to type its name.
 
-In the header are «Abrir carpeta», to add a folder that is already a library (from an external drive or another machine), and «Administrar» (Manage), which leads to Ajustes › Bibliotecas, where you can also see each one's path. A folder you open comes in **private**, even if it was shared before: choose again who can see it in Ajustes › Acceso.
+In the header are **Open folder**, to add a folder that is already a library (from an external drive or another machine), and **Manage**, which leads to Settings › Libraries, where you can also see each one's path. A folder you open comes in **private**, even if it was shared before: choose again who can see it in Settings › Access and API.
 
 ## Move videos
 
-A video lives in a single library. To move it to another, select it and use «Mover a…», or choose «Mover a» in its context menu. Its transcript, voices and files move with it. Those being downloaded or processed at that moment are skipped; move them when they finish.
+A video lives in a single library. To move it to another, select it and use **Move to…**, or choose **Move to** in its context menu. Its transcript, voices and files move with it. Those being downloaded or processed at that moment are skipped; move them when they finish.
 
-If you import a link that is already in another library, it isn't duplicated: it stays where it was and a notice tells you which one. The same happens when you use «Abrir carpeta» on a library that contains videos already present in another.
+If you import a link that is already in another library, it isn't duplicated: it stays where it was and a notice tells you which one. The same happens when you use **Open folder** on a library that contains videos already present in another.
 
 ## Queue and libraries
 
-The queue is a single one for all libraries (one GPU, one order), but the «Cola» (Queue) panel and its number show only what belongs to the open library. On the Cola screen you can choose another library or «Todas» (All); when you open a video from another library from there, Translay switches to that library first. See [Queue](../queue/).
+The queue is a single one for all libraries (one GPU, one order), but the **Queue** panel and its number show only what belongs to the open library. On the Queue screen you can choose another library or **All**; when you open a video from another library from there, Translay switches to that library first. See [Queue](../queue/).
 
 ## Direct link
 
-Each library has its own address: `http://127.0.0.1:8765/b/<id>` opens the app directly on it. For anyone connecting from another machine as a guest, it is the only library they see. The link to share appears in Ajustes › Acceso y API (Access and API) when the library is public or password-protected. See [Access](../../integrations/access/).
+Each library has its own address: `http://127.0.0.1:8765/b/<id>` opens the app directly on it. For anyone connecting from another machine as a guest, it is the only library they see. The link to share appears in Settings › Access and API when the library is public or password-protected. See [Access](../../integrations/access/).
 
 <Aside>
 The libraries code is in `vt/vaults.py` (server) and `web/js/vaults.js` (interface).

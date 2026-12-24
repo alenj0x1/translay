@@ -42,20 +42,23 @@ También corren sin pytest: `python tests/test_core.py` ejecuta todas e imprime 
 python tests/e2e/run.py
 ```
 
-Recorren la app entera como la usa una persona (o un agente), con Chrome y sin ventana. Cada corrida arma datos de prueba nuevos (`tests/e2e/fixture.py`: una biblioteca Principal privada, una pública «Solo ver» y una pública «Ver e importar», con clips cortos generados con ffmpeg y transcripciones traducidas; un video de cada biblioteca está procesado solo a medias), arranca su propio servidor con esos datos (CPU, sin voz) y corre las suites:
+Recorren la app entera como la usa una persona (o un agente), con Chrome y sin ventana. Cada corrida arma datos de prueba nuevos (`tests/e2e/fixture.py`: una biblioteca Principal privada, una pública «Solo ver» y una pública «Ver e importar», con clips cortos generados con ffmpeg y transcripciones traducidas; un video de cada biblioteca está procesado solo a medias), arranca su propio servidor con esos datos (CPU, sin voz, la app en inglés y traduciendo al español) y corre las suites:
 
 | Suite | Qué comprueba |
 |---|---|
-| `inicio` | El inicio y la biblioteca del dueño, y cambiar de biblioteca. |
-| `reproductor` | Abrir un video: transcripción traducida, reproducción, pausa, velocidad, subtítulos, la pestaña Personas (con un clic real) y un intercambio rápido en el que cada réplica doblada debe oírse entera, en orden y una vez. |
-| `invitado` | Un invitado «Solo ver» mira los dos videos públicos, también el procesado a medias, sin aviso de permiso y sin que el reproductor espere para siempre una voz que no puede pedir; el servidor sigue negando lo que no le toca aunque lo pida a mano (y lo registra); un video privado no se puede bajar; un invitado «Ver e importar» puede agregar; la biblioteca privada no muestra nada. |
-| `ajustes` | Cada página de Ajustes abre, las opciones nuevas están y **Guardar informe** escribe el informe de diagnóstico (se borra después). |
-| `celular` | A 390 px, en claro y oscuro: nada se sale de los costados en el inicio, el reproductor ni Ajustes. |
+| `home` | El inicio y la biblioteca del dueño, y cambiar de biblioteca. |
+| `player` | Abrir un video: transcripción traducida, reproducción, pausa, velocidad, subtítulos, la pestaña Personas (con un clic real) y un intercambio rápido en el que cada réplica doblada debe oírse entera, en orden y una vez. |
+| `guest` | Un invitado «Solo ver» mira los dos videos públicos, también el procesado a medias, sin aviso de permiso y sin que el reproductor espere para siempre una voz que no puede pedir; el servidor sigue negando lo que no le toca aunque lo pida a mano (y lo registra); un video privado no se puede bajar; un invitado «Ver e importar» puede agregar; la biblioteca privada no muestra nada. |
+| `settings` | Cada página de Ajustes abre, las opciones nuevas están y **Guardar informe** escribe el informe de diagnóstico (se borra después). |
+| `languages` | La app entera en inglés, portugués y español, cambiando de idioma sin recargar: cada pantalla, cuadro, menú, etiqueta y la referencia de la API, en busca de textos que se quedaron en otro idioma. |
+| `mobile` | A 390 px, en claro y oscuro: nada se sale de los costados en el inicio, el reproductor ni Ajustes. |
+
+`python tests/e2e/wizard_languages.py` hace lo mismo con la instalación y el asistente de bienvenida de la app de escritorio, con un sustituto de su ventana (no instala nada).
 
 Una suite también falla, sin pedirlo, por cualquier línea `ERROR` nueva en el registro de la app (`app.log`, ver [Datos](../../how-it-works/data/)), cualquier error de consola, cualquier pedido con respuesta 400 o más (visto por el protocolo de depuración de Chrome, así cuentan también los que el navegador hace por su cuenta) y cualquier aviso de permiso, salvo que la suite lo declare provocado a propósito. Una suite que falla se corre otra vez desde el principio y solo cuenta la segunda; el resumen dice el tiempo de cada suite y cuáles se repitieron, y los fallos dejan una captura en `tests/e2e/shots/`.
 
 ```sh
-python tests/e2e/run.py --suite invitado,ajustes
+python tests/e2e/run.py --suite guest,settings
 python tests/e2e/run.py --changed   # solo las suites que cubren lo cambiado desde la última pasada completa
 python tests/e2e/run.py --failed    # otra vez las que fallaron la última vez
 python tests/e2e/run.py --headed    # con ventana, para mirarla
@@ -63,7 +66,7 @@ python tests/e2e/run.py --headed    # con ventana, para mirarla
 
 `--changed` relaciona cada archivo cambiado con las suites que lo cubren (una tabla en `run.py`: documentación y labs no necesitan ninguna; código de prueba compartido o código de la app sin regla, todas). Una pasada completa queda anotada en `tests/e2e/.record.json` si no había cambios sin guardar y el commit fue el mismo de principio a fin. Todo lo que crea una corrida (datos, servidor, navegador, archivos en Descargas) se borra al terminar, y lo que haya quedado de una corrida anterior se barre al empezar. Una corrida a la vez: una segunda se detiene en el acto en vez de barrer la primera.
 
-`--installed` prueba la app de escritorio instalada (`tests/e2e/desktop.py`) como la abre la persona. Arranca `translay.exe` y espera a que su servidor diga «Listo» en `logs/server.log` (hasta 15 minutos la primera vez después de actualizar, mientras se completa el entorno de voz). Con UI Automation (`tests/e2e/uia.ps1`) mira que la ventana esté visible, tenga imagen y sus botones. Un clic real en el botón de subtítulos en vivo de la barra de título abre la franja, que debe dejar pasar los clics (`WindowFromPoint` en su centro da otra ventana) y no tomar el foco; otro clic la cierra. Después Chrome abre la página del mismo servidor y recorre el inicio y cada página de Ajustes. WebView2 no abre su puerto de depuración en la app publicada (Tauri le pasa sus propios argumentos, así que `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` no corre), y no se abre uno para las pruebas. Es de solo lectura, porque usa la biblioteca y los ajustes reales del equipo; con Translay ya abierto se salta y lo dice. El mouse vuelve a donde estaba.
+`--installed` prueba la app de escritorio instalada (`tests/e2e/desktop.py`) como la abre la persona. Arranca `translay.exe` y espera a que su servidor diga `Ready` en `logs/server.log` (hasta 15 minutos la primera vez después de actualizar, mientras se completa el entorno de voz). Con UI Automation (`tests/e2e/uia.ps1`) mira que la ventana esté visible, tenga imagen y sus botones. Un clic real en el botón de subtítulos en vivo de la barra de título abre la franja, que debe dejar pasar los clics (`WindowFromPoint` en su centro da otra ventana) y no tomar el foco; otro clic la cierra. Después Chrome abre la página del mismo servidor y recorre el inicio y cada página de Ajustes. WebView2 no abre su puerto de depuración en la app publicada (Tauri le pasa sus propios argumentos, así que `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` no corre), y no se abre uno para las pruebas. Es de solo lectura, porque usa la biblioteca y los ajustes reales del equipo; con Translay ya abierto se salta y lo dice. El mouse vuelve a donde estaba.
 
 ```sh
 python tests/e2e/run.py --installed
@@ -203,7 +206,7 @@ La pista doblada pone cada frase en su momento sobre el original atenuado (ampli
 
 ### Lab de calidad del doblaje
 
-`tools/lab/dub_quality.py` mide el doblaje sobre los mismos diálogos para poder comparar cada cambio. Corre el pipeline del servidor sobre cada muestra (`tools/dub_file.py` › `produce`: reconocimiento, traducción, quién habla, voz) y mezcla la pista como la exportación; esa parte lenta queda en `data/labs/dub_quality/<variante>/<muestra>/` y medir otra vez toma segundos. Por frase mide los errores de pronunciación (Whisper vuelve a transcribir el doblaje, tasa de error por letra), el parecido de la voz (WeSpeaker), la naturalidad (UTMOS22, si su modelo está en `data/labs/models/`), cuánto del contorno de tono y volumen del original pasa al doblaje, la sincronía (desfase, desborde, compresión) y, en la pista mezclada, cuánto de la voz original se sigue oyendo bajo el doblaje (`voz_orig`, dB bajo la voz doblada) y a qué nivel queda el fondo (`fondo`, dB frente al original). Las variantes que solo cambian la mezcla reusan exactamente las frases de `base`, así cambia una sola cosa.
+`tools/lab/dub_quality.py` mide el doblaje sobre los mismos diálogos para poder comparar cada cambio. Corre el pipeline del servidor sobre cada muestra (`tools/dub_file.py` › `produce`: reconocimiento, traducción, quién habla, voz) y mezcla la pista como la exportación; esa parte lenta queda en `data/labs/dub_quality/<variante>/<muestra>/` y medir otra vez toma segundos. Por frase mide los errores de pronunciación (Whisper vuelve a transcribir el doblaje, tasa de error por letra), el parecido de la voz (WeSpeaker), la naturalidad (UTMOS22, si su modelo está en `data/labs/models/`), cuánto del contorno de tono y volumen del original pasa al doblaje, la sincronía (desfase, desborde, compresión) y, en la pista mezclada, cuánto de la voz original se sigue oyendo bajo el doblaje (`voz_orig`, dB bajo la voz doblada) y a qué nivel queda el fondo (`background`, dB frente al original). Las variantes que solo cambian la mezcla reusan exactamente las frases de `base`, así cambia una sola cosa.
 
 ```powershell
 python tools/lab/dub_quality.py --variant base sep-cdx23
@@ -255,17 +258,17 @@ python tools/lab/timed_dub.py --data C:/Users/yo/Videos/Translay --videos yt_Sxd
 | `vt/limits.py` | *Job Object* de Windows: tope duro de memoria residente por proceso (sin permisos de administrador) y afinidad a N hilos; el proceso de voz lo hereda. |
 | `bench.py` | El camino de la cola con una configuración (modelo, precisión, beam, traductor, voz, pasos, dispositivo). Mide velocidad (segundos de video por segundo de reloj), espera para ver en vivo, cálculo y espera de turno por etapa, voz p50/p95, carga de cada modelo, pico de VRAM, error de palabras y personas acertadas. |
 | `queue_speed.py` | La cola de la app con el comienzo de un video, con y sin el reloj de la tarjeta sostenido o con cada nivel de uso de la tarjeta (`--arms 1,2,3,4,5`), en rondas que van y vuelven: segundos, voz por frase, reloj, qué parte de la tarjeta se usó, temperatura (`--cool 50` espera a que la tarjeta se enfríe antes de cada una) y, con `--frames`, qué tan fluida queda una animación en pantalla. |
-| `run.py` | Corre cada configuración en cada lab y deja un JSON por prueba y `resumen.md` en `data/labs/<corrida>/`. |
+| `run.py` | Corre cada configuración en cada lab y deja un JSON por prueba y `summary.md` en `data/labs/<corrida>/`. |
 
 ```sh
 python tools/lab/run.py --list
-python tools/lab/run.py --labs gpu-4g gpu-6g --configs calidad ligero --media samples/podcast_cafe10.mp4 --limit-s 90
+python tools/lab/run.py --labs gpu-4g gpu-6g --configs quality light --media samples/podcast_cafe10.mp4 --limit-s 90
 ```
 
-Labs: `rtx4060-8g` (el equipo, sin límites), `gpu-6g`, `gpu-4g`, `gpu-2g` (VRAM con lastre y la RAM que le queda a Translay en un equipo de 16 u 8 GB) y `cpu-8`, `cpu-4` (sin GPU). Configuraciones: `calidad`, `equilibrado`, `ligero`, `texto` y `texto-ligero` (los perfiles de `vt/profiles.py`).
+Labs: `rtx4060-8g` (el equipo, sin límites), `gpu-6g`, `gpu-4g`, `gpu-2g` (VRAM con lastre y la RAM que le queda a Translay en un equipo de 16 u 8 GB) y `cpu-8`, `cpu-4` (sin GPU). Configuraciones: `quality`, `balanced`, `light`, `subtitles` y `light-subtitles` (los perfiles de `vt/profiles.py`).
 
 <Aside type="caution">
-Los labs necesitan la GPU solo para ellos: con otra instancia de Translay procesando en paralelo, la primera corrida dio 0,33× en «calidad» donde limpio da 2,2×. Cierra Translay y lo que use la GPU antes de correrlos.
+Los labs necesitan la GPU solo para ellos: con otra instancia de Translay procesando en paralelo, la primera corrida dio 0,33× en `quality` donde limpio da 2,2×. Cierra Translay y lo que use la GPU antes de correrlos.
 </Aside>
 
 ### Lab de CPU y gráfica integrada

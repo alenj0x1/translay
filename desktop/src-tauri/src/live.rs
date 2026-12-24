@@ -98,7 +98,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     if app.get_webview_window(LABEL).is_some() {
         return Ok(());
     }
-    let base = app.state::<crate::server::Server>().url().ok_or("Translay aún no está listo.")?;
+    let base = app.state::<crate::server::Server>().url().ok_or_else(|| crate::text::t("Translay isn't ready yet."))?;
     let url: tauri::Url = format!("{}/live.html", base.trim_end_matches('/')).parse().map_err(|e| format!("{e}"))?;
     crate::server::allow_live(app, &base);
 
@@ -107,7 +107,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         .get_webview_window("main")
         .and_then(|w| w.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten())
-        .ok_or("No se encontró la pantalla.")?;
+        .ok_or_else(|| crate::text::t("The screen wasn't found."))?;
     let scale = monitor.scale_factor();
     let area = *monitor.work_area();
     let width = (area.size.width as f64 / scale * 0.72).min(MAX_WIDTH);
@@ -121,6 +121,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     let pos = saved.filter(|p| app.available_monitors().map(|ms| ms.iter().any(|m| fits(m, *p, pw, ph))).unwrap_or(false)).unwrap_or(default);
 
     let window = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::External(url))
+        .data_directory(app.state::<AppState>().paths.base.clone())
         .title("Translay")
         .inner_size(width, HEIGHT)
         .decorations(false)
@@ -317,7 +318,7 @@ mod capture {
                     let msg = e.to_string();
                     if msg != reported {
                         reported = msg.clone();
-                        let _ = app.emit_to(LABEL, "live-error", json!({ "message": format!("captura de audio: {msg}") }));
+                        let _ = app.emit_to(LABEL, "live-error", json!({ "message": format!("audio capture: {msg}") }));
                     }
                     // keep the timeline going while the device is unavailable
                     for _ in 0..10 {
@@ -360,7 +361,7 @@ mod capture {
             CoTaskMemFree(Some(fmt as _));
             init?;
             if channels == 0 || !(float && bits == 32 || !float && (bits == 16 || bits == 32)) {
-                return Err(windows::core::Error::new(windows::core::HRESULT(0x88890008u32 as i32), "formato de audio no compatible"));
+                return Err(windows::core::Error::new(windows::core::HRESULT(0x88890008u32 as i32), "unsupported audio format"));
             }
             let cap: IAudioCaptureClient = client.GetService()?;
             client.Start()?;

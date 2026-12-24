@@ -1,5 +1,5 @@
-// Captura el audio que suena en el video, lo mezcla a mono y lo baja a 16 kHz.
-// Envía bloques Int16 de `chunk` muestras (100 ms por defecto) al hilo principal.
+// Captures the audio playing in the video, mixes it to mono and downsamples it to 16 kHz.
+// Sends Int16 blocks of `chunk` samples (100 ms by default) to the main thread.
 class Capture extends AudioWorkletProcessor {
   constructor(options) {
     super();
@@ -18,7 +18,7 @@ class Capture extends AudioWorkletProcessor {
     const L = ch[0];
     const R = ch[1] || L;
     for (let i = 0; i < L.length; i++) {
-      // filtro de caja + diezmado: suficiente para voz a 16 kHz
+      // box filter + decimation: enough for voice at 16 kHz
       this.sum += (L[i] + R[i]) * 0.5;
       this.cnt++;
       this.acc += 1;

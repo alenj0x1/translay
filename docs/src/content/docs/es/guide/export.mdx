@@ -6,9 +6,9 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../../components/Captura.astro";
+import Screenshot from "../../../../components/Screenshot.astro";
 
-<Captura name="exportar" alt="Cuadro de exportar de un video de NASA Science, con sus tarjetas Video, Audio, Subtítulos y Texto y el video doblado elegido" />
+<Screenshot name="export" alt="Cuadro de exportar de un video de NASA Science, con sus tarjetas Video, Audio, Subtítulos y Texto y el video doblado elegido" />
 
 ## Qué se puede exportar
 
@@ -45,7 +45,7 @@ Al marcar un video, la fila «Video» elige **Original** (se copia tal cual, has
 
 Desde el equipo donde corre Translay (el propietario), al tocar **Exportar** se abre el cuadro de Windows para elegir dónde guardar: «Guardar como» con el nombre propuesto si es un solo archivo, o una carpeta si son varios. Empieza en la última carpeta que usaste (la primera vez, en Descargas) y avisa antes de reemplazar un archivo. Si lo cancelas, no se exporta nada. Si prefieres no elegir cada vez, «Guardar en» › «Elegir carpeta» (o Ajustes › Exportar › **Al exportar** › **Guardar siempre en una carpeta**) deja una carpeta fija, que puede estar en otro disco; «Preguntar» vuelve a lo de antes. Las dos cosas son la misma preferencia.
 
-Todo se arma dentro de la carpeta elegida (en una carpeta temporal `.translay-exportando-…`) y el resultado se mueve ahí: no pasa por el disco de tus datos ni deja una segunda copia. Varios archivos no van en un `.zip` sino sueltos, en una carpeta con el nombre de lo exportado y las mismas subcarpetas que tendría el `.zip` (una por canal, colección…): se reproducen directo desde un pendrive, y uno en FAT32 no admite archivos de más de 4 GB. Con la carpeta fija, si ya hay un archivo o carpeta con ese nombre, se guarda como `nombre (2)`.
+Todo se arma dentro de la carpeta elegida (en una carpeta temporal `.translay-exporting-…`) y el resultado se mueve ahí: no pasa por el disco de tus datos ni deja una segunda copia. Varios archivos no van en un `.zip` sino sueltos, en una carpeta con el nombre de lo exportado y las mismas subcarpetas que tendría el `.zip` (una por canal, colección…): se reproducen directo desde un pendrive, y uno en FAT32 no admite archivos de más de 4 GB. Con la carpeta fija, si ya hay un archivo o carpeta con ese nombre, se guarda como `nombre (2)`.
 
 Cada exportación de la lista de la Cola dice dónde quedó («Listo · en Descargas\Charlas»; la ruta entera al pasar el mouse) y su menú del clic derecho tiene **Mostrar en el Explorador** (abre la carpeta con el archivo marcado), **Copiar la ruta** y **Quitar de la lista**. Lo guardado en una carpeta sigue en la lista después de reiniciar, mientras el archivo esté ahí (las últimas 100).
 
@@ -87,10 +87,10 @@ El cuadro avisa antes de exportar qué va a tener que esperar:
 - **Lo traducido** (video o audio) espera a que el doblaje termine. Si el video no estaba en la cola, entra solo; mientras tanto el panel muestra cuánto lleva el doblaje.
 - **Los subtítulos y los TXT** solo esperan la transcripción completa, no el doblaje. **El resumen**, además, se hace si falta.
 - **Un video sin descargar** se descarga primero.
-- **Un video que solo se transcribe** no tiene traducción ni voz: sus opciones traducidas se omiten y, si no marcaste nada más, va a `omitidos.txt`.
+- **Un video que solo se transcribe** no tiene traducción ni voz: sus opciones traducidas se omiten y, si no marcaste nada más, va a `skipped.txt`.
 - **Un video del que solo se bajó el audio**: si pides un video (original o traducido), se descarga el video completo primero.
 
-Si un video de un lote no se puede exportar (por ejemplo, lo borraron de YouTube y no tiene copia en tu equipo), se omite y el resto sigue: el `.zip` trae `omitidos.txt` con cada video omitido y el motivo, y el panel dice cuántos quedaron fuera. Solo si es un único video, o no se pudo exportar ninguno, la exportación termina en error, con el motivo en palabras claras.
+Si un video de un lote no se puede exportar (por ejemplo, lo borraron de YouTube y no tiene copia en tu equipo), se omite y el resto sigue: el `.zip` trae `skipped.txt` con cada video omitido y el motivo, y el panel dice cuántos quedaron fuera. Solo si es un único video, o no se pudo exportar ninguno, la exportación termina en error, con el motivo en palabras claras.
 
 Puedes cancelar una exportación en curso desde el panel de la Cola con «Cancelar».
 

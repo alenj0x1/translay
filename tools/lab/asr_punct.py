@@ -1,14 +1,14 @@
-"""¿Whisper sigue puntuando en conversaciones largas? Compara el prompt del streaming con y sin resguardo.
+"""Does Whisper keep punctuating in long conversations? Compares the streaming prompt with and without a safeguard.
 
-Whisper imita el estilo del prompt (lo último reconocido): si una vez omite la puntuación, lo siguiente sale también
-sin puntos ni mayúsculas y las frases se cortan por largo (12 s) en vez de por oración. Este laboratorio pasa tramos
-reales de la biblioteca por `StreamingTranscriber` como lo hace la cola (vt/processor.py) con cada variante y mide:
-frases, duración mediana, % de más de 10 s, % que empiezan en minúscula, % que terminan en punto, y cuántas veces
-aparecen términos del video (nombres que el título ayuda a escribir bien).
+Whisper imitates the style of the prompt (the last thing recognized): if it omits punctuation once, what follows also
+comes out without periods or capitals and sentences get cut by length (12 s) instead of by sentence. This lab runs real
+stretches of the library through `StreamingTranscriber` as the queue does (vt/processor.py) with each variant and
+measures: sentences, median duration, % over 10 s, % starting in lowercase, % ending in a period, and how many times
+terms from the video appear (names that the title helps to spell right).
 
     python tools/lab/asr_punct.py --media C:/.../Yp_u1NpbkJg.m4a --from 240 --to 900 \
         --title "The Agent Cloud: Databricks' Bet on the Future of AI" --terms Databricks Matei Reynold "Latent Space" \\
-        --seed C:/.../transcripts/yt_Yp_u1NpbkJg.json   # arranca con el contexto real (sin puntuación) de la biblioteca
+        --seed C:/.../transcripts/yt_Yp_u1NpbkJg.json   # starts with the library's real context (no punctuation)
 """
 import argparse
 import json
@@ -45,7 +45,8 @@ def decode(path: str, a: float, b: float) -> np.ndarray:
 
 
 def seed_text(transcript: Path, t0: float) -> str:
-    """Lo que la cola ya había reconocido antes de t0: reproduce el contexto (quizá sin puntuación) de la corrida real."""
+    """What the queue had already recognized before t0: reproduces the real run's context (perhaps without
+    punctuation)."""
     segs = json.loads(transcript.read_text(encoding="utf-8"))["segments"]
     return " ".join(s["text"] for s in segs if s["end"] <= t0)[-1000:]
 
@@ -79,7 +80,7 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--terms", nargs="*", default=[])
     ap.add_argument("--lang", default="en")
-    ap.add_argument("--seed", type=Path, help="transcripción de la biblioteca: arranca con su texto previo como contexto")
+    ap.add_argument("--seed", type=Path, help="library transcript: starts with its earlier text as context")
     ap.add_argument("--variants", nargs="*", default=list(VARIANTS))
     ap.add_argument("--out", type=Path, default=Path("data/labs/asr_punct"))
     a = ap.parse_args()
@@ -91,7 +92,7 @@ def main():
     name = Path(a.media).stem + f"_{int(a.a)}" + ("_seed" if a.seed else "")
     seed = seed_text(a.seed, a.a) if a.seed else ""
     if seed:
-        print(f"contexto inicial: …{seed[-200:]}", flush=True)
+        print(f"initial context: …{seed[-200:]}", flush=True)
     for v in a.variants:
         t = time.time()
         segs = run(asr, audio, a.a, Config(**VARIANTS[v]), a.title, a.lang, seed)

@@ -1,4 +1,4 @@
-"""Mudar un video, borrarlo o devolverlo mientras una pestaña lo tiene abierto: la transcripción buena nunca se pierde.
+"""Moving a video, deleting it or bringing it back while a tab has it open: the good transcript is never lost.
 
     python -m pytest tests/test_moving.py
 """
@@ -28,7 +28,7 @@ def w(tmp_path):
     t = vs.main.store.open(VID)
     t.set_lang("en")
     t.add_segment(0, 3, "Hello there.", "auto", "opus")
-    t.set_translation(1, MINE, "manual")  # sin guardar todavía
+    t.set_translation(1, MINE, "manual")  # not saved yet
     sent = []
 
     async def send_json(m):
@@ -50,7 +50,7 @@ def w(tmp_path):
 
 
 def busy(monkeypatch, where, name, act):
-    """`act` pasa justo después de mover la transcripción, con los demás archivos aún en camino."""
+    """`act` happens right after moving the transcript, with the other files still on their way."""
     real, done = getattr(where, name), []
 
     def slow(src, dst):
@@ -67,13 +67,13 @@ def test_a_tab_working_while_the_video_moves(w, monkeypatch):
     answers = []
 
     def act():
-        w.s._reopen_moved()  # cualquier mensaje de la pestaña
-        w.vs.store.open(VID).save()  # la lista de la biblioteca abre cada video; otro lo guarda
+        w.s._reopen_moved()  # any message from the tab
+        w.vs.store.open(VID).save()  # the library list opens each video; another saves it
         w.b.store.open(VID).save()
         answers.append(w.edit("EN MEDIO"))
     done = busy(monkeypatch, vaults_mod.shutil, "move", act)
     assert w.vs.move([VID], w.b.id) == (1, 0) and done
-    assert answers == [["takes", "edit_lost"]] and "mudando" in w.sent[1]["error"]  # no se guardó, y se dice
+    assert answers == [["takes", "edit_lost"]] and "mudando" in w.sent[1]["error"]  # it wasn't saved, and it says so
     assert w.disk(w.a) is None and w.disk(w.b) == [MINE]
     assert w.edit("DESPUÉS") == ["translations"] and w.disk(w.b) == ["DESPUÉS"]
     assert w.vs.move([VID], w.a.id) == (1, 0) and w.disk(w.a) == ["DESPUÉS"]
@@ -101,7 +101,7 @@ def test_a_tab_working_while_the_video_goes_to_the_trash_and_back(w, monkeypatch
     bin_ = Trash(w.a.root)
     e = bin_.videos(w.a, [VID])
     assert done and VID not in w.a.library.data["videos"] and w.disk(w.a) is None
-    w.vs.store.open(VID)  # algo que aún lo nombraba lo abre vacío mientras está en la papelera
+    w.vs.store.open(VID)  # something that still referred to it opens it empty while it is in the trash
     done.clear()
     bin_.restore_videos(w.a, e["id"], w.vs)
     w.s._reopen_moved()
@@ -117,7 +117,7 @@ def test_two_operations_on_the_same_video_do_not_split_it(w, monkeypatch):
         seen.append(w.vs.move([VID], c.id))
         with pytest.raises(ValueError):
             Trash(w.a.root).videos(w.a, [VID])
-        with pytest.raises(ValueError):  # ni se quita la biblioteca a la que está llegando
+        with pytest.raises(ValueError):  # nor is the library it is arriving at removed
             w.vs.remove(w.b.id)
     done = busy(monkeypatch, vaults_mod.shutil, "move", act)
     assert w.vs.move([VID], w.b.id) == (1, 0) and done and seen == [(0, 1)]
@@ -125,7 +125,7 @@ def test_two_operations_on_the_same_video_do_not_split_it(w, monkeypatch):
 
 
 def test_a_video_the_queue_takes_at_the_last_moment_stays(w):
-    held = []  # se mira con el video ya reservado: quien empiece después lo encuentra ocupado
+    held = []  # it is checked with the video already reserved: whoever starts afterwards finds it busy
     assert w.vs.move([VID], w.b.id, busy=lambda v: held.append(w.a.store.away(v)) or True) == (0, 1) and held == [True]
     assert w.edit("DESPUÉS") == ["translations"] and w.disk(w.a) == ["DESPUÉS"] and not w.a.store.away()
 
@@ -133,7 +133,7 @@ def test_a_video_the_queue_takes_at_the_last_moment_stays(w):
 def test_the_queue_waits_for_a_video_that_is_moving(w):
     p = Processor.__new__(Processor)
     p.vaults, p.library, p.focus = w.vs, w.vs.library, {"vid": None, "t": 0}
-    p.data = {"paused": False, "jobs": [{"id": VID, "state": "en cola"}]}
+    p.data = {"paused": False, "jobs": [{"id": VID, "state": "queued"}]}
     p._has_media = lambda vid: True
     for focus in (None, VID):
         p.focus["vid"] = focus
@@ -147,7 +147,7 @@ def test_a_video_is_deleted_with_the_disk_full(w, monkeypatch):
     def full(path, text):
         raise OSError(28, "No space left on device")
     monkeypatch.setattr(store_mod.jsonio, "write_atomic", lambda p, t: full(p, t) if "transcripts" in str(p) else real(p, t))
-    assert w.vs.move([VID], w.b.id) == (0, 1)  # mudarlo sin lo último lo perdería: se queda, y abierto como estaba
+    assert w.vs.move([VID], w.b.id) == (0, 1)  # moving it without the latest would lose it: it stays, and open as it was
     assert w.vs.store.open(VID) is w.s.tr and not w.s.tr.deleted
     assert Trash(w.a.root).videos(w.a, [VID])["count"] == 1 and w.vs.of(VID) is None and w.s.tr.deleted
 
@@ -171,7 +171,7 @@ def test_a_deleted_recording_takes_everything_with_it(w):
         (d / f"{cap}{n}").write_text("{}")
     w.a.library.register(cap, title="x")
     with pytest.raises(ValueError):
-        Trash(w.a.root).videos(w.a, [cap], busy=lambda v: True)  # grabándose
+        Trash(w.a.root).videos(w.a, [cap], busy=lambda v: True)  # being recorded
     e = Trash(w.a.root).videos(w.a, [cap])
     assert not list(d.iterdir())
     Trash(w.a.root).restore_videos(w.a, e["id"], w.vs)
@@ -186,7 +186,7 @@ def test_a_video_is_not_moved_over_another_with_the_same_file_name(w):
 def test_the_same_file_is_not_opened_with_two_ids(w):
     w.a.store.open(VID).save()
     w.a.store.forget(VID)
-    if (w.a.root / "transcripts" / f"{VID.upper()}.json").exists():  # Windows: es el mismo archivo
+    if (w.a.root / "transcripts" / f"{VID.upper()}.json").exists():  # Windows: it is the same file
         with pytest.raises(ValueError):
             w.a.store.open(VID.upper())
     assert w.a.library.add_pending([{"id": "AAAAAAAAAAA"}]) == ["yt_AAAAAAAAAAA"]
@@ -195,7 +195,7 @@ def test_the_same_file_is_not_opened_with_two_ids(w):
 
 def test_a_comment_while_the_video_moves_says_it_was_not_saved(w, monkeypatch):
     async def comment():
-        w.s._comment({"type": "comment_add", "video": VID, "seg": 1, "text": "nota"})
+        w.s._comment({"type": "comment_add", "video": VID, "seg": 1, "text": "note"})
         await asyncio.sleep(0)
     busy(monkeypatch, vaults_mod.shutil, "move", lambda: asyncio.run(comment()))
     w.vs.move([VID], w.b.id)

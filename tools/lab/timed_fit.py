@@ -1,25 +1,25 @@
-"""Lab: ¿qué modelo local acorta mejor las traducciones que no caben? (vt/fit.py, fase 3 del doblaje a tiempo)
+"""Lab: which local model best shortens translations that do not fit? (vt/fit.py, phase 3 of timed dubbing)
 
-Parte de lo que produjo tools/lab/timed_dub.py en la variante «natural»: las frases cuya voz, a su ritmo, dura más
-que su espacio (vt/fit.py › TIGHT). Para cada modelo:
+Starts from what tools/lab/timed_dub.py produced in the «natural» variant: the sentences whose voice, at its pace,
+lasts longer than its slot (vt/fit.py › TIGHT). For each model:
 
-  1. el modelo (llama.cpp en la GPU, como el agente) escribe las versiones con el mismo prompt que la app;
-  2. el motor de voz estima cuánto duraría cada versión con la voz de esa persona (sin generar audio) y el
-     traductor puntúa su fidelidad al original;
-  3. vt/fit.py › choose elige, igual que en la app.
+  1. the model (llama.cpp on the GPU, like the agent) writes the versions with the same prompt as the app;
+  2. the voice engine estimates how long each version would last with that person's voice (without generating audio)
+     and the translator scores its fidelity to the original;
+  3. vt/fit.py › choose picks, just as in the app.
 
-Mide por modelo
-  resueltas   % de las frases apretadas con una versión que cabe a ritmo natural
-  mejoradas   % con alguna versión elegida (cabe, o dura al menos 10 % menos)
-  ahorro      cuánto menos dura la elegida respecto del borrador (mediana)
-  fidelidad   puntaje del traductor: borrador vs elegida (mediana; más alto = más fiel)
-  vacías      % de respuestas sin versiones utilizables
-  ms          mediana de milisegundos del modelo por frase
+Measures per model
+  solved   % of the tight sentences with a version that fits at a natural pace
+  improved   % with some version chosen (it fits, or lasts at least 10 % less)
+  saving      how much shorter the chosen one is than the draft (median)
+  fidelidad   translator score: draft vs chosen (median; higher = more faithful)
+  vacías      % of answers with no usable versions
+  ms          median milliseconds of the model per sentence
 
-Y escribe report-<modelo>.md con cada borrador, sus versiones y la elegida, para leerlas.
+And writes report-<model>.md with each draft, its versions and the chosen one, to read them.
 
     python tools/lab/timed_fit.py --models qwen3.5-4b gemma4-e2b
-    python tools/lab/timed_fit.py --use qwen3.5-4b      # deja fit/<video>.fits.json para timed_dub.py --variant fit
+    python tools/lab/timed_fit.py --use qwen3.5-4b      # leaves fit/<video>.fits.json for timed_dub.py --variant fit
 """
 
 import argparse
@@ -38,8 +38,8 @@ OUT = ROOT / "data" / "labs" / "timed_dub"
 
 
 def tight_rows(vid: str) -> list[dict]:
-    meta = json.loads((OUT / "natural" / vid / "frases.json").read_text(encoding="utf-8"))
-    fr = meta["frases"]
+    meta = json.loads((OUT / "natural" / vid / "sentences.json").read_text(encoding="utf-8"))
+    fr = meta["sentences"]
     for i, f in enumerate(fr):
         f["before"] = [(x["en"], x["es"]) for x in fr[max(0, i - fit.CONTEXT):i]]
     return [f for f in fr if f["natural"] > f["slot"] * fit.TIGHT]
@@ -63,7 +63,7 @@ def generate(models: list[str], vids: list[str], build: str):
                     t0 = time.perf_counter()
                     r = srv.chat(p, max_tokens=320, temperature=0.7, chat_template_kwargs={"enable_thinking": False})
                     out[f"{vid}/{f['id']}"] = {"text": r["text"], "ms": round((time.perf_counter() - t0) * 1000)}
-                    print(f"  {key} {vid}/{f['id']}: {len(fit.parse(r['text']))} versiones", flush=True)
+                    print(f"  {key} {vid}/{f['id']}: {len(fit.parse(r['text']))} versions", flush=True)
         finally:
             srv.stop()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -94,8 +94,8 @@ def judge(models: list[str], vids: list[str], use: str | None):
                         scores = mt.score([f["en"]] * len(cands), cands)
                         draft_score = mt.score([f["en"]], [f["es"]])[0]
                         pick = fit.choose(f["es"], cands, secs, scores, f["natural"], f["slot"], f["en"])
-                        lines.append(f"**{f['en']}**  \nborrador ({f['natural']:.2f} s, espacio {f['slot']:.2f} s, "
-                                     f"fidelidad {draft_score:.2f}): {f['es']}")
+                        lines.append(f"**{f['en']}**  \ndraft ({f['natural']:.2f} s, slot {f['slot']:.2f} s, "
+                                     f"fidelity {draft_score:.2f}): {f['es']}")
                         for c, s, sc in zip(cands, secs, scores):
                             mark = "→ " if pick and pick[0] == c else "  "
                             lines.append(f"- {mark}{c} ({s:.2f} s, {sc:.2f})")
@@ -108,9 +108,9 @@ def judge(models: list[str], vids: list[str], use: str | None):
                     res.append(r)
             n = max(1, len(res))
             med = lambda k: round(statistics.median([x[k] for x in res if k in x]), 3) if any(k in x for x in res) else None  # noqa: E731
-            row = {"modelo": key, "frases": len(res), "resueltas": round(100 * sum(x["fits"] for x in res) / n, 1),
-                   "mejoradas": round(100 * sum(x["picked"] for x in res) / n, 1), "ahorro": med("saving"),
-                   "caida_fidelidad": med("drop"), "vacias": round(100 * sum(x["empty"] for x in res) / n, 1),
+            row = {"model": key, "sentences": len(res), "solved": round(100 * sum(x["fits"] for x in res) / n, 1),
+                   "improved": round(100 * sum(x["picked"] for x in res) / n, 1), "saving": med("saving"),
+                   "fidelity_drop": med("drop"), "empty": round(100 * sum(x["empty"] for x in res) / n, 1),
                    "ms": med("ms")}
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
@@ -121,7 +121,7 @@ def judge(models: list[str], vids: list[str], use: str | None):
                                                                  encoding="utf-8")
     finally:
         tts.close()
-    (OUT / "fit" / "resumen.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+    (OUT / "fit" / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main():
@@ -129,11 +129,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--models", nargs="+", default=["qwen3.5-4b", "gemma4-e2b"])
     ap.add_argument("--videos", nargs="+", default=[])
-    ap.add_argument("--use", default=None, help="el modelo cuyas versiones elegidas pasan a la variante «fit»")
+    ap.add_argument("--use", default=None, help="the model whose chosen versions go to the «fit» variant")
     ap.add_argument("--build", default="vulkan")
     a = ap.parse_args()
     vids = a.videos or sorted(p.name for p in (OUT / "natural").glob("*") if p.is_dir())
-    generate(a.models, vids, a.build)   # el modelo deja la GPU antes de que cargue la voz
+    generate(a.models, vids, a.build)   # the model leaves the GPU before the voice loads
     judge(a.models, vids, a.use)
 
 

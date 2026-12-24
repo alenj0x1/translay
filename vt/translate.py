@@ -1,30 +1,30 @@
-"""Etapa de traducción, de un idioma de origen al de destino (`vt/langs.py`).
+"""Translation stage, from a source language to the target one (`vt/langs.py`).
 
-Todos los traductores comparten la interfaz `translate(text, context) -> str`
-y corren sobre CTranslate2 (misma GPU que Whisper). Cada traductor sirve un par
-(origen → destino). Familias soportadas:
+All translators share the `translate(text, context) -> str` interface
+and run on CTranslate2 (same GPU as Whisper). Each translator serves a pair
+(source → target). Supported families:
 
-* Marian / Opus-MT (Helsinki-NLP): pequeños y muy rápidos. De un par (`en-es`) o
-  multilingües con etiqueta de destino al inicio (`>>spa<<`).
-* MADLAD-400 (Google, T5): multilingüe, prefijo de destino (`<2es>`).
+* Marian / Opus-MT (Helsinki-NLP): small and very fast. Single-pair (`en-es`) or
+  multilingual with a target tag at the start (`>>spa<<`).
+* MADLAD-400 (Google, T5): multilingual, target prefix (`<2es>`).
 """
 
 import threading
 from pathlib import Path
 from typing import Protocol
 
-from . import langs, modelusage
+from . import i18n, langs, modelusage
 from .gpu import enable_cuda_dlls
 from .glossary import Glossary
 from .textproc import match_shape, polish, preedit, split_sentences
 
-ANY = None  # pares: cualquier origen y destino del registro de idiomas
-_ITC = ("es", "pt", "fr", "it", "ca", "ro", "gl")  # lenguas romances de Opus-MT itc-itc
+ANY = None  # pairs: any source and target from the language registry
+_ITC = ("es", "pt", "fr", "it", "ca", "ro", "gl")  # Romance languages of Opus-MT itc-itc
 
-# nombre → (familia, repo, precisión, pares). La precisión se eligió midiendo con
-# tools/eval_translation.py: cuantizar Opus-big a int8 empeora la traducción.
-# repo «opus:…» es una publicación oficial de OPUS-MT que se convierte aquí (vt/opusmt.py);
-# también puede ser una carpeta local con un modelo CTranslate2.
+# name → (family, repo, precision, pairs). The precision was chosen by measuring with
+# tools/eval_translation.py: quantizing Opus-big to int8 makes the translation worse.
+# repo «opus:…» is an official OPUS-MT release that is converted here (vt/opusmt.py);
+# it can also be a local folder with a CTranslate2 model.
 MODELS = {
     "opus-base": ("marian", "michaelfeil/ct2fast-opus-mt-en-es", "float16", {("en", "es")}),
     "opus-big": ("marian", "ooeoeo/opus-mt-tc-big-en-es-ct2-float16", "float16", {("en", "es")}),
@@ -34,12 +34,12 @@ MODELS = {
     "madlad-3b": ("madlad", "Nextcloud-AI/madlad400-3b-mt-ct2-int8", "int8_float16", ANY),
 }
 
-# traductor de cada par (origen, destino), según tools/lab/langs_mt.py:
-# «big» para los perfiles de calidad, «base» para los ligeros. Un idioma sin ruta usa
-# FALLBACK, que traduce cualquier par.
+# translator for each (source, target) pair, per tools/lab/langs_mt.py:
+# «big» for the quality profiles, «base» for the light ones. A language without a route uses
+# FALLBACK, which translates any pair.
 ROUTES = {
     ("en", "es"): {"big": "opus-big", "base": "opus-base"},
-    ("pt", "es"): {"big": "opus-itc", "base": "opus-itc"},  # chrF 54.3, como MADLAD-3B (54.5) y 10× más rápido
+    ("pt", "es"): {"big": "opus-itc", "base": "opus-itc"},  # chrF 54.3, like MADLAD-3B (54.5) and 10× faster
     ("es", "pt"): {"big": "opus-itc", "base": "opus-itc"},
     ("en", "pt"): {"big": "opus-big-en-pt", "base": "opus-big-en-pt"},
     ("es", "en"): {"big": "opus-roa-en", "base": "opus-roa-en"},
@@ -47,8 +47,8 @@ ROUTES = {
     ("it", "es"): {"big": "opus-itc", "base": "opus-itc"},
     ("it", "pt"): {"big": "opus-itc", "base": "opus-itc"},
     ("it", "en"): {"big": "opus-roa-en", "base": "opus-roa-en"},
-    # japonés y coreano: MADLAD-400 3B gana por 8-10 chrF a todo Opus-MT medido (el multilingüe
-    # tc-bible mul-spa no traduce coreano: lo devuelve en coreano)
+    # Japanese and Korean: MADLAD-400 3B beats by 8-10 chrF all Opus-MT measured (the multilingual
+    # tc-bible mul-spa doesn't translate Korean: it returns it in Korean)
     ("ja", "es"): {"big": "madlad-3b", "base": "madlad-3b"},
     ("ja", "pt"): {"big": "madlad-3b", "base": "madlad-3b"},
     ("ja", "en"): {"big": "madlad-3b", "base": "madlad-3b"},
@@ -59,12 +59,12 @@ ROUTES = {
 FALLBACK = "madlad-3b"  # Apache-2.0
 
 
-_FILES = ["*.json", "*.bin", "*.spm", "*.model", "*.txt"]  # lo que usa CTranslate2 de cada repo
+_FILES = ["*.json", "*.bin", "*.spm", "*.model", "*.txt"]  # what CTranslate2 uses from each repo
 
 
 def model_dir(repo: str, download: bool = True) -> Path | None:
-    """Carpeta del modelo: una publicación de OPUS-MT convertida aquí («opus:…»), una carpeta local o un
-    repo de Hugging Face. download=False solo mira si ya está (None si falta)."""
+    """Model folder: an OPUS-MT release converted here («opus:…»), a local folder or a
+    Hugging Face repo. download=False only checks whether it is already there (None if missing)."""
     if repo.startswith("opus:"):
         from .opusmt import ensure, models_dir
         if download:
@@ -76,15 +76,15 @@ def model_dir(repo: str, download: bool = True) -> Path | None:
     from huggingface_hub import snapshot_download
     try:
         return Path(snapshot_download(repo, allow_patterns=_FILES, local_files_only=not download))
-    except Exception:  # noqa: BLE001 — sin descargar: no está en la caché
+    except Exception:  # noqa: BLE001 — not downloaded: it isn't in the cache
         if download:
             raise
         return None
 
 
 def supports(model: str, src: str, tgt: str) -> bool:
-    # un repo que no está en MODELS (--translator) se toma como Marian inglés → español; una
-    # carpeta local (labs) puede ser de cualquier par
+    # a repo that isn't in MODELS (--translator) is taken as Marian English → Spanish; a
+    # local folder (labs) may be of any pair
     if model not in MODELS and Path(model).is_dir():
         return True
     pairs = MODELS[model][3] if model in MODELS else {("en", langs.target())}
@@ -92,7 +92,7 @@ def supports(model: str, src: str, tgt: str) -> bool:
 
 
 def route(src: str, tier: str = "big", tgt: str | None = None) -> str:
-    """Traductor para un par de idiomas (destino: el elegido en Ajustes)."""
+    """Translator for a language pair (target: the one chosen in Settings)."""
     tgt = tgt or langs.target()
     name = ROUTES.get((src, tgt), {}).get(tier) or FALLBACK
     return name if supports(name, src, tgt) else FALLBACK
@@ -121,7 +121,7 @@ class NullTranslator:
 
 
 class CT2Translator:
-    """Traductor seq2seq sobre CTranslate2."""
+    """Seq2seq translator on CTranslate2."""
 
     def __init__(self, model: str = "opus-big", device: str = "cuda",
                  compute_type: str | None = None, beam_size: int = 4, src: str = "en", tgt: str | None = None):
@@ -130,7 +130,7 @@ class CT2Translator:
 
         family, repo, default_ct, _ = MODELS.get(model, ("marian", model, "float16", ANY))
         if not supports(model, src, tgt):
-            raise ValueError(f"el traductor {model} no traduce {src}→{tgt}")
+            raise ValueError(i18n.t("the {model} translator doesn't translate {pair}", model=model, pair=f"{src}→{tgt}"))
         compute_type = compute_type or default_ct
         self.name = model
         self.repo = repo
@@ -145,7 +145,7 @@ class CT2Translator:
             import sentencepiece as spm
             self._src = spm.SentencePieceProcessor(model_file=str(path / "source.spm"))
             self._tgt = spm.SentencePieceProcessor(model_file=str(path / "target.spm"))
-            # multilingüe: la oración empieza con la etiqueta del destino (>>spa<<)
+            # multilingual: the sentence starts with the target tag (>>spa<<)
             vocab = path / "shared_vocabulary.json"
             self._vocab = vocab.read_text(encoding="utf-8") if vocab.exists() else ""
             self.set_pair(src, self.tgt.code)
@@ -153,17 +153,17 @@ class CT2Translator:
             import sentencepiece as spm
             self._src = self._tgt = spm.SentencePieceProcessor(model_file=str(path / "spiece.model"))
         else:
-            raise ValueError(f"familia desconocida: {family}")
+            raise ValueError(f"unknown family: {family}")
 
     def set_pair(self, src: str, tgt: str):
-        """Mismo modelo, otro par (opus-itc traduce pt→es y es→pt): reglas de texto y
-        etiqueta de destino de los Marian multilingües."""
+        """Same model, another pair (opus-itc translates pt→es and es→pt): text rules and
+        target tag of the multilingual Marians."""
         self.src, self.tgt = langs.get(src), langs.get(tgt)
         if self.family == "marian":
             tag = f">>{self.tgt.iso3}<<"
             self._tag = [tag] if f'"{tag}"' in self._vocab else []
 
-    # reposo: los pesos pasan a la RAM y vuelven en ~1 s (ver vt/resources.py)
+    # idle: the weights move to RAM and come back in ~1 s (see vt/resources.py)
     def load(self):
         if not self.model.model_is_loaded:
             self.model.load_model()
@@ -172,7 +172,7 @@ class CT2Translator:
         if self.model.model_is_loaded:
             self.model.unload_model(to_cpu=True)
 
-    # ----------------------------------------------------------- tokenización
+    # ----------------------------------------------------------- tokenization
     def _encode(self, text: str) -> list[str]:
         if self.family == "marian":
             return self._tag + self._src.encode(text, out_type=str) + ["</s>"]
@@ -181,7 +181,7 @@ class CT2Translator:
     def _decode(self, tokens: list[str]) -> str:
         return self._tgt.decode(tokens)
 
-    # ------------------------------------------------------------- traducción
+    # ------------------------------------------------------------- translation
     def translate_batch(self, texts: list[str]) -> list[str]:
         if not texts:
             return []
@@ -194,9 +194,9 @@ class CT2Translator:
         return [self._decode(r.hypotheses[0]) for r in res]
 
     def score(self, sources: list[str], targets: list[str]) -> list[float] | None:
-        """Qué tan probable le parece al modelo cada traducción para su original (log-probabilidad media por token):
-        cuanto más alta, más fiel. Lo usa vt/fit.py para elegir, entre versiones más cortas, la que conserva el
-        sentido."""
+        """How likely the model finds each translation for its original (mean log-probability per token):
+        the higher, the more faithful. vt/fit.py uses it to choose, among shorter versions, the one that keeps the
+        meaning."""
         if not sources:
             return None
         src = [self._encode(s) for s in sources]
@@ -206,15 +206,15 @@ class CT2Translator:
         return [round(sum(r.log_probs) / max(1, len(r.log_probs)), 4) for r in res]
 
     def translate_many(self, texts: list[str], batch: int = 24, glossary=None) -> list[str | None]:
-        """Traduce varias frases; cada una se divide en oraciones y se re-arma."""
+        """Translates several sentences; each one is split into clauses and reassembled."""
         modelusage.mark(self.repo)
         sents, owner = [], []
         for i, t in enumerate(texts):
             for s in split_sentences(t or "", self.src.code):
                 sents.append(s)
                 owner.append(i)
-        # glosario propio (vt/glossary.py): los términos pasan como marcadores intactos
-        # el de la biblioteca del video (cada biblioteca tiene el suyo)
+        # own glossary (vt/glossary.py): terms pass through as intact placeholders
+        # that of the video's library (each library has its own)
         gl = glossary if glossary is not None else getattr(self, "glossary", None)
         guarded = [gl.protect(preedit(s, self.src.code)) if gl else (preedit(s, self.src.code), []) for s in sents]
         outs: list[str] = []
@@ -231,7 +231,7 @@ class CT2Translator:
 
 def load_translator(name: str, device: str = "cuda", compute_type: str | None = None,
                     src: str = "en", tgt: str | None = None) -> Translator:
-    """compute_type: None = el del modelo; en CPU, int8 (float16 no corre en CPU)."""
+    """compute_type: None = the model's; on CPU, int8 (float16 doesn't run on CPU)."""
     if name in ("", "none"):
         return NullTranslator()
     if device == "cpu" and compute_type in (None, "float16", "int8_float16"):
@@ -240,14 +240,14 @@ def load_translator(name: str, device: str = "cuda", compute_type: str | None = 
 
 
 class Translators:
-    """Un traductor por idioma de origen, creado la primera vez que se necesita.
+    """One translator per source language, created the first time it is needed.
 
-    Solo uno ocupa la GPU a la vez: al pasar a otro idioma, el anterior va a la RAM
-    (vuelve en ~1 s), así la memoria medida en los perfiles no crece con los idiomas.
-    `load`/`unload` son los de vt/resources.py (reposo). Se usa desde el hilo de la GPU.
+    Only one occupies the GPU at a time: when switching to another language, the previous one goes to RAM
+    (back in ~1 s), so the memory measured in the profiles doesn't grow with the languages.
+    `load`/`unload` are those of vt/resources.py (idle). Used from the GPU thread.
 
-    tier: «big» o «base» (de ROUTES). force: un modelo para todos los idiomas que traduce
-    (--translator); «none» no traduce.
+    tier: «big» or «base» (from ROUTES). force: one model for all the languages it translates
+    (--translator); «none» doesn't translate.
     """
 
     def __init__(self, tier: str = "big", device: str = "cuda", compute_type: str | None = None,
@@ -255,18 +255,18 @@ class Translators:
         self.tier, self.device, self.compute_type, self.force, self._tgt = tier, device, compute_type, force, tgt
         self._by_lang: dict[str, Translator] = {}
         self._active: str | None = None
-        self._ready: set[str] = set()  # modelos ya descargados
+        self._ready: set[str] = set()  # models already downloaded
         self._lock = threading.RLock()
         self._sleeping = False
 
     @property
     def tgt(self) -> str:
-        """Destino: el fijado al crearlo o, si no, el elegido en Ajustes en este momento."""
+        """Target: the one fixed on creation or, if none, the one chosen in Settings at this moment."""
         return self._tgt or langs.target()
 
     @property
     def name(self) -> str:
-        """El del inglés (compatibilidad: estado e información del servidor)."""
+        """The English one (compatibility: server status and information)."""
         return self.name_for("en")
 
     def name_for(self, src: str) -> str:
@@ -277,8 +277,8 @@ class Translators:
         return route(src, self.tier, self.tgt)
 
     def prepare(self, src: str):
-        """Descarga (o convierte) el traductor de un idioma, si falta. Fuera del hilo de la
-        GPU: bajar ~0.8-1.4 GB no puede frenar el reconocimiento ni la voz de otro video."""
+        """Downloads (or converts) a language's translator, if missing. Off the GPU
+        thread: downloading ~0.8-1.4 GB can't slow down the recognition or voice of another video."""
         name = self.name_for(src)
         if name in self._ready or name == "none" or name not in MODELS:
             return
@@ -286,7 +286,7 @@ class Translators:
         self._ready.add(name)
 
     def ready(self, src: str) -> bool:
-        """¿Está descargado el traductor de este idioma? (sin descargar nada)"""
+        """Is this language's translator downloaded? (without downloading anything)"""
         name = self.name_for(src)
         if name in self._ready or name in self._by_lang or name == "none" or name not in MODELS:
             return True
@@ -300,12 +300,12 @@ class Translators:
             name = self.name_for(src)
             t = self._by_lang.get(name)
             if t is None:
-                # los modelos que sirven a varios idiomas se comparten (opus-itc, madlad)
+                # models that serve several languages are shared (opus-itc, madlad)
                 t = load_translator(name, self.device, self.compute_type, src=src, tgt=self.tgt)
                 self._by_lang[name] = t
                 self._ready.add(name)
             if isinstance(t, CT2Translator):
-                t.set_pair(src, self.tgt)  # mismo modelo, otro par
+                t.set_pair(src, self.tgt)  # same model, another pair
             if self._active != name:
                 if self._active in self._by_lang:
                     self._by_lang[self._active].unload()

@@ -1,25 +1,27 @@
-"""Rearmar library.json con lo que hay en la carpeta de la biblioteca (cuando library.json y su .bak están dañados).
+"""Rebuild library.json with what's in the library's folder (when library.json and its .bak are damaged).
 
-Fuentes, de la más completa a la menos:
-  youtube/<id>.json        lo que guardó yt-dlp: título, canal, categorías, duración, miniatura, video y audio
-  library/lk_<huella>.json un enlace compartido (vt/links.py): título, enlace, duración, video, audio, miniatura
-  library/<video>.<ext>    un archivo importado del equipo o una grabación: su copia y su miniatura (<video>.jpg)
-  transcripts/<video>.json idioma, modo, si tiene resumen, el título (name) y la duración (lo ya revisado);
-                           un video con transcripción pero sin archivo vuelve igual (sin `media`, como uno liberado)
-  audio/<video>/fondo.m4a  el fondo sin la voz original (vt/separation.py)
+Sources, from most complete to least:
+  youtube/<id>.json        what yt-dlp saved: title, channel, categories, duration, thumbnail, video and audio
+  library/lk_<hash>.json a shared link (vt/links.py): title, link, duration, video, audio, thumbnail
+  library/<video>.<ext>    a file imported from the computer or a recording: its copy and thumbnail (<video>.jpg)
+  transcripts/<video>.json language, mode, whether it has a summary, the title (name) and the duration (what was
+                           already reviewed); a video with a transcript but no file comes back anyway (without
+                           `media`, like a freed one)
+  audio/<video>/fondo.m4a  the background without the original voice (vt/separation.py)
 
-No se recupera (solo estaba en library.json): las colecciones propias y las playlists importadas, el nombre puesto a
-mano, el título de un archivo importado (queda el de la transcripción o su id), el punto de reproducción y la
-descripción corta (el agente la vuelve a escribir al abrir el video). Las categorías elegidas a mano tampoco.
+Not recovered (it was only in library.json): your own collections and imported playlists, the name set by hand,
+the title of an imported file (the transcript's or its id stays), the playback point and the short description
+(the agent writes it again when the video is opened). Nor the categories chosen by hand.
 """
 
 import re
 from pathlib import Path
 
 from . import jsonio
+from .separation import FILE
 
-_SAFE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")  # como vt/store.py
-_MEDIA = ("mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",  # video primero
+_SAFE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")  # like vt/store.py
+_MEDIA = ("mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",  # video first
           "mp3", "m4a", "wav", "ogg", "opus", "flac", "aac")
 _AUDIO = {"mp3", "m4a", "wav", "ogg", "opus", "flac", "aac"}
 
@@ -45,7 +47,7 @@ def _put(v: dict, **kw):
             v[k] = x
 
 
-_ODD = (ValueError, TypeError, KeyError, AttributeError, OSError)  # datos raros en un archivo (JSON válido)
+_ODD = (ValueError, TypeError, KeyError, AttributeError, OSError)  # odd data in a file (valid JSON)
 
 
 def _num(x, default: float = 0.0) -> float:
@@ -60,8 +62,8 @@ def _str(x) -> str:
 
 
 def rebuild(root: Path) -> dict:
-    """{"videos": {...}, "collections": []} con cada video que se encuentra en la carpeta. Un archivo con datos
-    raros se salta (ese video), nunca impide rearmar el resto ni arrancar."""
+    """{"videos": {...}, "collections": []} with every video found in the folder. A file with odd
+    data is skipped (that video); it never prevents rebuilding the rest or starting up."""
     root = Path(root)
     videos: dict[str, dict] = {}
 
@@ -69,12 +71,12 @@ def rebuild(root: Path) -> dict:
         return videos.setdefault(vid, {"id": vid, "source": source, "added": when, "opened": when, "position": 0})
 
     yt, lib, tr = root / "youtube", root / "library", root / "transcripts"
-    for m in sorted(yt.glob("*.json")) if yt.is_dir() else ():  # YouTube: lo descargado
+    for m in sorted(yt.glob("*.json")) if yt.is_dir() else ():  # YouTube: what was downloaded
         try:
             _youtube(entry, yt, m)
         except _ODD:
             continue
-    if lib.is_dir():  # library/: enlaces compartidos y archivos del equipo (también grabaciones)
+    if lib.is_dir():  # library/: shared links and files from the computer (also recordings)
         by_stem: dict[str, list[Path]] = {}
         for f in lib.iterdir():
             if f.is_file():
@@ -84,14 +86,14 @@ def rebuild(root: Path) -> dict:
                 _local(entry, stem, files)
             except _ODD:
                 continue
-    for f in sorted(tr.glob("*.json")) if tr.is_dir() else ():  # idioma y modo de todos; videos sin archivo
+    for f in sorted(tr.glob("*.json")) if tr.is_dir() else ():  # all: language and mode; videos without a file
         try:
             _transcript(entry, videos, f)
         except _ODD:
             continue
-    for vid, v in videos.items():  # fondo sin la voz original
-        if (root / "audio" / vid / "fondo.m4a").exists():
-            v["bg"] = f"/audio/{vid}/fondo.m4a"
+    for vid, v in videos.items():  # background without the original voice
+        if (root / "audio" / vid / FILE).exists():
+            v["bg"] = f"/audio/{vid}/{FILE}"
     return {"videos": videos, "collections": []}
 
 

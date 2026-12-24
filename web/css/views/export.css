@@ -1,9 +1,9 @@
 /* =====================================================================
-   Exportar (web/js/library.js › openExport): arriba, qué se exporta (miniatura y título); abajo, tres tarjetas
-   —Video, Audio, Subtítulos y Texto— como filas alineadas: el nombre y su formato en una columna fija, sus opciones
-   y, a la derecha, la calidad o el formato cuando hay algo elegido (elegido 2026-11-14: las tarjetas en grilla quedaban
-   desparejas). Cada opción es una casilla (name=kind) con aspecto de opción:
-   la tarjeta se enciende sola cuando tiene alguna elegida. Elegido 2026-11-14.
+   Export (web/js/library.js › openExport): on top, what is exported (thumbnail and title); below, three cards
+   —Video, Audio, Subtitles and Text— as aligned rows: the name and its format in a fixed column, its options
+   and, on the right, the quality or the format when something is chosen (chosen 2026-11-14: the cards in a grid looked
+   uneven). Each option is a checkbox (name=kind) that looks like an option:
+   the card lights up on its own when it has one chosen. Chosen 2026-11-14.
    ===================================================================== */
 .dlg.export-dlg { width: min(800px, calc(100vw - 32px)); }
 .ex-head { display: flex; align-items: center; gap: var(--s4); min-width: 0; }
@@ -18,11 +18,11 @@
 .ex-tile { display: grid; grid-template-columns: 168px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s4);
   min-height: 56px; min-width: 0; padding: 10px var(--s3) 10px var(--s4); border-radius: var(--r-md);
   background: var(--surface-2); transition: background-color .18s; }
-/* con alguna opción elegida: el tono de selección del color de énfasis (nunca un gris) */
+/* with an option chosen: the accent color's selection tone (never a gray) */
 .ex-tile:has(input:checked) { background: color-mix(in srgb, var(--accent) 8%, var(--surface-2)); }
 .ex-tile-head { display: flex; align-items: center; gap: var(--s2); font: 800 var(--fs-body)/1.2 var(--font); }
 .ex-tile-head svg { width: 18px; height: 18px; }
-/* el formato que sale, junto al nombre */
+/* the output format, next to the name */
 .ex-tile-head .ex-fmt { margin-left: 2px; }
 .ex-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ex-chip { position: relative; display: inline-flex; cursor: pointer; }
@@ -51,13 +51,13 @@
   .ex-opt { justify-content: flex-start; }
   .ex-thumb { width: 84px; }
 }
-/* las opciones de calidad y formato, en una fila compacta dentro de la tarjeta (no en lista) */
+/* the quality and format options, in a compact row inside the card (not as a list) */
 .ex-opt .segs { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 0; }
 .ex-opt .seg { height: 28px; padding: 0 10px; font-size: var(--fs-xs); }
-/* la calidad o el formato elegidos: el tono de selección del énfasis, nunca un gris más claro */
+/* the chosen quality or format: the accent's selection tone, never a lighter gray */
 .export-dlg .ex-row .seg.on, .export-dlg .ex-opt .seg.on { background: color-mix(in srgb, var(--accent) 32%, var(--bg)); color: var(--fg); box-shadow: none; }
 [data-theme="light"] .export-dlg .ex-row .seg.on, [data-theme="light"] .export-dlg .ex-opt .seg.on { background: color-mix(in srgb, var(--accent) 30%, #fff); }
-/* los nombres en un solo renglón */
+/* the names on a single line */
 .ex-chip span { white-space: nowrap; }
-/* con el formato de audio a la vista a la derecha, no se repite junto al nombre */
+/* with the audio format in view on the right, it isn't repeated next to the name */
 .ex-tile:has(.ex-opt:not([hidden])) .audio-fmt { display: none; }

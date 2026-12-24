@@ -1,9 +1,9 @@
 /* =====================================================================
-   Capas sobre la página (todas con el mismo fondo, radio y sombra)
-   .popover     panel bajo un botón (Cola, bibliotecas, Guardar en…)
-   .menu        menú contextual (web/js/contextmenu.js)
-   .dlg         diálogo modal (<dialog>): h3, .dlg-sub, .dlg-note, .opts, .dlg-field, .dlg-row, .dlg-actions
-   .toast       aviso abajo al centro; data-kind = error | ok | warn
+   Layers over the page (all with the same background, radius and shadow)
+   .popover     panel under a button (Queue, libraries, Save to…)
+   .menu        context menu (web/js/contextmenu.js)
+   .dlg         modal dialog (<dialog>): h3, .dlg-sub, .dlg-note, .opts, .dlg-field, .dlg-row, .dlg-actions
+   .toast       notice at bottom center; data-kind = error | ok | warn
    ===================================================================== */
 
 .popover {
@@ -18,7 +18,7 @@
 .popover li label:hover { background: var(--surface-2); }
 .popover .inline-form { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 
-/* ----------------------------------------------------------- menú contextual */
+/* ----------------------------------------------------------- context menu */
 .menu {
   position: fixed; z-index: 70; min-width: 220px; max-width: 300px; padding: 6px;
   border-radius: var(--r-md); background: var(--raised); box-shadow: var(--menu-shadow);
@@ -42,21 +42,21 @@
 .menu-item[disabled] { color: var(--fg-faint); pointer-events: none; }
 .menu-sep { height: 1px; margin: 6px 4px; background: var(--line); }
 
-/* ------------------------------------------------------------- diálogo */
+/* ------------------------------------------------------------- dialog */
 .dlg {
   width: min(460px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--r-lg);
   background: var(--raised); color: var(--fg); box-shadow: var(--menu-shadow);
 }
 .dlg.wide { width: min(640px, calc(100vw - 32px)); }
-/* en oscuro, el mismo tono de los paneles y la barra lateral (no un gris más claro encima) */
+/* in dark, the same tone as the panels and the sidebar (not a lighter gray on top) */
 [data-theme="dark"] .dlg { background: var(--surface); }
 .dlg::backdrop { background: var(--backdrop); }
-/* al abrir: aparece suave con una escala mínima, como los menús; el fondo se oscurece de a poco */
+/* on open: it appears softly with a minimal scale, like the menus; the background darkens gradually */
 .dlg[open] { animation: dlg-in .18s var(--ease); }
 .dlg[open]::backdrop { animation: dlg-fade .18s var(--ease); }
 @keyframes dlg-in { from { opacity: 0; transform: scale(.97); } }
 @keyframes dlg-fade { from { opacity: 0; } }
-/* solo el form del diálogo: no los que lleva adentro (el panel del agente en la vista previa) */
+/* only the dialog's form: not the ones inside it (the agent's panel in the preview) */
 .dlg > form { display: grid; gap: var(--s4); padding: var(--s6); }
 .dlg h3 { font: 800 var(--fs-xl)/1.2 var(--font); overflow-wrap: anywhere; }
 .dlg-sub, .dlg-note { margin: 0; font: 500 var(--fs-sm)/1.5 var(--font); color: var(--fg-muted); }
@@ -68,7 +68,7 @@
 }
 .dlg .opts label:hover { background: var(--surface-3); }
 .dlg .opts small { font: 600 var(--fs-xs)/1 var(--font); color: var(--fg-muted); }
-/* campo con su nombre arriba */
+/* field with its name above */
 .dlg-row { display: grid; gap: var(--s2); }
 .dlg-row > .label, .dlg-field > .label { font: 700 var(--fs-sm)/1.2 var(--font); color: var(--fg-muted); }
 .dlg-row .input { width: 100%; }
@@ -76,14 +76,14 @@
 #export-dest-folder { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dlg-field { display: grid; gap: var(--s2); }
 .dlg-field .select { width: 100%; }
-/* fila de texto + acción (resumen y «Subir CSV») */
+/* row of text + action (summary and «Upload CSV») */
 .dlg-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s1); }
 
-/* --------------------------------------------------------------- aviso */
+/* --------------------------------------------------------------- toast */
 .toast {
   position: fixed; left: 50%; bottom: var(--s6); transform: translateX(-50%); z-index: 80;
-  /* max-content: centrado con left 50 %, sin esto el ancho se queda en la mitad de la pantalla */
+  /* max-content: centered with left 50%, without this the width stays at half of the screen */
   display: flex; align-items: center; gap: var(--s3); width: max-content; max-width: min(620px, calc(100vw - 32px));
   padding: var(--s3) var(--s4);
   border-radius: var(--r-md); background: var(--raised); color: var(--fg); box-shadow: var(--menu-shadow);
@@ -92,14 +92,14 @@
 .toast::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .toast[data-kind="ok"]::before { background: var(--ok); }
 .toast[data-kind="warn"]::before { background: var(--warn); }
-/* sube suave al aparecer y se desvanece al irse (web/js/app.js · hideToast) */
+/* rises softly when it appears and fades out when it leaves (web/js/app.js · hideToast) */
 .toast:not([hidden]) { animation: toast-in .22s var(--ease); }
 .toast.out { animation: toast-out .18s var(--ease) forwards; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 6px); } }
 @media (prefers-reduced-motion: reduce) { .dlg[open], .dlg[open]::backdrop, .toast:not([hidden]), .toast.out { animation: none; } }
 
-/* opciones de una lista desplegable: con su distintivo, se desplaza si es larga */
+/* options of a dropdown list: with its badge, it scrolls if it is long */
 .menu { overflow-y: auto; }
 .dd-menu { max-width: 420px; }
 .menu-gap { flex: none; width: 0; }
@@ -107,6 +107,6 @@
 .menu-item.current { background: var(--surface-2); }
 .menu-item > svg:last-child:not(:first-child) { color: var(--accent); }
 
-/* aviso con acción («Deshacer») */
+/* toast with an action («Undo») */
 .toast .toast-text { flex: 1; min-width: 0; }
 .toast .toast-act { flex: none; margin-left: var(--s2); }

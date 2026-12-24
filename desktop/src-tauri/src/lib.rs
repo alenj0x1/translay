@@ -2,13 +2,14 @@
 //! - First launch: the bundled setup page (ui/) installs Python, the server and the voice engine (runtime.rs).
 //! - Every launch: starts the local server hidden (server.rs) and opens its page in the window.
 //! - Custom title bar in both pages (the Windows one takes the system accent color instead of the theme's),
-//!   with Windows 11 snap layouts on its maximize button (`snap_layouts`), tray icon when "Al cerrar la ventana" keeps Translay running (until the queue is empty), single instance.
+//!   with Windows 11 snap layouts on its maximize button (`snap_layouts`), tray icon when "When the window is closed" keeps Translay running (until the queue is empty), single instance.
 //! - Tells about new versions and opens their download in the browser (updates.rs).
 //! - Live subtitles over any window: a click-through strip with the translation of what the computer plays (live.rs).
 
 mod live;
 mod runtime;
 mod server;
+mod text;
 mod updates;
 
 use runtime::{Paths, Settings};
@@ -106,7 +107,7 @@ fn open_app(app: AppHandle, server: State<'_, Server>) {
     server.release(&app);
 }
 
-/// «Ver la bienvenida» (Ajustes › App de escritorio): the window goes back to the bundled page, which opens the
+/// «View the welcome» (Settings › Desktop app): the window goes back to the bundled page, which opens the
 /// first-run wizard over what is already installed. The server keeps running; when the wizard ends, `open_app`
 /// brings Translay back and its page applies what was changed (`take_welcome`).
 #[tauri::command]
@@ -123,7 +124,7 @@ fn show_welcome(app: AppHandle) {
 #[tauri::command]
 fn set_welcome(state: State<'_, AppState>, choices: Value) -> Result<(), String> {
     if !choices.is_object() || choices.to_string().len() > 8192 {
-        return Err("Elecciones no válidas".into());
+        return Err("invalid choices".into());
     }
     let mut settings = state.settings.lock().unwrap();
     settings.welcome = Some(choices);
@@ -140,7 +141,7 @@ fn take_welcome(state: State<'_, AppState>) -> Result<Value, String> {
     Ok(choices)
 }
 
-/// This computer's address on the local network (the wizard's «Desde el celular» step shows it). A UDP socket
+/// This computer's address on the local network (the wizard's «From your phone» step shows it). A UDP socket
 /// "connected" to a public address only picks the route: nothing is sent.
 #[tauri::command]
 fn lan_ip() -> Option<String> {
@@ -155,13 +156,13 @@ fn lan_ip() -> Option<String> {
 async fn pick_folder(app: AppHandle) -> Option<String> {
     app.dialog()
         .file()
-        .set_title("Dónde guardar tu biblioteca")
+        .set_title(text::t("Where to keep your library"))
         .blocking_pick_folder()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().to_string())
 }
 
-/// Desktop details for Translay's Preferences (App de escritorio).
+/// Desktop details for Translay's Preferences (Desktop app).
 #[tauri::command]
 fn desktop_info(app: AppHandle, state: State<'_, AppState>) -> Value {
     let settings = state.settings();
@@ -197,18 +198,18 @@ async fn change_data_dir(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 fn open_folder(app: AppHandle, state: State<'_, AppState>, which: String) -> Result<(), String> {
     let path = match which.as_str() {
-        "data" => state.settings().data_dir.ok_or("Sin carpeta de datos")?,
+        "data" => state.settings().data_dir.ok_or("no data folder")?,
         "logs" => {
             let logs = state.paths.logs();
             std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
             logs
         }
-        _ => return Err("Carpeta desconocida".into()),
+        _ => return Err("unknown folder".into()),
     };
     app.opener().open_path(path.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// "Al cerrar la ventana": true keeps Translay (and its queue) running in the tray.
+/// "When the window is closed": true keeps Translay (and its queue) running in the tray.
 #[tauri::command]
 fn set_close_to_tray(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
     {
@@ -255,11 +256,11 @@ fn quit(app: &AppHandle) {
     app.exit(0);
 }
 
-/// Translay's page reports its theme (Ajustes › Apariencia) so the next launch opens in it.
+/// Translay's page reports its theme (Settings › Appearance) so the next launch opens in it.
 #[tauri::command]
 fn set_theme(app: AppHandle, state: State<'_, AppState>, theme: String) -> Result<(), String> {
     if theme != "light" && theme != "dark" {
-        return Err("Tema desconocido".into());
+        return Err("unknown theme".into());
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_background_color(Some(theme_background(&theme)));
@@ -272,15 +273,15 @@ fn set_theme(app: AppHandle, state: State<'_, AppState>, theme: String) -> Resul
     Ok(())
 }
 
-/// Translay's page reports its accent color, background scene and language (Ajustes › Apariencia and Idioma),
+/// Translay's page reports its accent color, background scene and language (Settings › Appearance and Language),
 /// so the startup screen of the next launch uses them. Unknown values are ignored, not stored.
 #[tauri::command]
-fn set_look(state: State<'_, AppState>, accent: String, scene: String, lang: String) -> Result<(), String> {
+fn set_look(app: AppHandle, state: State<'_, AppState>, accent: String, scene: String, lang: String) -> Result<(), String> {
     let accent_ok = accent == "none" || (accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit()));
-    // scene names are words in Spanish («arañas y perro»): letters, spaces and dashes
+    // scene names are words («spiders and dog»): letters, spaces and dashes
     let scene_ok = !scene.is_empty() && scene.chars().count() <= 32 && scene.chars().all(|c| c.is_alphanumeric() || c == ' ' || c == '_' || c == '-');
     if !accent_ok || !scene_ok || !["es", "en", "pt"].contains(&lang.as_str()) {
-        return Err("Apariencia desconocida".into());
+        return Err("unknown look".into());
     }
     let mut settings = state.settings.lock().unwrap();
     let next = (Some(accent), Some(scene), Some(lang));
@@ -288,7 +289,24 @@ fn set_look(state: State<'_, AppState>, accent: String, scene: String, lang: Str
         (settings.accent, settings.scene, settings.lang) = next;
         settings.save(&state.paths)?;
     }
+    use_lang(&app, settings.lang.as_deref());
     Ok(())
+}
+
+/// The setup page's language (the first-run wizard's choice, before Translay has a page of its own).
+#[tauri::command]
+fn set_lang(app: AppHandle, lang: String) {
+    use_lang(&app, Some(&lang));
+}
+
+/// Language of the app's own texts; the tray menu changes at once.
+fn use_lang(app: &AppHandle, lang: Option<&str>) {
+    if !text::set(lang) {
+        return;
+    }
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY_ID), tray_menu(app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
 }
 
 /// Window background before the page paints (web/css/tokens.css: --bg).
@@ -298,7 +316,7 @@ fn theme_background(theme: &str) -> tauri::window::Color {
 
 /// The main window, created here (not in tauri.conf.json) so it opens with the saved look: the setup page
 /// reads `window.__TRANSLAY_THEME__` and `window.__TRANSLAY_LOOK__` (accent, scene, language) before its first paint.
-fn create_window(app: &tauri::App, settings: &Settings) -> tauri::Result<()> {
+fn create_window(app: &tauri::App, settings: &Settings, base: &std::path::Path) -> tauri::Result<()> {
     let theme = settings.theme.as_deref();
     let look = serde_json::json!({ "accent": settings.accent, "scene": settings.scene, "lang": settings.lang });
     let mut script = format!("window.__TRANSLAY_LOOK__ = {look};");
@@ -306,6 +324,7 @@ fn create_window(app: &tauri::App, settings: &Settings) -> tauri::Result<()> {
         script += &format!("window.__TRANSLAY_THEME__ = {};", serde_json::to_string(t).unwrap());
     }
     let mut builder = tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::App("index.html".into()))
+        .data_directory(base.to_path_buf())
         .title("Translay")
         .inner_size(1320.0, 840.0)
         .min_inner_size(960.0, 620.0)
@@ -319,7 +338,7 @@ fn create_window(app: &tauri::App, settings: &Settings) -> tauri::Result<()> {
 }
 
 /// Windows 11 snap layouts for the custom maximize button: the system only shows them over its own caption
-/// button, so the page asks for them (hovering or holding "Maximizar") and this opens them as Win+Z does.
+/// button, so the page asks for them (hovering or holding "Maximize") and this opens them as Win+Z does.
 /// Returns false where they do not exist (Windows 10), so the page stops asking.
 #[tauri::command]
 fn snap_layouts(app: AppHandle) -> bool {
@@ -383,8 +402,14 @@ fn show_main(app: &AppHandle) {
 
 const TRAY_ID: &str = "main";
 
-fn sync_tray(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
+fn tray_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
+    let show = MenuItem::with_id(app, "show", text::t("Open Translay"), true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", text::t("Quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&show, &quit_item])
+}
+
+fn sync_tray(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
     if !enabled {
         app.remove_tray_by_id(TRAY_ID);
@@ -393,9 +418,7 @@ fn sync_tray(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     if app.tray_by_id(TRAY_ID).is_some() {
         return Ok(());
     }
-    let show = MenuItem::with_id(app, "show", "Abrir Translay", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit_item])?;
+    let menu = tray_menu(app)?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("Translay")
         .menu(&menu)
@@ -429,8 +452,9 @@ pub fn run() {
         .setup(|app| {
             let paths = Paths::resolve(app)?;
             let settings = Settings::load(&paths);
+            text::set(settings.lang.as_deref());
             let tray = settings.close_to_tray;
-            create_window(app, &settings)?;
+            create_window(app, &settings, &paths.base)?;
             app.manage(AppState { paths, settings: Mutex::new(settings), quitting: AtomicBool::new(false), in_tray: AtomicBool::new(false) });
             sync_tray(app.handle(), tray)?;
             Ok(())
@@ -458,7 +482,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             status, install, profiles, prepare, reinstall, start, pick_folder, desktop_info, change_data_dir, open_folder, set_close_to_tray,
-            close_window, quit_app, quit_if_in_tray, server_tail, set_theme, set_look, snap_layouts,
+            close_window, quit_app, quit_if_in_tray, server_tail, set_theme, set_look, set_lang, snap_layouts,
             open_app, set_welcome, take_welcome, show_welcome, lan_ip,
             live::live_set, live::live_state, live::live_audio, live::live_grip, live::live_shown,
             updates::open_download, updates::set_auto_update

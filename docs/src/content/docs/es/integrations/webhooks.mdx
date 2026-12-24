@@ -21,7 +21,7 @@ Un webhook es una URL tuya a la que Translay manda un `POST` con JSON cada vez q
 
 Cada webhook tiene un secreto (`whsec_…`) que se crea con él y no cambia al editarlo. Cópialo con el botón **Secreto**: lo necesitas para verificar la firma. Si se filtra, quita el webhook y crea otro.
 
-Un webhook de una sola biblioteca recibe los eventos de esa biblioteca y también los generales, que no pertenecen a ninguna (`cola.pausa`, `cola.terminada`, `youtube.bloqueo`, …).
+Un webhook de una sola biblioteca recibe los eventos de esa biblioteca y también los generales, que no pertenecen a ninguna (`queue.paused`, `queue.finished`, `youtube.blocked`, …).
 
 ## Qué llega
 
@@ -29,11 +29,11 @@ Un webhook de una sola biblioteca recibe los eventos de esa biblioteca y tambié
 POST /tu-ruta HTTP/1.1
 Content-Type: application/json
 User-Agent: video-translator-webhooks/1
-X-VT-Event: video.procesado
+X-VT-Event: video.processed
 X-VT-Delivery: 3f9a1c2b4d5e
 X-VT-Signature: sha256=9c1e…
 
-{"event": "video.procesado", "time": 1730000000.0, "vault": "ciencia",
+{"event": "video.processed", "time": 1730000000.0, "vault": "science",
  "data": {"video": "yt_dQw4w9WgXcQ", "title": "…"}}
 ```
 
@@ -50,20 +50,24 @@ X-VT-Signature: sha256=9c1e…
 
 | Evento | Cuándo | `data` |
 | --- | --- | --- |
-| `video.procesado` | Un video quedó traducido y doblado. | `video`, `title` |
+| `video.processed` | Un video quedó traducido y doblado. | `video`, `title` |
 | `video.error` | Un video falló. | `video`, `title`, `error` |
-| `video.agregado` | Entraron videos a una biblioteca. | `videos`, `count` |
-| `exportacion.lista` | Una exportación se puede descargar. | `job`, `name`, `url`, `videos`, `kinds` |
-| `cola.terminada` | No queda nada por procesar. | (vacío) |
-| `youtube.bloqueo` | YouTube pidió verificación y las descargas se pausaron. | `until` |
+| `video.added` | Entraron videos a una biblioteca. | `videos`, `count` |
+| `export.ready` | Una exportación se puede descargar. | `job`, `name`, `url`, `videos`, `kinds` |
+| `queue.finished` | No queda nada por procesar. | (vacío) |
+| `youtube.blocked` | YouTube pidió verificación y las descargas se pausaron. | `until` |
 
 La lista completa, con todos los eventos, está en [Eventos](../../reference/events/). La API también la da en `GET /api/v1/events`.
 
-`url` en `exportacion.lista` es una ruta del servidor (empieza por `/`); para bajar el archivo, pídela con una [clave de API](../api/#autenticación).
+`url` en `export.ready` es una ruta del servidor (empieza por `/`); para bajar el archivo, pídela con una [clave de API](../api/#autenticación).
+
+### Webhooks creados antes de la 1.20
+
+Hasta la versión 1.19, los nombres de los eventos y algunos valores de `data` iban en español (`video.procesado`, `cola.terminada`). Un webhook que ya tenías los sigue recibiendo así, para que lo que conectaste no deje de funcionar. Para pasarlo a los nombres en inglés, edítalo y marca **Recibir los nombres de los eventos en inglés**; los nuevos ya nacen con ellos.
 
 ### Eventos agrupados
 
-`cola.cambio` y `descarga.progreso` pueden ocurrir varias veces por segundo. En lugar de mandar cada uno, Translay junta los de cada webhook y cada **5 segundos** manda solo el último.
+`queue.changed` y `download.progress` pueden ocurrir varias veces por segundo. En lugar de mandar cada uno, Translay junta los de cada webhook y cada **5 segundos** manda solo el último.
 
 ## Verificar la firma
 
@@ -145,10 +149,10 @@ Los reintentos y los avisos agrupados que aún no salieron viven en memoria: si 
 
 ## Probar un webhook
 
-El botón **Probar** de cada webhook manda al momento un evento `prueba`, con `vault` en `null` y estos datos:
+El botón **Probar** de cada webhook manda al momento un evento `test`, con `vault` en `null` y estos datos:
 
 ```json
-{"event": "prueba", "time": 1730000000.0, "vault": null, "data": {"mensaje": "Webhook de prueba desde el traductor"}}
+{"event": "test", "time": 1730000000.0, "vault": null, "data": {"message": "Webhook de prueba de Translay"}}
 ```
 
 Llega firmado igual que los demás, aunque el webhook esté pausado o no tenga marcado ningún evento de esa clase: sirve para comprobar la URL y la verificación de la firma.

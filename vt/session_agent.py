@@ -1,7 +1,7 @@
-"""El agente del video desde la pestaña: preguntas, dictado por micrófono y el contexto para
-otro agente.
+"""The video's agent from the tab: questions, microphone dictation and the context for
+another agent.
 
-Parte de Session (vt/session.py): sus métodos usan el estado de la sesión (self)."""
+Part of Session (vt/session.py): its methods use the session state (self)."""
 
 import asyncio
 import numpy as np
@@ -10,8 +10,8 @@ from pathlib import Path
 from . import i18n, jsonio, langs
 from .store import _SAFE_ID as _SAFE_VID
 
-DICTATE_BYTES = 4 * 1024 * 1024  # ~1 min de opus con holgura (llega en base64 por el WebSocket)
-DICTATE_S = 60                  # el dictado del chat del agente: hasta un minuto por vez
+DICTATE_BYTES = 4 * 1024 * 1024  # ~1 min of opus with room to spare (arrives as base64 over the WebSocket)
+DICTATE_S = 60                  # dictation in the agent chat: up to one minute at a time
 
 
 class AgentMixin:
@@ -20,7 +20,7 @@ class AgentMixin:
         return getattr(self.processor, "agent", None) if self.processor else None
 
     async def _agent_msg(self, m: dict):
-        """El agente del video (vt/agentsvc.py): abrir la conversación, preguntar, detener o borrarla."""
+        """The video's agent (vt/agentsvc.py): open the conversation, ask, stop or delete it."""
         vid = str(m.get("video", ""))
         v = self.vaults.of(vid) if _SAFE_VID.fullmatch(vid) else None
         if not v or not self.access.can_view(v.id):
@@ -47,8 +47,8 @@ class AgentMixin:
             await self.ws.send_json({"type": "agent_chat", "video": vid, **out})
 
     async def _dictate(self, vid: str, m: dict):
-        """Dictado en el chat del agente: el audio grabado en el navegador (base64, hasta DICTATE_S) se
-        transcribe con el mismo Whisper de Translay, en la cola de la GPU, en el idioma de destino."""
+        """Dictation in the agent chat: the audio recorded in the browser (base64, up to DICTATE_S) is
+        transcribed with Translay's own Whisper, in the GPU queue, in the target language."""
         import base64
         import tempfile
 
@@ -62,26 +62,26 @@ class AgentMixin:
         asr = self.st.asr
         if asr.name.endswith(".en"):
             return await reply(error=i18n.t(
-                "El dictado necesita un modelo de reconocimiento en {language}. Elige otro perfil en Ajustes › Rendimiento.",
+                "Dictation needs a recognition model for {language}. Pick another profile in Settings › Performance.",
                 language=langs.name(langs.target(), langs.ui())))
         try:
             raw = base64.b64decode(str(m.get("audio", "")), validate=True)
         except ValueError:
-            return await reply(error=i18n.t("No se pudo leer la grabación."))
+            return await reply(error=i18n.t("Couldn’t read the recording."))
         if not raw or len(raw) > DICTATE_BYTES:
-            return await reply(error=i18n.t("La grabación supera un minuto. Dicta en partes más cortas."))
+            return await reply(error=i18n.t("The recording is over a minute long. Dictate in shorter parts."))
         loop = asyncio.get_running_loop()
 
         def decode() -> np.ndarray:
             with tempfile.TemporaryDirectory() as d:
-                f = Path(d) / "dictado.webm"
+                f = Path(d) / "dictation.webm"
                 f.write_bytes(raw)
                 return decode_audio(f)[: DICTATE_S * SR]
 
         try:
             audio = await loop.run_in_executor(None, decode)
         except Exception:
-            return await reply(error=i18n.t("No se pudo leer la grabación."))
+            return await reply(error=i18n.t("Couldn’t read the recording."))
         if audio.size < SR // 4:
             return await reply()
         words = await loop.run_in_executor(self.gpu, self.res.run, ("asr",),
@@ -89,7 +89,7 @@ class AgentMixin:
         await reply(text="".join(w.text for w in words).strip())
 
     async def _agent_context(self, m: dict):
-        """«Copiar para un agente»: todo el video en Markdown (vt/videocontext.py), con hasta dónde se vio."""
+        """«Copy for an agent»: the whole video in Markdown (vt/videocontext.py), with how far it was watched."""
         vid = str(m.get("video", ""))
         v = self.vaults.of(vid) if _SAFE_VID.fullmatch(vid) else None
         if not v or not self.access.can_view(v.id):

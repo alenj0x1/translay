@@ -1,35 +1,35 @@
-"""Lab: ¿el doblaje cabe en su tiempo sin apurarse, sin estirarse y sin ruidos al final?
+"""Lab: does the dubbing fit in its time without rushing, without stretching and without noises at the end?
 
-Material real: frases de videos de una biblioteca (transcripción con traducción, personas y sus referencias de voz),
-dobladas de nuevo con el código del servidor (vt/dub.py › Dubber.synthesize) en cada variante. Se copian a
-data/labs/timed_dub/<variante>/ (las referencias también), así la biblioteca no se toca.
+Real material: sentences from videos of a library (transcript with translation, people and their voice references),
+dubbed again with the server's code (vt/dub.py › Dubber.synthesize) in each variant. They are copied to
+data/labs/timed_dub/<variant>/ (the references too), so the library is not touched.
 
-Variantes
-  fixed     la política anterior: se le pide al motor la duración de la frase original (+5 %), con un piso de
-            ~20 caracteres/s, siempre dentro del espacio hasta la frase siguiente.
-  natural   fase 1: el motor habla a su ritmo; si no cabe, hasta MAX_SPEEDUP más rápido y luego WSOLA.
-  fit       fase 3: «natural» con las traducciones acortadas por vt/fit.py (las que no cabían).
-  slow      «natural», y a la frase que le sobra tiempo se le pide al motor hasta SLOWDOWN más lenta (el doblaje
-            calla menos mientras la persona sigue hablando; estirarla después con WSOLA bajaba la naturalidad,
+Variants
+  fixed     the previous policy: the engine is asked for the original sentence's duration (+5 %), with a floor of
+            ~20 characters/s, always within the space up to the next sentence.
+  natural   phase 1: the engine speaks at its own pace; if it does not fit, up to MAX_SPEEDUP faster and then WSOLA.
+  fit       phase 3: «natural» with the translations shortened by vt/fit.py (those that did not fit).
+  slow      «natural», and for a sentence with spare time the engine is asked for up to SLOWDOWN slower (the dubbing
+            goes quiet less while the person keeps talking; stretching it afterwards with WSOLA lowered naturalness,
             tools/lab/slow_dub.py).
 
-Medidas (por frase; mediana o % por variante)
-  ritmo       aceleración respecto del ritmo natural de esa voz: natural ÷ duración final (1,00 = a su ritmo;
-              >1 apurada; <1 estirada). «natural» la estima el propio motor sin generar audio.
-  apuradas    % de frases con ritmo > 1,15 (se nota rápido)       estiradas   % con ritmo < 0,85 (se nota lento)
-  desborde    % de frases que siguen sonando más de 0,2 s después de que empieza la siguiente.
-  hueco       % de frases que terminan más de 0,5 s antes que la persona (el doblaje calla mientras ella habla).
-  cola        % de frases con ruido después de la última palabra: Whisper (con marcas de tiempo por palabra) sobre
-              la voz doblada; si después del fin de la última palabra quedan más de 0,35 s de sonido, o se oyen
-              palabras que el texto no tiene al final, hay cola (el suspiro o pedazo de palabra que se oía).
-  cer         errores de la voz (Whisper vuelve a transcribir; letra por letra contra el texto pedido).
-  mos         naturalidad UTMOS22 (1–5), si su modelo está (tools/lab/dub_quality.py --utmos).
-  sil/s       sílabas por segundo de la voz doblada (vt/syllables.py), mediana y p90.
+Measures (per sentence; median or % per variant)
+  pace        speed-up relative to that voice's natural pace: natural ÷ final duration (1.00 = at its pace;
+              >1 rushed; <1 stretched). The engine itself estimates «natural» without generating audio.
+  rushed      % of sentences with pace > 1.15 (sounds fast)      stretched   % with pace < 0.85 (sounds slow)
+  overflow    % of sentences that keep playing more than 0.2 s after the next one starts.
+  gap         % of sentences that end more than 0.5 s before the person (the dubbing is quiet while they talk).
+  tail        % of sentences with noise after the last word: Whisper (with per-word timestamps) over the dubbed
+              voice; if more than 0.35 s of sound remain after the end of the last word, or words that the text does
+              not have are heard at the end, there is a tail (the sigh or bit of word that was heard).
+  cer         voice errors (Whisper transcribes again; letter by letter against the requested text).
+  mos         UTMOS22 naturalness (1–5), if its model is there (tools/lab/dub_quality.py --utmos).
+  sil/s       syllables per second of the dubbed voice (vt/syllables.py), median and p90.
 
     python tools/lab/timed_dub.py --data ~/Videos/Translay --videos yt_bmSAYlu0NcY --n 60
     python tools/lab/timed_dub.py --only-measure
 
-Resultados: data/labs/timed_dub/resumen-<etiqueta>.json y cada frase en <variante>/<video>/ para escucharla.
+Results: data/labs/timed_dub/summary-<label>.json and each sentence in <variant>/<video>/ to listen to it.
 """
 
 import argparse
@@ -58,7 +58,7 @@ SLOWDOWN = 1.09
 
 
 class _Tr:
-    """Lo que Dubber.synthesize necesita de una transcripción."""
+    """What Dubber.synthesize needs from a transcript."""
 
     def __init__(self, root: Path, data: dict, segs: list[dict]):
         self.path = str(root / "transcripts" / f"{data['id']}.json")
@@ -68,12 +68,12 @@ class _Tr:
 
 
 def pick(data_dir: Path, vid: str, n: int, start: float = 0.0) -> tuple[dict, list[dict]]:
-    """n frases seguidas con traducción y persona, desde `start` s (por defecto, desde el principio del habla)."""
+    """n consecutive sentences with translation and person, from `start` s (by default, from where speech begins)."""
     d = json.loads((data_dir / "transcripts" / f"{vid}.json").read_text(encoding="utf-8"))
     segs = sorted(d["segments"], key=lambda s: s["start"])
     ok = [s for s in segs if s.get("translation") and s.get("speaker") is not None and s["start"] >= start]
     first = ok[0]["start"] if ok else 0
-    keep = [s for s in segs if s["start"] >= first][: n + 1]  # +1: la siguiente marca el espacio de la última
+    keep = [s for s in segs if s["start"] >= first][: n + 1]  # +1: the next one marks the last one's slot
     return d, keep
 
 
@@ -81,7 +81,7 @@ def produce(variant: str, data_dir: Path, vid: str, n: int, start: float, models
     from vt.dub import Dubber
 
     out = OUT / variant / vid
-    done = out / "frases.json"
+    done = out / "sentences.json"
     if done.exists():
         return out
     shutil.rmtree(out, ignore_errors=True)
@@ -89,7 +89,7 @@ def produce(variant: str, data_dir: Path, vid: str, n: int, start: float, models
     d, segs = pick(data_dir, vid, n, start)
     src = data_dir / "voices" / vid
     if not src.exists():
-        raise SystemExit(f"{vid}: sin referencias de voz en {src}")
+        raise SystemExit(f"{vid}: no voice references in {src}")
     shutil.copytree(src, out / "voices" / vid)
     segs = [dict(s) for s in segs]
     for s in segs:
@@ -114,13 +114,13 @@ def produce(variant: str, data_dir: Path, vid: str, n: int, start: float, models
             continue
         ref, ref_text = dub.voices(tr).ref_for(s["speaker"])
         nat = info.get("natural")
-        if nat is None:  # la variante fija no la pide: se le pregunta al motor aparte
+        if nat is None:  # the fixed variant does not ask for it: the engine is asked separately
             nat = models["tts"].estimate([s["translation"]], ref, ref_text, clean_ref="auto")[0]
         rows.append({"id": s["id"], "start": s["start"], "end": s["end"], "slot": round(slot, 3), "en": s["text"],
                      "es": s["translation"], "speaker": s["speaker"], "file": info["file"], "dur": info["dur"],
                      "rate": info["rate"], "natural": round(nat, 3), "gpu": info["gpu"]})
     done.write_text(json.dumps({"video": vid, "variant": variant, "seconds": round(time.perf_counter() - t0, 1),
-                                "frases": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+                                "sentences": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
 
@@ -144,7 +144,7 @@ def edits(a, b) -> int:
 
 
 def tail(asr, y16: np.ndarray, want: str) -> tuple[float, bool, str]:
-    """(segundos de sonido después de la última palabra, palabras de más al final, lo que oyó Whisper)."""
+    """(seconds of sound after the last word, extra words at the end, what Whisper heard)."""
     segs, _ = asr.model.transcribe(y16, language="es", beam_size=5, vad_filter=False, word_timestamps=True,
                                    condition_on_previous_text=False)
     ws = [w for s in segs for w in (s.words or [])]
@@ -152,7 +152,7 @@ def tail(asr, y16: np.ndarray, want: str) -> tuple[float, bool, str]:
     if not ws:
         return 0.0, False, heard
     end = ws[-1].end
-    # sonido real después de la última palabra (no el silencio): tramas de 20 ms sobre -45 dBFS
+    # real sound after the last word (not silence): 20 ms frames above -45 dBFS
     after = y16[int(end * SR):]
     fr = int(0.02 * SR)
     loud = 0
@@ -162,7 +162,7 @@ def tail(asr, y16: np.ndarray, want: str) -> tuple[float, bool, str]:
     extra = False
     w_want, w_heard = words(want), words(heard)
     if len(w_heard) > len(w_want) and w_want:
-        # lo que se oyó de más está al final (no es solo una palabra mal dicha en el medio)
+        # the extra that was heard is at the end (it is not just a word said wrong in the middle)
         extra = edits(w_want, w_heard[: len(w_want)]) < edits(w_want, w_heard[-len(w_want):]) or \
             w_heard[len(w_want) - 1] == w_want[-1]
     return loud * 0.02, extra, heard
@@ -175,8 +175,8 @@ def utmos(paths: list[Path]) -> dict:
 
 
 def measure(out: Path, asr) -> dict:
-    meta = json.loads((out / "frases.json").read_text(encoding="utf-8"))
-    fr = meta["frases"]
+    meta = json.loads((out / "sentences.json").read_text(encoding="utf-8"))
+    fr = meta["sentences"]
     mos = utmos([out / "audio" / f["file"] for f in fr])
     for f in fr:
         y, ysr = read_wav(out / "audio" / f["file"])
@@ -189,18 +189,18 @@ def measure(out: Path, asr) -> dict:
         want, got = "".join(words(f["es"])), "".join(words(heard))
         f["cer"] = round(edits(want, got) / max(1, len(want)), 3)
         f["mos"] = mos.get(str(out / "audio" / f["file"]))
-    (out / "frases.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "sentences.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     pct = lambda c: round(100 * sum(1 for f in fr if c(f)) / max(1, len(fr)), 1)  # noqa: E731
     med = lambda k: round(statistics.median([f[k] for f in fr if f.get(k) is not None]), 3) if fr else None  # noqa: E731
     sps = sorted(f["sps"] for f in fr)
-    return {"variante": meta["variant"], "video": meta["video"], "frases": len(fr),
-            "apuradas": pct(lambda f: f["pace"] > 1.15), "estiradas": pct(lambda f: f["pace"] < 0.85),
-            "ritmo": med("pace"), "desborde": pct(lambda f: f["over"] > 0.2),
-            "hueco": pct(lambda f: f["dur"] < min(f["end"] - f["start"], f["slot"]) - 0.5),
-            "cola": pct(lambda f: f["tail_s"] > TAIL_S or f["tail_words"]), "cer": med("cer"),
+    return {"variant": meta["variant"], "video": meta["video"], "sentences": len(fr),
+            "rushed": pct(lambda f: f["pace"] > 1.15), "stretched": pct(lambda f: f["pace"] < 0.85),
+            "pace": med("pace"), "overflow": pct(lambda f: f["over"] > 0.2),
+            "gap": pct(lambda f: f["dur"] < min(f["end"] - f["start"], f["slot"]) - 0.5),
+            "tail": pct(lambda f: f["tail_s"] > TAIL_S or f["tail_words"]), "cer": med("cer"),
             "mos": med("mos") if any(f.get("mos") for f in fr) else None,
             "sil_s": med("sps"), "sil_s_p90": sps[int(0.9 * (len(sps) - 1))] if sps else None,
-            "rtf_voz": round(meta["seconds"] / max(1e-6, sum(f["dur"] for f in fr)), 2)}
+            "voice_rtf": round(meta["seconds"] / max(1e-6, sum(f["dur"] for f in fr)), 2)}
 
 
 def gpu_busy() -> int | None:
@@ -215,10 +215,10 @@ def gpu_busy() -> int | None:
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=str(ROOT / "data"), help="carpeta de datos de Translay (la de la biblioteca)")
+    ap.add_argument("--data", default=str(ROOT / "data"), help="Translay data folder (the library's one)")
     ap.add_argument("--videos", nargs="+", required=False, default=[])
-    ap.add_argument("--n", type=int, default=60, help="frases por video")
-    ap.add_argument("--start", type=float, default=0.0, help="desde qué segundo de cada video")
+    ap.add_argument("--n", type=int, default=60, help="sentences per video")
+    ap.add_argument("--start", type=float, default=0.0, help="from which second of each video")
     ap.add_argument("--variant", nargs="+", default=["fixed", "natural"], choices=VARIANTS)
     ap.add_argument("--only-measure", action="store_true")
     ap.add_argument("--label", default="")
@@ -230,7 +230,7 @@ def main():
     if not a.only_measure:
         busy = gpu_busy()
         if busy is not None and busy > 20:
-            sys.exit(f"la gráfica está ocupada ({busy} %): espera a que se libere para medir")
+            sys.exit(f"the graphics card is busy ({busy} %): wait for it to be free to measure")
         from vt.tts import TTSClient
 
         models = {"tts": TTSClient("omnivoice")}
@@ -241,7 +241,7 @@ def main():
                     if v == "fit":
                         p = OUT / "fit" / f"{vid}.fits.json"
                         fits = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
-                    print(f"producir {v}/{vid}", flush=True)
+                    print(f"produce {v}/{vid}", flush=True)
                     produce(v, data, vid, a.n, a.start, models, fits)
         finally:
             models["tts"].close()
@@ -251,18 +251,18 @@ def main():
     for v in a.variant:
         for vid in sorted(set(vids)):
             out = OUT / v / vid
-            if (out / "frases.json").exists():
+            if (out / "sentences.json").exists():
                 r = measure(out, asr)
                 rows.append(r)
                 print(json.dumps(r, ensure_ascii=False), flush=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    summary = OUT / f"resumen-{a.label or time.strftime('%Y%m%d-%H%M%S')}.json"
+    summary = OUT / f"summary-{a.label or time.strftime('%Y%m%d-%H%M%S')}.json"
     summary.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-    cols = ["frases", "apuradas", "estiradas", "ritmo", "desborde", "hueco", "cola", "cer", "mos", "sil_s", "sil_s_p90", "rtf_voz"]
-    print("\n" + "variante/video".ljust(28) + "".join(c.rjust(10) for c in cols))
+    cols = ["sentences", "rushed", "stretched", "pace", "overflow", "gap", "tail", "cer", "mos", "sil_s", "sil_s_p90", "voice_rtf"]
+    print("\n" + "variant/video".ljust(28) + "".join(c.rjust(10) for c in cols))
     for r in rows:
-        print(f"{r['variante']}/{r['video']}".ljust(28) + "".join(str(r.get(c, "")).rjust(10) for c in cols))
-    print(f"resumen: {summary}")
+        print(f"{r['variant']}/{r['video']}".ljust(28) + "".join(str(r.get(c, "")).rjust(10) for c in cols))
+    print(f"summary: {summary}")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Nombres del video (vt/names.py): de dónde salen y cómo llegan a la revisión."""
+"""Video names (vt/names.py): where they come from and how they reach the review."""
 import json
 
 from vt import names, revise
@@ -19,15 +19,15 @@ def test_names_come_from_the_description_not_from_where_a_sentence_starts():
     for want in ("matei zaharia", "reynold xin", "omnigent", "lakebase", "ltap", "claude code", "codex",
                  "rich hickey", "clojure", "poteto", "latent space"):
         assert want in low, want
-    # palabras con mayúscula por empezar oración o en un renglón de capítulos no son nombres
+    # words capitalized for starting a sentence or in a line of chapters aren't names
     for bad in ("from", "in", "we", "timestamps", "hook", "closing thoughts", "agent engines", "follow", "matei explains"):
         assert bad not in low, bad
-    # «Matei» solo sobra si está «Matei Zaharia» con los mismos puntos o más
+    # «Matei» is only redundant if «Matei Zaharia» is there with the same points or more
     assert "rich" not in low
 
 
 def test_a_hostile_description_does_not_freeze_the_app():
-    """Miles de «@» seguidos: la expresión regular de los correos tardaba minutos sin soltar los demás hilos."""
+    """Thousands of "@" in a row: the email regular expression took minutes without releasing the other threads."""
     import time
 
     t0 = time.perf_counter()
@@ -112,21 +112,21 @@ def test_the_description_of_an_older_download_is_asked_once(tmp_path):
     meta.write_text(json.dumps({"id": "abc", "title": "T"}), encoding="utf-8")
     asked = []
 
-    def extras(vid, download, session="ninguna"):
+    def extras(vid, download, session="none"):
         asked.append(vid)
         return {"description": DESC}
 
     yt._extras = extras
     assert yt.describe("abc") and not yt.describe("abc") and asked == ["abc"]
     assert json.loads(meta.read_text(encoding="utf-8"))["title"] == "T"
-    assert not yt.describe("otro")  # no es de esta biblioteca
+    assert not yt.describe("otro")  # not from this library
 
-    def broken(vid, download, session="ninguna"):
-        raise OSError("sin conexión")
+    def broken(vid, download, session="none"):
+        raise OSError("offline")
 
     meta.write_text(json.dumps({"id": "abc"}), encoding="utf-8")
     yt._extras = broken
-    assert not yt.describe("abc")  # la revisión sigue sin la descripción
+    assert not yt.describe("abc")  # the review goes on without the description
 
 
 def test_the_final_pass_revision_passes_the_video_names(tmp_path):

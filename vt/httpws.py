@@ -1,8 +1,8 @@
-"""Servidor HTTP estático + WebSocket (RFC 6455) sobre asyncio, sin dependencias.
+"""Static HTTP server + WebSocket (RFC 6455) on asyncio, without dependencies.
 
-Alcance intencionalmente pequeño: GET/HEAD de archivos (con Range para que el
-video permita saltar), rutas WebSocket con mensajes de texto/binarios, rutas HTTP
-de una API (JSON) y un guardián que decide quién puede pedir cada ruta (vt/auth.py).
+Intentionally small scope: GET/HEAD of files (with Range so the
+video can seek), WebSocket routes with text/binary messages, HTTP routes
+of an API (JSON) and a guard that decides who may request each route (vt/auth.py).
 """
 
 import asyncio
@@ -31,13 +31,13 @@ _MIME = {
 }
 
 
-# la página pide sus estilos y scripts con ?v=<huella>: un proxy que guarda los .js/.css en caché (p. ej. un
-# Nginx Proxy Manager con «Cache Assets»), aunque la app diga no-store, igual entrega los nuevos al actualizar
+# the page requests its styles and scripts with ?v=<fingerprint>: a proxy that caches the .js/.css (e.g. an
+# Nginx Proxy Manager with «Cache Assets»), even though the app says no-store, still serves the new ones on update
 _ASSET = re.compile(r'((?:src|href)=")((?:js|css)/[^"?#]+\.(?:js|css)|i18n\.js)(")')
 
 
 def ui_version(root: Path, extra: str = "") -> str:
-    """Huella de la interfaz: cambia si cambia cualquiera de sus archivos (o `extra`, p. ej. el idioma)."""
+    """Interface fingerprint: changes if any of its files (or `extra`, e.g. the language) changes."""
     h = hashlib.sha1(extra.encode())
     for p in sorted(Path(root).rglob("*")):
         if p.suffix in (".js", ".css", ".json", ".html") and p.is_file():
@@ -47,7 +47,7 @@ def ui_version(root: Path, extra: str = "") -> str:
 
 
 def versioned_page(html: str, v: str) -> str:
-    """index.html con ?v=<v> en cada css/…, js/… e i18n.js."""
+    """index.html with ?v=<v> on each css/…, js/… and i18n.js."""
     return _ASSET.sub(lambda m: f"{m[1]}{m[2]}?v={v}{m[3]}", html)
 
 
@@ -59,7 +59,7 @@ class WebSocket:
         self._lock = asyncio.Lock()
 
     async def recv(self) -> str | bytes | None:
-        """Siguiente mensaje completo, o None si la conexión se cerró."""
+        """Next complete message, or None if the connection was closed."""
         op_msg, parts = 0, []
         try:
             while True:
@@ -70,8 +70,8 @@ class WebSocket:
                 elif n == 127:
                     n = struct.unpack("!Q", await self.reader.readexactly(8))[0]
                 control = op >= 0x8
-                # los marcos del cliente van enmascarados; los de control son cortos y enteros;
-                # una continuación sin mensaje empezado (o un mensaje dentro de otro) es un error
+                # client frames come masked; control ones are short and whole;
+                # a continuation without a started message (or a message inside another) is an error
                 if not masked or (control and (n > 125 or not fin)) or (op == 0x0 and not op_msg) \
                         or (op in (0x1, 0x2) and op_msg):
                     await self.close(1002)
@@ -96,7 +96,7 @@ class WebSocket:
                     op_msg, parts = op, [data]
                 elif op == 0x0:
                     parts.append(data)
-                else:  # código de operación desconocido
+                else:  # unknown operation code
                     await self.close(1002)
                     return None
                 if fin:
@@ -136,9 +136,9 @@ class WebSocket:
 
 
 class Request:
-    """Pedido HTTP para las rutas de la API y el guardián."""
+    """HTTP request for the API routes and the guard."""
 
-    vault, owner = None, False  # los pone el guardián en una subida
+    vault, owner = None, False  # set by the guard on an upload
 
     def __init__(self, method, path, query, headers, peer, body=b""):
         self.method, self.path, self.query, self.headers, self.peer, self.body = method, path, query, headers, peer, body
@@ -163,20 +163,20 @@ class AppServer:
     def __init__(self, routes: dict[str, Path], ws_routes: dict, put_routes: dict | None = None,
                  get_routes: dict | None = None, http_routes: dict | None = None, guard=None,
                  origin_ok=None, app_files=(), page_extra=None):
-        """routes: prefijo URL → carpeta. ws_routes: ruta → async fn(ws).
-        get_routes: prefijo → async fn(resto_de_ruta) → archivo a servir (o None: 404).
-        put_routes: prefijo → async fn(resto_de_ruta, pedido, cuerpo) → (código, texto);
-        `cuerpo` es un iterador asíncrono de bloques (el archivo no pasa entero por memoria).
-        http_routes: prefijo → async fn(Request) → (código, cuerpo: dict|str|bytes, cabeceras) (cualquier método).
-        guard: fn(Request) → None (pasa) o (código, texto): se consulta antes de archivos y subidas. En una subida
-        deja en el pedido la biblioteca que autorizó (vault) y si es el dueño (owner).
-        origin_ok: fn(cabeceras) → bool: si el pedido viene de la propia app (vt/auth.py same_origin).
-        app_files: carpetas fuera de la interfaz cuyo contenido también es de la app (los catálogos de idioma
-        generados, vt/i18n.py): se sirven con su tipo, no como descarga.
-        page_extra: fn() → texto que también cambia la huella de la página (el idioma: i18n.js depende de él).
-        Se exige al WebSocket y a todo lo que no sea GET/HEAD, salvo con clave de API."""
+        """routes: URL prefix → folder. ws_routes: path → async fn(ws).
+        get_routes: prefix → async fn(rest_of_path) → file to serve (or None: 404).
+        put_routes: prefix → async fn(rest_of_path, request, body) → (code, text);
+        `body` is an async iterator of chunks (the file doesn't go through memory whole).
+        http_routes: prefix → async fn(Request) → (code, body: dict|str|bytes, headers) (any method).
+        guard: fn(Request) → None (passes) or (code, text): consulted before files and uploads. On an upload
+        it leaves in the request the library it authorized (vault) and whether it is the owner (owner).
+        origin_ok: fn(headers) → bool: whether the request comes from the app itself (vt/auth.py same_origin).
+        app_files: folders outside the interface whose content also belongs to the app (the generated language
+        catalogues, vt/i18n.py): served with their type, not as a download.
+        page_extra: fn() → text that also changes the page fingerprint (the language: i18n.js depends on it).
+        It is required for WebSocket and for everything that isn't GET/HEAD, except with an API key."""
         self.routes = sorted(routes.items(), key=lambda kv: -len(kv[0]))
-        self._app_root = routes["/"].resolve() if "/" in routes else None  # la interfaz: lo único que es página
+        self._app_root = routes["/"].resolve() if "/" in routes else None  # the interface: the only thing that is a page
         self._app_files = tuple(Path(x).resolve() for x in app_files)
         self.ws_routes = ws_routes
         self.put_routes = put_routes or {}
@@ -192,11 +192,11 @@ class AppServer:
             await server.serve_forever()
 
     async def listen(self, host: str, port: int):
-        """Otra dirección más (p. ej. la de la red local); devuelve el servidor para cerrarlo."""
+        """One more address (e.g. the local network one); returns the server so it can be closed."""
         return await asyncio.start_server(self._handle, host, port)
 
     async def _read_head(self, reader):
-        """Línea del pedido y cabeceras: como máximo 100 cabeceras (y 15 s, ver _handle)."""
+        """Request line and headers: at most 100 headers (and 15 s, see _handle)."""
         line = await reader.readline()
         if not line:
             return None, None
@@ -207,11 +207,11 @@ class AppServer:
                 return line, headers
             k, _, v = h.decode("latin-1").partition(":")
             headers[k.strip().lower()] = v.strip()
-        raise ValueError("demasiadas cabeceras")
+        raise ValueError("too many headers")
 
     async def _handle(self, reader, writer):
         try:
-            try:  # una conexión que no termina de mandar sus cabeceras se cierra (slowloris)
+            try:  # a connection that never finishes sending its headers is closed (slowloris)
                 line, headers = await asyncio.wait_for(self._read_head(reader), 15)
             except asyncio.TimeoutError:
                 return
@@ -225,11 +225,11 @@ class AppServer:
             peer = (writer.get_extra_info("peername") or ("",))[0]
             req = Request(method, path, query, headers, peer)
 
-            # otro sitio abierto en el navegador no puede usar la app (CSRF / WebSocket entre orígenes)
+            # another site open in the browser can't use the app (CSRF / cross-origin WebSocket)
             writes = method not in ("GET", "HEAD") and not headers.get("authorization")
             is_ws = path in self.ws_routes and headers.get("upgrade", "").lower() == "websocket"
             if (is_ws or writes) and not self.origin_ok(headers):
-                return await self._simple(writer, 403, "Origen no permitido")
+                return await self._simple(writer, 403, "Origin not allowed")
             if is_ws:
                 key = headers.get("sec-websocket-key", "").encode()
                 accept = base64.b64encode(hashlib.sha1(key + _GUID).digest()).decode()
@@ -237,7 +237,7 @@ class AppServer:
                               f"Connection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n").encode())
                 await writer.drain()
                 ws = WebSocket(reader, writer)
-                ws.request = req  # quién se conecta (para los permisos)
+                ws.request = req  # who connects (for permissions)
                 await self.ws_routes[path](ws)
                 return
             api = next((p for p in self.http_routes if path.startswith(p)), None)
@@ -261,7 +261,7 @@ class AppServer:
                             while left > 0:
                                 chunk = await reader.read(min(1 << 20, left))
                                 if not chunk:
-                                    raise ConnectionError("subida interrumpida")
+                                    raise ConnectionError("upload interrupted")
                                 left -= len(chunk)
                                 yield chunk
 
@@ -293,7 +293,7 @@ class AppServer:
         if f is None:
             return await self._simple(writer, 404, "Not Found")
         if self._app_root is not None and f.resolve() in (self._app_root / "index.html", self._app_root / "live.html"):
-            # la página (y la de los subtítulos en vivo): con la huella en cada estilo y script (ver _ASSET)
+            # the page (and the live subtitles one): with the fingerprint on each style and script (see _ASSET)
             html = versioned_page(f.read_text(encoding="utf-8"), ui_version(self._app_root, self.page_extra()))
             return await self._respond(writer, 200, html, {"Content-Type": "text/html; charset=utf-8",
                                                            "X-Content-Type-Options": "nosniff"})
@@ -315,21 +315,21 @@ class AppServer:
         app = (self._app_root is not None and real.is_relative_to(self._app_root)) or \
             any(real.is_relative_to(x) for x in self._app_files)
         if not app and not ctype.startswith(("video/", "audio/", "image/png", "image/jpeg", "image/webp")):
-            ctype = "application/octet-stream"  # archivos del usuario: nunca se interpretan como página
+            ctype = "application/octet-stream"  # user files: never interpreted as a page
         head = [f"HTTP/1.1 {status}", f"Content-Type: {ctype}", "X-Content-Type-Options: nosniff",
                 f"Content-Length: {length}", "Accept-Ranges: bytes",
-                # miniaturas: en caché (al redibujar listas no se vuelven a pedir); lo demás cambia
+                # thumbnails: cached (they aren't requested again when lists are redrawn); the rest changes
                 "Cache-Control: max-age=3600" if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")
                 else "Cache-Control: no-store",
                 "Connection: close"]
         if status.startswith("206"):
             head.append(f"Content-Range: bytes {start}-{end}/{size}")
-        # ?dl=<nombre>: se descarga con ese nombre en vez de abrirse
+        # ?dl=<name>: downloaded with that name instead of opening
         from urllib.parse import parse_qs, quote
 
         dl = parse_qs(query).get("dl", [""])[0]
         if dl:
-            dl = "".join(c for c in dl if c >= " " and c != "\x7f")  # sin saltos de línea en la cabecera
+            dl = "".join(c for c in dl if c >= " " and c != "\x7f")  # no line breaks in the header
             ascii_name = dl.encode("ascii", "replace").decode().replace("?", "_").replace('"', "").replace("\\", "_")
             head.append(f'Content-Disposition: attachment; filename="{ascii_name}"; '
                         f"filename*=UTF-8''{quote(dl)}")

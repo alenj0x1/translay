@@ -1,68 +1,68 @@
 /* =====================================================================
-   Tokens: todo valor visual sale de aquí (color, tipo, espacio, radios).
-   Dos modos: claro ("light") y oscuro «grafito» ("dark"); Preferencias →
-   Apariencia (vt/prefs.py, theme_mode). Nada fuera de este archivo usa un
-   color o una medida suelta, salvo lo que va sobre un video (siempre oscuro).
+   Tokens: every visual value comes from here (color, type, space, radii).
+   Two modes: light ("light") and «graphite» dark ("dark"); Preferences →
+   Appearance (vt/prefs.py, theme_mode). Nothing outside this file uses a
+   loose color or measure, except what goes over a video (always dark).
    ===================================================================== */
 
 :root {
-  /* tipo: una sola familia */
+  /* type: a single family */
   --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Consolas, "Cascadia Mono", monospace;
-  --fs-xs: 12px;      /* datos secundarios, chips */
-  --fs-sm: 13px;      /* botones chicos, ayudas */
-  --fs-md: 14px;      /* botones, filas de listas */
-  --fs-body: 15px;    /* texto */
-  --fs-lg: 17px;      /* títulos de grupo */
-  --fs-xl: 22px;      /* títulos de diálogo y de fila */
-  --fs-2xl: 28px;     /* título de pantalla */
+  --fs-xs: 12px;      /* secondary data, chips */
+  --fs-sm: 13px;      /* small buttons, hints */
+  --fs-md: 14px;      /* buttons, list rows */
+  --fs-body: 15px;    /* text */
+  --fs-lg: 17px;      /* group titles */
+  --fs-xl: 22px;      /* dialog and row titles */
+  --fs-2xl: 28px;     /* screen title */
   --lh-tight: 1.2;
   --lh: 1.5;
 
-  /* espacio (múltiplos de 4) */
+  /* space (multiples of 4) */
   --s1: 4px;  --s2: 8px;  --s3: 12px;  --s4: 16px;
   --s5: 20px; --s6: 24px; --s7: 28px;  --s8: 32px;
 
-  /* radios */
-  --r-xs: 6px;    /* chips, casillas */
-  --r-sm: 10px;   /* filas, campos de menú */
-  --r-md: 14px;   /* tarjetas, popovers */
-  --r-lg: 18px;   /* grupos, escenario, banners */
+  /* radii */
+  --r-xs: 6px;    /* chips, checkboxes */
+  --r-sm: 10px;   /* rows, menu fields */
+  --r-md: 14px;   /* cards, popovers */
+  --r-lg: 18px;   /* groups, stage, banners */
   --r-pill: 999px;
 
-  /* alto de controles */
+  /* control heights */
   --h-xs: 28px;
   --h-sm: 32px;
   --h-md: 38px;
   --h-lg: 44px;
 
-  /* armazón */
+  /* frame */
   --head-h: 64px;
   --side-w: 256px;
   --side-w-min: 68px;
-  --panel-w: 380px;      /* el panel del video; los dos se ajustan arrastrando (web/js/panels.js) */
+  --panel-w: 380px;      /* the video's panel; both are adjusted by dragging (web/js/panels.js) */
   --pad: 28px;
 
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 
-/* ------------------------------------------------------------------ claro */
+/* ------------------------------------------------------------------ light */
 :root, [data-theme="light"] {
   color-scheme: light;
-  --bg: #f8f8f9;          /* la página: casi el blanco de las barras */
-  --surface: #ffffff;     /* barras, tarjetas, grupos */
-  --surface-2: #eef0f3;   /* campos, botones secundarios, filas activas */
-  --surface-3: #e3e6ea;   /* hover sobre surface-2 */
-  --raised: #ffffff;      /* menús y diálogos */
+  --bg: #f8f8f9;          /* the page: almost the white of the bars */
+  --surface: #ffffff;     /* bars, cards, groups */
+  --surface-2: #eef0f3;   /* fields, secondary buttons, active rows */
+  --surface-3: #e3e6ea;   /* hover over surface-2 */
+  --raised: #ffffff;      /* menus and dialogs */
   --fg: #17181b;
   --fg-muted: #5f636b;
   --fg-faint: #9fa3aa;
   --line: rgba(17, 18, 22, .08);
   --line-strong: rgba(17, 18, 22, .14);
-  --primary: #17181b;     /* botón principal */
+  --primary: #17181b;     /* primary button */
   --on-primary: #ffffff;
   --primary-hover: #33353a;
-  --sel: #ffffff;         /* opción elegida dentro de un grupo */
+  --sel: #ffffff;         /* chosen option within a group */
   --video-bg: #0e0f11;
   --backdrop: rgba(20, 22, 26, .38);
   --menu-shadow: 0 12px 32px -12px rgba(20, 22, 26, .28), 0 0 0 1px var(--line);
@@ -70,23 +70,23 @@
   --track-dub: #9196a0;
   --ok: #23955a;
   --warn: #c27a10;
-  /* almacenamiento: un color por tipo (barra, leyenda e ícono de su fila) */
+  /* storage: one color per type (bar, legend and the icon of its row) */
   --st-media: #3d7fd0; --st-models: #8a68c9; --st-voice: #22958a; --st-text: #c28a1e; --st-trash: #c25f8f; --st-other: #8a8f98;
-  /* personas de un video: un color apagado por persona, en orden de aparición (nombre y P1, P2…) */
+  /* people in a video: one muted color per person, in order of appearance (name and P1, P2…) */
   --who-0: #3d7fd0; --who-1: #8a68c9; --who-2: #22958a; --who-3: #b07a12; --who-4: #c25f8f;
   --danger: #c4402f;
 }
 
-/* ------------------------------------------------------------------ oscuro «grafito neutro» */
+/* ------------------------------------------------------------------ «neutral graphite» dark */
 [data-theme="dark"] {
   color-scheme: dark;
-  /* grises puros, sin el tinte azulado del grafito anterior (elegido 2026-11-14 entre tres opciones); los paneles,
-     campos y menús bajaron un tono después, más cerca del fondo */
+  /* pure grays, without the bluish tint of the previous graphite (chosen 2026-11-14 among three options); panels,
+     fields and menus went down one tone later, closer to the background */
   --bg: #161616;
   --surface: #181818;
-  --surface-2: #1f1f1f;   /* campos, botones secundarios: apenas sobre las barras */
+  --surface-2: #1f1f1f;   /* fields, secondary buttons: barely above the bars */
   --surface-3: #272727;
-  --raised: #1a1a1a;      /* menús y diálogos, separados por su anillo */
+  --raised: #1a1a1a;      /* menus and dialogs, set apart by their ring */
   --fg: #e8e8e8;
   --fg-muted: #9a9a9a;
   --fg-faint: #636363;
@@ -95,7 +95,7 @@
   --primary: #e8e8e8;
   --on-primary: #161616;
   --primary-hover: #d0d0d0;
-  --sel: #2a2a2a;         /* opción elegida: un tono sobre los campos, con su anillo fino */
+  --sel: #2a2a2a;         /* chosen option: one tone above the fields, with its thin ring */
   --video-bg: #0e0e0e;
   --backdrop: rgba(8, 8, 8, .55);
   --menu-shadow: 0 16px 40px -14px rgba(0, 0, 0, .6), 0 0 0 1px var(--line-strong);
@@ -108,13 +108,13 @@
   --danger: #e2654f;
 }
 
-/* acento: el color de la biblioteca abierta (web/js/home.js) o el principal del tema */
+/* accent: the color of the open library (web/js/home.js) or the theme's primary */
 :root {
   --accent: var(--primary);
   --on-accent: var(--on-primary);
   --accent-soft: var(--track-dub);
 }
-/* un color elegido: tal cual en oscuro; en claro, pastel, con el texto en un tono profundo del mismo color (no negro) */
+/* a chosen color: as is in dark; in light, pastel, with the text in a deep tone of the same color (not black) */
 :root[data-lib-accent] {
   --accent: var(--accent-base);
   --on-accent: var(--on-accent-dark);

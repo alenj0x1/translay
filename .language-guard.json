@@ -1,0 +1,37 @@
+{
+  "allow": [
+    "tools/lab/*_gold.json",
+    "tools/lab/*_cases.json",
+    "tools/lab/*_questions.json",
+    "desktop/locks/*",
+    "CLAUDE.md"
+  ],
+  "samples": [
+    "tests/*",
+    "tools/*",
+    "vt/agentintents.py",
+    "vt/fit.py",
+    "vt/langs.py",
+    "vt/revise.py",
+    "vt/streaming.py",
+    "vt/syllables.py",
+    "vt/textproc.py",
+    "vt/translate.py",
+    "vt/videocontext.py",
+    "vt/names.py",
+    "vt/digest.py",
+    "vt/summarize.py",
+    "vt/tts_worker.py",
+    "docs/src/components/landing/copy.ts",
+    "docs/src/components/landing/demos.ts",
+    "docs/src/diagrams.ts",
+    "vt/values.py",
+    "vt/agent.py",
+    "docs/astro.config.mjs",
+    "tests/e2e/*",
+    "tests/e2e/suites/*"
+  ],
+  "allow_text": [
+    "Translay › Español"
+  ]
+}

@@ -1,6 +1,6 @@
-/* El agente como personaje (web/js/star.js): respira y parpadea en reposo, se inclina y destella al pensar,
-   rebota y habla al responder. */
-.agent-star { display: block; width: 100%; height: 100%; overflow: visible; stroke: none; }  /* sin el contorno heredado de los íconos (base.css) */
+/* The agent as a character (web/js/star.js): it breathes and blinks at rest, leans and sparkles when thinking,
+   bounces and talks when answering. */
+.agent-star { display: block; width: 100%; height: 100%; overflow: visible; stroke: none; }  /* no inherited icon outline (base.css) */
 .agent-star .st-body { transform-box: fill-box; transform-origin: 50% 60%; animation: st-breathe 3.2s ease-in-out infinite; }
 .agent-star .st-eye { transform-box: fill-box; transform-origin: center; animation: st-blink 4.4s infinite; }
 .agent-star .st-mouth { transform-box: fill-box; transform-origin: center; }
@@ -25,8 +25,8 @@
   .agent-star .st-body, .agent-star .st-eye, .agent-star .st-mouth, .agent-star .st-spark { animation: none !important; }
 }
 
-/* el creador (Ajustes › Agente › Avatar y el diálogo del pincel) */
-/* las partes a la izquierda y la estrella grande a la derecha (se queda a la vista al bajar) */
+/* the creator (Settings › Agent › Avatar and the brush dialog) */
+/* the parts on the left and the big star on the right (it stays in view while scrolling down) */
 .star-maker { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: var(--s6); align-items: start; }
 .star-stage { order: 2; position: sticky; top: var(--s4); display: grid; gap: var(--s2); justify-items: center; }
 .star-stage .star-big { width: 220px; height: 220px; padding: 22px; border-radius: var(--r-lg); background: var(--surface-2); }
@@ -36,7 +36,7 @@
 .star-opts { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .star-opt { width: 64px; height: 64px; padding: 6px; border: 0; border-radius: var(--r-sm); background: var(--surface-2); cursor: pointer; }
 .star-opt:hover { background: var(--surface-3); }
-/* la elegida, con el tono de selección del color de énfasis (como el texto seleccionado), no un gris */
+/* the chosen one, with the accent color's selection tone (like selected text), not a gray */
 .star-opt.on { background: color-mix(in srgb, var(--accent) 38%, var(--surface-2)); box-shadow: none; }
 .star-opt.on:hover { background: color-mix(in srgb, var(--accent) 46%, var(--surface-2)); }
 [data-theme="light"] .star-opt.on { background: color-mix(in srgb, var(--accent) 26%, #fff); }
@@ -46,17 +46,17 @@
   .star-stage { order: 0; position: static; }
   .star-stage .star-big { width: 160px; height: 160px; padding: 16px; }
 }
-/* el creador ocupa todo el ancho de la fila: la estrella grande queda pegada a la derecha */
+/* the creator takes the full width of the row: the big star sits against the right */
 .set-ctl:has(> .star-maker), .pref-ctl:has(> .star-maker) { flex: 1 1 100%; width: 100%; justify-items: stretch; }
 .star-maker { width: 100%; }
 .star-stage { justify-self: end; }
 @media (max-width: 760px) { .star-stage { justify-self: center; } }
-/* cambio de estrella (web/js/app.js › starSwap): las dos ocupan el mismo lugar; el escenario recorta lo que sale */
+/* star change (web/js/app.js › starSwap): both take the same place; the stage clips what leaves */
 .star-big { display: grid; overflow: hidden; }
 .star-big > .agent-star { grid-area: 1 / 1; }
 .star-big > .agent-star.leaving { pointer-events: none; }
 
-/* el agente al inicio del chat: escondido tras una línea, se asoma con un rebote (web/js/agentui.js › fillAgentIntro) */
+/* the agent at the start of the chat: hidden behind a line, it peeks out with a bounce (web/js/agentui.js › fillAgentIntro) */
 .ag-intro { display: none; }
 .ag-intro.has-star { display: grid; justify-items: center; gap: var(--s2); padding: var(--s5) 0 var(--s4); }
 .ag-peek { position: relative; display: flex; align-items: flex-end; width: 112px; height: 116px; overflow: hidden; }
@@ -77,23 +77,23 @@
   .ag-intro-name { opacity: 1; }
 }
 
-/* chat vacío: el agente grande al centro y lo que sabe hacer debajo */
+/* empty chat: the big agent in the center and what it can do below */
 .ag-scroll.is-empty { display: flex; flex-direction: column; justify-content: center; }
 .ag-scroll.is-empty .ag-intro { padding-top: 0; }
 .ag-scroll.is-empty .ag-peek { width: 150px; height: 152px; }
 .ag-scroll.is-empty .ag-peek .agent-star { width: 128px; height: 128px; }
 .ag-scroll.is-empty .ag-hello { border: 0; justify-content: center; }
 .ag-scroll.is-empty .ag-can { justify-content: center; }
-/* después de la primera pregunta, el del inicio espera escondido hasta que se vuelva a subir */
+/* after the first question, the one at the start waits hidden until you scroll back up */
 .ag-intro.dormant .ag-peek .agent-star { animation: none; transform: translateY(105%); }
 .ag-intro.dormant .ag-intro-name { animation: none; opacity: 0; }
-/* el que vuela del centro a la respuesta */
+/* the one that flies from the center to the answer */
 .ag-fly { position: fixed; z-index: 50; pointer-events: none; transform-origin: 0 0; }
 .ag-fly .agent-star { width: 100%; height: 100%; }
 .ag-flying .ag-msg.bot.pending .ag-who .ag-avatar { visibility: hidden; }
 
-/* dormido (modelo apagado): ojos cerrados, respira lento y suelta «z»; despertando (encendiéndose): entreabre los
-   ojos, parpadea y se estira; despierto: como siempre */
+/* asleep (model off): eyes closed, breathes slowly and lets out «z»; waking up (turning on): half opens its
+   eyes, blinks and stretches; awake: as usual */
 .agent-star .st-closed, .agent-star .st-z { opacity: 0; }
 .agent-star.sleep .st-eye, .agent-star.sleep .st-pupil { opacity: 0; animation: none; }
 .agent-star.sleep .st-closed { opacity: 1; }
@@ -113,8 +113,8 @@
 @keyframes st-yawn { 0%, 100% { transform: scale(1); } 35% { transform: scale(1.1, 1.8); } }
 @media (prefers-reduced-motion: reduce) { .agent-star.sleep .st-z { animation: none; opacity: .7; } }
 
-/* tocar al agente: un saltito y dos corazones (web/js/agentview.js › agentBoop), con la misma cara de siempre.
-   Es un movimiento, no un cambio de tamaño */
+/* touching the agent: a little hop and two hearts (web/js/agentview.js › agentBoop), with the same face as always.
+   It is a movement, not a change of size */
 #summary .agent-star, .agent .agent-star { cursor: pointer; }
 .agent-star .st-heart { opacity: 0; }
 .agent-star.joy.joy .st-body { animation: st-hop .9s cubic-bezier(.3, .7, .4, 1); }
@@ -127,8 +127,8 @@
 }
 .star-big .agent-star { cursor: pointer; }
 
-/* lo que sabe hacer el agente: en un panel angosto no se apila uno por renglón; van en dos filas que se deslizan
-   de lado, con los bordes desvanecidos */
+/* what the agent can do: in a narrow panel it doesn't stack one per line; they go in two rows that slide
+   sideways, with faded edges */
 .agent { container-type: inline-size; container-name: agent; }
 @container agent (max-width: 520px) {
   .agent .ag-hello .ag-can { display: grid; min-width: 0; width: 100%; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: start;
@@ -140,9 +140,9 @@
   .ag-scroll.is-empty .ag-hello { margin: 0 calc(-1 * var(--s3)); }
 }
 .ag-scroll > *, .ag-msgs, .ag-hello { min-width: 0; }
-/* el recorte de las muestras de cerca lo hace el botón (no la estrella: cortaba su borde) */
+/* the button does the cropping of the close-up samples (not the star: it cut its edge) */
 .star-opt { overflow: hidden; }
 
-/* cada parte del creador: sus muestras en un carrusel (web/css/components/carousel.css) */
+/* each part of the creator: its samples in a carousel (web/css/components/carousel.css) */
 .star-part .carousel { max-width: 520px; }
 .star-part .carousel .star-opt { width: auto; height: auto; aspect-ratio: 1; padding: 10px; }

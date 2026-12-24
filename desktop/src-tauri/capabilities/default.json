@@ -25,6 +25,7 @@
     "allow-server-tail",
     "allow-open-folder",
     "allow-set-theme",
+    "allow-set-lang",
     "allow-open-app",
     "allow-set-welcome",
     "allow-lan-ip"

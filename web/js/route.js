@@ -1,23 +1,23 @@
 "use strict";
-// Dónde estás, en la dirección (#/…): al recargar se vuelve ahí y atrás/adelante del
-// navegador funcionan. Usa lo global de library.js y app.js.
-//   #/                       inicio
-//   #/c/<colección>          una colección, playlist, canal o categoría
-//   #/video/<id>             el reproductor con ese video
-//   #/cola                   la pantalla de la Cola
-//   #/preferencias/<sección>
+// Where you are, in the address (#/…): on reload you return there and the browser's
+// back/forward work. Uses the globals from library.js and app.js.
+//   #/                       home
+//   #/c/<collection>         a collection, playlist, channel or category
+//   #/video/<id>             the player with that video
+//   #/queue                  the Queue screen
+//   #/settings/<section>
 
 const route = { pending: location.hash, restored: false, applying: false };
 
 function routeNow() {
   const view = currentView();
   if (view === "player") return state.videoId && lib.videos[state.videoId] ? `#/video/${encodeURIComponent(state.videoId)}` : "#/";
-  if (view === "queue") return "#/cola";
-  if (view === "prefs") return lib.prefSec && lib.prefSec !== "inicio" ? `#/preferencias/${encodeURIComponent(lib.prefSec)}` : "#/preferencias";
+  if (view === "queue") return "#/queue";
+  if (view === "prefs") return lib.prefSec && lib.prefSec !== "home" ? `#/settings/${encodeURIComponent(lib.prefSec)}` : "#/settings";
   return lib.sel && lib.sel !== "home" ? `#/c/${encodeURIComponent(lib.sel)}` : "#/";
 }
 
-// se llama después de cada cambio de vista, colección, sección o video
+// called after each change of view, collection, section or video
 function syncRoute() {
   if (!route.restored || route.applying) return;
   const h = routeNow();
@@ -33,10 +33,10 @@ function applyRoute(hash) {
     if (kind === "video" && lib.videos[id]) {
       if (state.videoId !== id) playItem(id);
       else setView("player");
-    } else if (kind === "cola") {
+    } else if (kind === "queue") {
       setView("queue");
-    } else if (kind === "preferencias" && can("owner")) {  // invitados: la biblioteca
-      lib.prefSec = id || "inicio";
+    } else if (kind === "settings" && can("owner")) {  // guests: the library
+      lib.prefSec = id || "home";
       setView("prefs");
       if (typeof renderPrefs === "function") renderPrefs();
     } else {
@@ -51,12 +51,12 @@ function applyRoute(hash) {
   }
 }
 
-// la primera vez que llega la biblioteca: volver a donde se estaba
+// the first time the library arrives: go back to where you were
 function routeRestore() {
   if (route.restored) return;
   route.restored = true;
   if (route.pending && route.pending !== "#/") applyRoute(route.pending);
-  // un video recién pedido aún se está cargando: su dirección queda igual
+  // a just-requested video is still loading: its address stays the same
   const h = /^#\/video\//.test(route.pending) && currentView() === "player" ? route.pending : routeNow();
   history.replaceState(null, "", h === "#/" ? location.pathname + location.search : h);
 }

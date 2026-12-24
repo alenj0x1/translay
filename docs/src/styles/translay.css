@@ -1,6 +1,6 @@
-/* Translay en Starlight: los mismos tokens de la app (web/css/tokens.css).
-   Una sola fuente, oscuro «grafito» (no negro puro), claro como alternativa,
-   superficies separadas por tono, sin sombras ni bordes marcados. */
+/* Translay in Starlight: the same tokens as the app (web/css/tokens.css).
+   A single font, «graphite» dark (not pure black), light as the alternative,
+   surfaces set apart by tone, no shadows or marked borders. */
 
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("../assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
@@ -14,12 +14,12 @@
   --sl-line-height: 1.65;
   --sl-content-width: 46rem;
 
-  /* acento: el violeta de Translay (el color de énfasis por defecto de la app) */
+  /* accent: Translay's violet (the app's default accent color) */
   --sl-color-accent-low: #2a2135;
   --sl-color-accent: #9677b8;
   --sl-color-accent-high: #d3c2ea;
 
-  /* oscuro neutro, sin tinte azulado (web/css/tokens.css) */
+  /* neutral dark, no bluish tint (web/css/tokens.css) */
   --sl-color-white: #e8e8e8;
   --sl-color-gray-1: #dcdcdc;
   --sl-color-gray-2: #bdbdbd;
@@ -63,8 +63,8 @@
   --t-surface-2: #eef0f3;
 }
 
-/* sin parpadeo al cambiar de página: el lienzo ya tiene el color del tema antes de pintar,
-   y el navegador funde una página con la siguiente en vez de mostrarla en blanco */
+/* no flash when changing pages: the canvas already has the theme's color before painting,
+   and the browser fades one page into the next instead of showing it blank */
 :root { color-scheme: dark; background-color: var(--sl-color-black); }
 :root[data-theme="light"] { color-scheme: light; }
 body { background: var(--sl-color-black); }
@@ -72,14 +72,14 @@ body { background: var(--sl-color-black); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
 @media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
 
-/* títulos con el peso de la app */
+/* headings with the app's weight */
 .sl-markdown-content :is(h1, h2, h3, h4) { font-weight: 800; letter-spacing: -.01em; }
 h1#_top { font-weight: 800; letter-spacing: -.02em; }
 
-/* bloques de código y tablas: superficies por tono, sin bordes */
+/* code blocks and tables: surfaces by tone, no borders */
 .sl-markdown-content .expressive-code .frame,
 .sl-markdown-content .expressive-code pre { border-radius: 10px; }
-/* con encabezado (terminal o título), el código se une a él: sin esquinas arriba */
+/* with a header (terminal or title), the code joins it: no top corners */
 .sl-markdown-content .expressive-code .frame:is(.is-terminal, .has-title) pre { border-start-start-radius: 0; border-start-end-radius: 0; }
 .sl-markdown-content .expressive-code .frame:is(.is-terminal, .has-title) .header { border-start-start-radius: 10px; border-start-end-radius: 10px; }
 .sl-markdown-content :not(pre) > code {
@@ -99,25 +99,25 @@ h1#_top { font-weight: 800; letter-spacing: -.02em; }
 }
 .sl-markdown-content :is(th, td) { border: 0; border-top: 1px solid var(--sl-color-hairline); padding: .55rem .8rem; vertical-align: top; }
 .sl-markdown-content thead th { border-top: 0; font-weight: 700; background: transparent; }
-/* tablas de dos columnas sin títulos (| | |): sin la fila vacía de arriba ni la línea de la primera fila */
+/* two-column tables without headings (| | |): without the empty row on top or the line of the first row */
 .sl-markdown-content thead:not(:has(th:not(:empty))) { display: none; }
 .sl-markdown-content table:has(thead:not(:has(th:not(:empty)))) tbody tr:first-child > * { border-top: 0; }
 .sl-markdown-content tr:nth-child(2n) { background: transparent; }
 
-/* avisos (aside): el fondo y la línea fina de las tarjetas; solo el título y su ícono llevan color */
+/* asides: the background and thin line of cards; only the title and its icon carry color */
 .starlight-aside { border: 0; border-radius: var(--t-radius); background: var(--t-surface-2); color: var(--sl-color-gray-2); }
 .starlight-aside a { color: var(--sl-color-white); }
 
-/* tarjetas del inicio: superficie, sin borde ni sombra */
+/* home page cards: surface, no border or shadow */
 .card { border: 0 !important; border-radius: var(--t-radius); background: var(--t-surface); }
 .card .icon { border-radius: 10px; }
 
-/* botones del hero: el principal no encandila */
+/* hero buttons: the main one doesn't glare */
 .sl-link-button { border-radius: 999px; font-weight: 700; }
 .sl-link-button.primary { background: var(--sl-color-accent); border-color: var(--sl-color-accent); color: #fff; }
 .sl-link-button.primary:hover { background: var(--sl-color-accent-high); border-color: var(--sl-color-accent-high); color: var(--sl-color-black); }
 
-/* barra lateral: lo activo se marca con tono, no con color */
+/* sidebar: what is active is marked by tone, not by color */
 .sidebar-content a[aria-current="page"] {
   background: var(--sl-color-accent-low);
   color: var(--sl-color-white);
@@ -129,48 +129,48 @@ h1#_top { font-weight: 800; letter-spacing: -.02em; }
 .hero { padding-block: 3rem 1rem; }
 .hero h1 { font-weight: 800; letter-spacing: -.03em; }
 
-/* scroll sin barra visible en la barra lateral y el índice */
+/* scrolling without a visible bar in the sidebar and the table of contents */
 .sidebar-pane, .right-sidebar { scrollbar-width: none; }
 .sidebar-pane::-webkit-scrollbar, .right-sidebar::-webkit-scrollbar { display: none; }
 
-/* el nombre del sitio con el color del texto, como en la app */
+/* the site name in the text color, as in the app */
 .site-title { color: var(--sl-color-white); font-weight: 800; letter-spacing: -.01em; }
 
-/* el logo de la app: la onda de voz en violeta y «translay» en minúsculas (Plus Jakarta 800) */
+/* the app's logo: the voice wave in violet and «translay» in lowercase (Plus Jakarta 800) */
 .site-title { gap: 10px; font-size: 1.35rem; letter-spacing: -.04em; text-transform: lowercase; }
 .site-title img { width: 30px; height: 26px; }
 
-/* capturas: esquinas de la app, sin borde ni sombra */
+/* screenshots: the app's corners, no border or shadow */
 .sl-markdown-content img { border-radius: 14px; }
-.capturas-par { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
-.capturas-par img { width: 100%; height: auto; }
-@media (max-width: 40rem) { .capturas-par { grid-template-columns: minmax(0, 1fr); } .capturas-par img { max-width: 260px; } }
+.shot-pair { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+.shot-pair img { width: 100%; height: auto; }
+@media (max-width: 40rem) { .shot-pair { grid-template-columns: minmax(0, 1fr); } .shot-pair img { max-width: 260px; } }
 
-/* Botón de menú de Starlight (celular): con los colores del tema y el ícono justo al centro. */
+/* Starlight's menu button (phone): with the theme colors and the icon exactly centered. */
 button.sl-menu-button {
   place-items: center; padding: 0;
   background-color: var(--sl-color-gray-6); color: var(--sl-color-white);
   border: 1px solid var(--sl-color-gray-5); box-shadow: none;
 }
-/* solo en el celular (desde 50rem hay barra lateral): un display propio le ganaba a md:sl-hidden */
+/* only on phones (from 50rem there is a sidebar): a display of our own beat md:sl-hidden */
 @media (max-width: 49.99rem) { button.sl-menu-button { display: grid; } }
 button.sl-menu-button svg { grid-area: 1 / 1; }
-/* un solo ícono: las tres líneas cerrado, la X abierto (antes se veían los dos encimados) */
+/* a single icon: the three lines when closed, the X when open (before, both showed on top of each other) */
 button.sl-menu-button:not(:has(~ :popover-open)) .close-menu,
 button.sl-menu-button:has(~ :popover-open) .open-menu { display: none; }
 button.sl-menu-button:has(~ :popover-open) { background-color: var(--sl-color-gray-5); }
-/* aire entre el selector de idioma y el botón de menú */
+/* space between the language picker and the menu button */
 @media (max-width: 49.99rem) {
   [data-has-sidebar] .header { padding-inline-end: calc(var(--sl-nav-gap) * 1.5 + var(--sl-nav-pad-x) + var(--sl-menu-button-size)); }
 }
 
-/* índice de la derecha: mide lo que su contenido, no la mitad del espacio que sobra */
+/* table of contents on the right: as big as its content, not half of the leftover space */
 @media (min-width: 72rem) {
   .right-sidebar-container { width: 16rem; }
   .right-sidebar { width: 16rem; }
 }
 
-/* Diagramas (components/Diagram.astro): estilo draw.io, grupos punteados, cajas neutras y flechas grises. */
+/* Diagrams (components/Diagram.astro): draw.io style, dashed groups, neutral boxes and gray arrows. */
 :root {
   --dd-card: #1f1f1f;
   --dd-line: #2c2c2c;
@@ -204,11 +204,11 @@ button.sl-menu-button:has(~ :popover-open) { background-color: var(--sl-color-gr
 .dd-pill { fill: var(--dd-card); stroke: var(--dd-line); }
 .dd-edge-label { fill: var(--dd-text); font-size: 11.5px; }
 
-/* sin sombras ni elevación: anterior / siguiente, diálogos y lo demás de Starlight quedan planos */
+/* no shadows or elevation: previous / next, dialogs and the rest of Starlight stay flat */
 :root, :root[data-theme] { --sl-shadow-sm: none; --sl-shadow-md: none; --sl-shadow-lg: none; }
 
-/* búsqueda: como los diálogos de la app (sin desenfoque ni sombra, borde fino, mide lo que su contenido)
-   y el campo como los de la app (píldora sin borde blanco) */
+/* search: like the app's dialogs (no blur or shadow, thin border, as big as its content)
+   and the field like the app's (pill without a white border) */
 site-search dialog { box-shadow: none !important; border: 1px solid var(--sl-color-gray-5) !important; background: var(--sl-color-black) !important; }
 site-search dialog::backdrop { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background: rgba(8, 9, 11, .6) !important; }
 :root[data-theme="light"] site-search dialog::backdrop { background: rgba(17, 18, 22, .28) !important; }
@@ -220,17 +220,17 @@ site-search dialog::backdrop { -webkit-backdrop-filter: none !important; backdro
 site-search dialog:focus, site-search dialog:focus-visible { outline: none !important; }
 site-search .dialog-frame { scrollbar-width: none; }
 
-/* bloques de código: más oscuros que la página, sin contorno (como en la app) */
+/* code blocks: darker than the page, no outline (as in the app) */
 .sl-markdown-content .expressive-code { --ec-brdCol: transparent; }
 :root[data-theme="dark"] .sl-markdown-content .expressive-code pre { background: #121212; }
 .sl-markdown-content .expressive-code .frame { box-shadow: none; }
-/* el texto seleccionado toma el color de Translay */
+/* selected text takes Translay's color */
 ::selection { background: color-mix(in srgb, #7d5ba6 40%, transparent); }
 
-/* capturas en los dos modos (components/Captura.astro): cada tema muestra la suya */
-:root[data-theme="light"] .captura-oscura, :root:not([data-theme="light"]) .captura-clara { display: none; }
+/* screenshots in both modes (components/Captura.astro): each theme shows its own */
+:root[data-theme="light"] .shot-dark, :root:not([data-theme="light"]) .shot-light { display: none; }
 
-/* anterior / siguiente: sin borde y con el título al tamaño del texto (no tan grande) */
+/* previous / next: no border and with the title at text size (not so big) */
 :root .pagination-links a { border: 0; background: var(--t-surface-2); box-shadow: none; }
 :root .pagination-links a:hover { background: var(--sl-color-gray-5); }
 :root .pagination-links .link-title { font-size: 1rem; font-weight: 600; }

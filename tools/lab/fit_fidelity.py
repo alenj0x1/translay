@@ -83,7 +83,7 @@ def produce(rows: list[dict], model: str):
                               draft_score=r["draft_sc"]) if r["cands"] else None
             r["new"], r["new_s"] = (pick[0], pick[1]["natural"]) if pick else (r["draft"], r["draft_s"])
             r["kept"] = pick is None
-            print(f"  {r['vid']}/{r['id']}: {'completa' if r['kept'] else r['new']}", flush=True)
+            print(f"  {r['vid']}/{r['id']}: {'full' if r['kept'] else r['new']}", flush=True)
     finally:
         tts.close()
 

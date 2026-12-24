@@ -1,5 +1,5 @@
-"""Arma el lab para otro equipo como UN solo archivo: tools/lab/laptop.ps1 con tools/lab/cpu.py, la muestra
-(en Opus a 32 kbit/s, ~290 KB) y su transcripción adentro, para enviarlo por chat o correo sin publicar nada.
+"""Packs the lab for another computer as ONE single file: tools/lab/laptop.ps1 with tools/lab/cpu.py, the sample
+(in Opus at 32 kbit/s, ~290 KB) and its transcript inside, to send it by chat or mail without publishing anything.
 
     python tools/lab/pack_laptop.py                    → data/labs/translay-lab.ps1
 """
@@ -27,7 +27,7 @@ def main():
     assert marker in src
     src = src.replace(marker, "$Embedded = @{\n" + blob + "\n}\n" + marker, 1)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(src, encoding="utf-8-sig")  # con BOM: PowerShell 5 lee los acentos bien
+    out.write_text(src, encoding="utf-8-sig")  # with BOM: PowerShell 5 reads accented characters correctly
     print(f"{out} · {out.stat().st_size // 1024} KB")
 
 

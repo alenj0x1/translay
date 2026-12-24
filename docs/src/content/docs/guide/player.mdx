@@ -6,28 +6,28 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
-Below the video are its title, a short description of what it is about and its actions. The description (one or two sentences) is written by the agent's smallest model (Qwen3.5 0.8B, downloaded the first time) when the video finishes processing, or when you open one that doesn't have it yet; if the video already has its summary, it takes its first sentences. The actions are «Guardar en…» (Save to…), «Ver dividido» (Split view) and «Exportar» (Export). The side panels change width by dragging their edge: the sidebar on the left and the video's panel on the right (transcript, agent and people). At its minimum the panel stops; keep dragging and the sidebar turns into icons only and the video's panel hides, leaving its edge on the right to drag it back out. A double click on an edge restores the usual width, and widths are remembered in the browser. The video's panel can also be shown or hidden from the video's right-click menu.
+Below the video are its title, a short description of what it is about and its actions. The description (one or two sentences) is written by the agent's smallest model (Qwen3.5 0.8B, downloaded the first time) when the video finishes processing, or when you open one that doesn't have it yet or has it in another language than the app's; if the video already has its summary, it takes its first sentences. The actions are **Save to…**, **Split view** and **Export**. The side panels change width by dragging their edge: the sidebar on the left and the video's panel on the right (transcript, agent and people). At its minimum the panel stops; keep dragging and the sidebar turns into icons only and the video's panel hides, leaving its edge on the right to drag it back out. A double click on an edge restores the usual width, and widths are remembered in the browser. The video's panel can also be shown or hidden from the video's right-click menu.
 
-The header's buttons never change: Grabar, Agregar, Cola, «Biblioteca» (Library) and Ajustes, always in that order; the one for the open screen is highlighted.
+The header's buttons never change: Record, Add, Queue, Library and Settings, always in that order; the one for the open screen is highlighted.
 
-<Captura name="reproductor" alt="Player with Spanish subtitles at the bottom, English at the top and the aligned transcript on the side, with a comment" />
+<Screenshot name="player" alt="Player with Spanish subtitles at the bottom, English at the top and the aligned transcript on the side, with a comment" />
 
 ## Expanded and split view
 
-- **Ampliada** (Expanded) (default): a single large video, with the Spanish subtitle at the bottom and the original's small at the top, and the transcript on the side.
-- **Dividida** (Split): the original (with its language code, e.g. «EN · original» or «PT · original») and the translated one («ES · traducido») side by side. Under the Spanish video, a line marks the sentences already translated.
+- **Expanded** (default): a single large video, with the Spanish subtitle at the bottom and the original's small at the top, and the transcript on the side.
+- **Split**: the original (with its language code, e.g. "EN · original" or "PT · original") and the translated one ("Translated") side by side. Under the Spanish video, a line marks the sentences already translated.
 
-The «Ver dividido» or «Ver ampliado» (Expanded view) button switches between the two and your choice is saved (Ajustes › Reproducción › «Vista del video»; Settings › Playback › "Video view"). The subtitles of each language can be turned off in Ajustes › Audio y subtítulos (Audio and subtitles).
+The **Split view** or **Wide view** button switches between the two and your choice is saved (Settings › Playback › **Video view**). The subtitles of each language can be turned off in Settings › Audio and subtitles.
 
-Text written in the video (titles, signs, slides, code comments) shows up translated on top of the original, in the same place and colors; hover over it to see what it said. Code, commands and links are left as they are. Everything written in the video can be used on the video itself: hovering over it (or clicking it) marks it with a box that glides from one text to the next and shows a pill right where the mouse is (always inside the video): **Copiar** (Copy), **Abrir** (Open) for a link, and **Preguntar** (Ask) with the agent's star, which opens the agent with the question started and that text in it; the right-click menu has the same options. The translated text on top can also be selected to copy part of it. It is turned off with **Texto del video en español** (Video text in Spanish) in the same page. How it works: [Text in the video](../../how-it-works/screen-text/).
+Text written in the video (titles, signs, slides, code comments) shows up translated on top of the original, in the same place and colors; hover over it to see what it said. Code, commands and links are left as they are. Everything written in the video can be used on the video itself: hovering over it (or clicking it) marks it with a box that glides from one text to the next and shows a pill right where the mouse is (always inside the video): **Copy**, **Open** for a link, and **Ask** with the agent's star, which opens the agent with the question started and that text in it; the right-click menu has the same options. The translated text on top can also be selected to copy part of it. It is turned off with **Translated on-screen text** in the same page. How it works: [Text in the video](../../how-it-works/screen-text/).
 
-<Captura name="texto" alt="«CORONAL HEATING PROBLEM», written in a NASA video, shown translated in its place, with Copiar (Copy) and Preguntar a Lumi (Ask Lumi) above it" />
+<Screenshot name="screen-text" alt="CORONAL HEATING PROBLEM, written in a NASA video, shown translated in its place, with Copy and Ask Lumi above it" />
 
 A video that is [only transcribed](../import/#language-and-transcribe-only) has no translation or voice: a single subtitle in its own language, a single column in the transcript and no audio switch.
 
-<Captura name="dividido" alt="Split view: the original with English subtitles on the left and the translated one on the right" />
+<Screenshot name="split" alt="Split view: the original with English subtitles on the left and the translated one on the right" />
 
 ## Controls
 
@@ -37,7 +37,7 @@ The controls are custom and only show with the mouse over the video (on touch sc
 - **Time** elapsed and total.
 - **Progress line**: besides what has been played, a faint band marks what has already been recognized and a stronger one what already has voice in your language (or translation, if the app runs without voice). It grows when you hover over it and shows the time; the mouse wheel over it skips 5 s forward or back. The little dots are [comments](../transcript-and-people/#comments). When the video has its [summary](../transcript-and-people/#summary) with two or more chapters, the line is split into one stretch per chapter with a small gap between them: hovering shows the chapter's name above the time, and the chapter being watched appears next to the time (on a narrow player the line moves to its own row so the name doesn't take its width; on a phone the name goes on its own line under it). A summary that arrives while you watch adds its chapters right away; without a summary (or with a single chapter) the line stays whole.
 - **Speed**: each click moves to the next value between 0.75× and 2× (in steps of 0.25), and the mouse wheel over it goes up or down; the number rolls like a wheel in that direction. The dubbed voice speeds up without changing pitch. The chosen speed is remembered in the browser.
-- **Language**: its name opens a list with the original and every language Translay dubs into. A dubbed language plays its voice with the original in the background; the original plays at normal volume. The list opens right there in the bar. A language the video isn't in yet is marked with two little arrows and can be picked too: it becomes «Traducir a» (Translate into) and the video is translated and dubbed into it right there, while you watch. How loud the original stays under the voice is chosen in Ajustes › Audio y subtítulos.
+- **Language**: its name opens a list with the original and every language Translay dubs into. A dubbed language plays its voice with the original in the background; the original plays at normal volume. The list opens right there in the bar. A language the video isn't in yet is marked with two little arrows and can be picked too: it becomes the **Translate to** language and the video is translated and dubbed into it right there, while you watch. How loud the original stays under the voice is chosen in Settings › Audio and subtitles.
 - **Volume** and mute; the mouse wheel over it goes up or down 5 %.
 - **Subtitles** (CC): which ones are shown (Spanish, the original's and the video's text in Spanish) or turn them all off. Dim when they're off.
 - **Full screen**, also with a double click on the video.
@@ -61,29 +61,29 @@ In the library, <kbd>/</kbd> takes you to the search field (see [Glossary and se
 
 A video is processed while you watch it: the server starts from your playback point and, if you jump to an unfinished part, it jumps with you. To know whether it's worth pressing play, an indicator appears over the video:
 
-- **«Preparando NN %»** (Preparing NN%): how much is left to have enough margin.
-- **«Listo para reproducir»** (Ready to play): what is already dubbed ahead is enough to listen without interruptions.
-- **«Cargando modelos»** (Loading models): the models are coming back from [idle mode](../../how-it-works/gpu-and-idle/).
+- **Preparing NN %**: how much is left to have enough margin.
+- **Ready to play**: what is already dubbed ahead is enough to listen without interruptions.
+- **Loading models**: the models are coming back from [idle mode](../../how-it-works/gpu-and-idle/).
 
 A video that isn't translated (it's already in Spanish, or it's [only transcribed](../import/#language-and-transcribe-only)) has no voice to wait for: it always plays, with a single subtitle, and the indicator doesn't appear. If the original and the translation of a subtitle say the same, only one is shown. What isn't transcribed yet is marked in the transcript and is transcribed while you listen.
 
-The indicator compares what is already dubbed ahead of the playback point with the actual processing speed. By default it shows while paused and, while playing, only if the margin runs short; Ajustes › Reproducción › «Indicador de reproducción» (Playback indicator) lets you show it always or never.
+The indicator compares what is already dubbed ahead of the playback point with the actual processing speed. By default it shows while paused and, while playing, only if the margin runs short; Settings › Playback › **Playback indicator** lets you show it always or never.
 
 ## Autoplay
 
-With Ajustes › Reproducción › «Reproducir al abrir un video» (Play when opening a video), the video starts by itself as soon as it is ready to be heard without interruptions.
+With Settings › Playback › **Play when opening a video**, the video starts by itself as soon as it is ready to be heard without interruptions.
 
-With «Pausar hasta que esté listo» (Pause until ready), if you reach a part that doesn't have Spanish voice yet (because of a jump, or because the dubbing fell behind), the video pauses, the indicator says «Sigue al estar listo NN %» (Continues when ready NN%) and it resumes by itself. If you press play by hand beforehand, it continues anyway, without waiting, until the next jump. This pause only applies when listening in Spanish.
+With **Pause until ready**, if you reach a part that doesn't have Spanish voice yet (because of a jump, or because the dubbing fell behind), the video pauses, the indicator says "Resumes when ready NN %" and it resumes by itself. If you press play by hand beforehand, it continues anyway, without waiting, until the next jump. This pause only applies when listening in Spanish.
 
 ## Up next
 
-When you open a video from a collection, a playlist or a home page row, the «Siguientes» (Up next) tab, next to «Transcripción», shows that list with the current video marked. With «Abrir» on a selection, it shows the selected ones.
+When you open a video from a collection, a playlist or a home page row, the **Next** tab, next to **Transcript**, shows that list with the current video marked. With **Open** on a selection, it shows the selected ones.
 
-When a video ends, the next one in the list follows (Ajustes › Reproducción › «Reproducir el siguiente al terminar», Play the next one when finished). If the next one isn't downloaded yet, it is downloaded with priority and opens when it finishes. The tab only appears when the list has more than one video.
+When a video ends, the next one in the list follows (Settings › Playback › **Play next when finished**). If the next one isn't downloaded yet, it is downloaded with priority and opens when it finishes. The tab only appears when the list has more than one video.
 
 ## Floating thumbnail
 
-If you go to the library, the Cola (Queue) or Ajustes with a video open, it stays in a thumbnail at the bottom right, playing or paused, with «Volver al video» (Back to the video) and «Cerrar» (Close): it is how you return to it.
+If you go to the library, the Queue or Settings with a video open, it stays in a thumbnail at the bottom right, playing or paused, with **Back to the video** and **Close**: it is how you return to it.
 
 <Aside>
 Every processed segment is saved. When you rewind or reopen a video, the transcript, translation and voices come from disk; only what is new is processed. How it works under the hood: [Pipeline](../../how-it-works/pipeline/).

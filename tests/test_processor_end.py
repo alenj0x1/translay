@@ -1,4 +1,4 @@
-"""Cómo termina un trabajo de la cola (vt/processor.py): lo que se da por hecho y lo que se guarda.
+"""How a queue job ends (vt/processor.py): what is considered done and what is saved.
 
     python -m pytest tests/test_processor_end.py
 """
@@ -20,7 +20,7 @@ VID, LONG = "vid00000001", "Long sentence with much more in it."
 
 
 class Recognizer:
-    """Reconoce los 12 s como una sola frase."""
+    """Recognizes the 12 s as a single sentence."""
 
     def __init__(self, asr, language=None, hint=""):
         self.reset(0.0)
@@ -73,7 +73,7 @@ def job(tmp_path, monkeypatch):
 
 
 def test_speech_around_a_correction_is_heard(job):
-    """Una corrección de 2 s dentro de una frase de 12: antes la frase se descartaba y sus otros 10 s, dados por hechos."""
+    """A 2 s fix inside a 12 s sentence: before, the sentence was discarded and its other 10 s taken as done."""
     job.tr.add_segment(5, 7, "Yes.", "Sí", "opus")
     job.tr.set_translation(1, "Claro.", "manual")
     job.tr.add_comment(1, "mi nota")

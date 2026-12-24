@@ -1,5 +1,5 @@
-"""Rutas que vienen de fuera (una dirección web, o la carpeta de una biblioteca hecha por otra persona): nunca salen de su
-carpeta, y Windows ni siquiera llega a preguntar por una carpeta de red (con solo preguntar ya se conecta a ella).
+"""Paths that come from outside (a web address, or the folder of a library made by someone else): they never leave
+their folder, and Windows doesn't even get to ask about a network folder (just asking already connects to it).
 
     python -m pytest tests/test_foreign_paths.py
 """
@@ -32,7 +32,7 @@ BAD = ["\\\\equipo\\carpeta\\x.png", "//equipo/carpeta/x.png", "C:\\x.png", "C:/
 
 @pytest.fixture
 def asked(monkeypatch):
-    """Todo lo que se le pregunta al sistema por su ruta."""
+    """Everything the system is asked about, by its path."""
     seen, real = [], Path.resolve
     monkeypatch.setattr(Path, "resolve", lambda self, *a, **k: (seen.append(str(self)), real(self, *a, **k))[1])
     return seen
@@ -86,13 +86,13 @@ def test_a_video_id_is_never_a_path(tmp_path):
     assert list(Library(f).data["videos"]) == ["vid00000001"]
 
 
-# ---------------------------------------------------------------- los datos de una biblioteca ajena
+# ---------------------------------------------------------------- the data of someone else's library
 VID = "vid00000001"
 NESTED = pytest.param("[" * 200000, id="anidado")
 
 
 def written(tmp_path, data):
-    """La transcripción que dejó otra persona, abierta por la app."""
+    """The transcript that someone else left, opened by the app."""
     d = tmp_path / "gift" / "transcripts"
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{VID}.json").write_text(json.dumps(data), "utf-8")
@@ -106,10 +106,10 @@ def test_what_a_transcript_says_never_names_a_file(tmp_path):
     t = written(tmp_path, {"id": "\\\\equipo\\carpeta", "lang": "x/../../notas", "target": "../x", "next_id": "../9", "mode": 3,
                            "segments": [{**SENTENCE, "id": 4}, {**SENTENCE, "id": "../../foto"}, {**SENTENCE, "id": 4},
                                         {**SENTENCE, "speaker": "../x", "id": 2}, "x", {"id": 1, "text": "sin tiempo"}],
-                           "covered": [[0, 1], ["a", 2], 5], "comments": {"4": ["x", {"text": "nota"}], "2": 3}})
+                           "covered": [[0, 1], ["a", 2], 5], "comments": {"4": ["x", {"text": "note"}], "2": 3}})
     assert t.data["id"] == VID and "lang" not in t.data and t.target == langs.target()
     assert [s["id"] for s in t.segments] == [4, 5, 6, 2] and "speaker" not in t.segments[3]
-    assert t.covered == [[0, 1]] and t.data["comments"] == {"4": [{"text": "nota"}]}
+    assert t.covered == [[0, 1]] and t.data["comments"] == {"4": [{"text": "note"}]}
     seg, _ = t.add_segment(5, 6, "New.", "Nueva.", "opus")
     assert seg["id"] == 7
 
@@ -119,7 +119,7 @@ def test_a_transcript_of_the_app_opens_the_same(tmp_path):
     t = s.open(VID, "Mi charla")
     t.set_lang("en")
     seg, _ = t.add_segment(0, 3, "Hello.", "Hola.", "opus", )
-    t.add_comment(seg["id"], "nota")
+    t.add_comment(seg["id"], "note")
     t.save()
     before = json.loads(t.path.read_text("utf-8"))
     assert clean.transcript(before, VID) == before
@@ -189,7 +189,7 @@ def test_a_person_with_a_path_as_id_keeps_its_place(tmp_path):
     assert len(v.people()) == 1 and not list(tmp_path.glob("foto*"))
 
 
-# ---------------------------------------------------------------- quién entra
+# ---------------------------------------------------------------- who gets in
 class Req:
     headers, cookies, peer = {}, {}, "9.9.9.9"
 
@@ -199,49 +199,49 @@ def visitor(vs, tmp_path):
 
 
 def test_a_folder_does_not_decide_who_can_enter(tmp_path):
-    root = gift(tmp_path, id="familia", access={"mode": "publica", "perm": "importar"})
+    root = gift(tmp_path, id="familia", access={"mode": "public", "perm": "import"})
     vs = Vaults(tmp_path / "data")
     v = vs.open_folder(str(root))
     assert visitor(vs, tmp_path) == {}
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")  # lo decide el dueño
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "public", "view")  # the owner decides it
     vs = Vaults(tmp_path / "data")
-    assert visitor(vs, tmp_path) == {v.id: "ver"}
+    assert visitor(vs, tmp_path) == {v.id: "view"}
     meta = json.loads((root / "vault.json").read_text("utf-8"))
     assert "access" not in meta
-    meta["access"] = {"mode": "publica", "perm": "importar"}  # quien pueda escribir en la carpeta no lo cambia
+    meta["access"] = {"mode": "public", "perm": "import"}  # whoever can write to the folder doesn't change it
     (root / "vault.json").write_text(json.dumps(meta), "utf-8")
-    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "view"}
 
 
 def test_two_computers_share_a_folder_and_each_decides_its_access(tmp_path):
     root = gift(tmp_path, name="Compartida")
     a, b = Vaults(tmp_path / "a"), Vaults(tmp_path / "b")
     v = a.open_folder(str(root))
-    Auth(tmp_path / "a" / "auth.json", a).set_vault_access(v.id, "publica", "importar")
+    Auth(tmp_path / "a" / "auth.json", a).set_vault_access(v.id, "public", "import")
     w = b.open_folder(str(root))
     b.update(w.id, name="Otro nombre")
-    assert w.meta["access"]["mode"] == "privada"
-    assert Vaults(tmp_path / "a").get(v.id).meta["access"]["mode"] == "publica"
-    assert Vaults(tmp_path / "b").get(w.id).meta["access"]["mode"] == "privada"
+    assert w.meta["access"]["mode"] == "private"
+    assert Vaults(tmp_path / "a").get(v.id).meta["access"]["mode"] == "public"
+    assert Vaults(tmp_path / "b").get(w.id).meta["access"]["mode"] == "private"
 
 
 def test_a_library_whose_disk_is_away_keeps_its_place_and_its_access(tmp_path):
     root = gift(tmp_path, id="fotos")
     vs = Vaults(tmp_path / "data")
     v = vs.open_folder(str(root))
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "public", "view")
     root.rename(tmp_path / "lejos")
-    (tmp_path / "gift").write_text("")  # su lugar no se puede abrir
+    (tmp_path / "gift").write_text("")  # its location can't be opened
     vs = Vaults(tmp_path / "data")
     assert vs.get("fotos") is None
     other = tmp_path / "otra"
     other.mkdir()
     (other / "library.json").write_text('{"videos": {}}')
     (other / "vault.json").write_text('{"id": "fotos"}')
-    assert vs.open_folder(str(other)).id == "fotos-2"  # no le quita el lugar
+    assert vs.open_folder(str(other)).id == "fotos-2"  # doesn't take its place
     (tmp_path / "gift").unlink()
     (tmp_path / "lejos").rename(root)
-    assert vs.open_folder(str(root)).id == "fotos" and visitor(vs, tmp_path) == {"fotos": "ver"}
+    assert vs.open_folder(str(root)).id == "fotos" and visitor(vs, tmp_path) == {"fotos": "view"}
     vs = Vaults(tmp_path / "data")
     assert {x.id for x in vs.all()} == {"principal", "fotos", "fotos-2"}
 
@@ -249,29 +249,29 @@ def test_a_library_whose_disk_is_away_keeps_its_place_and_its_access(tmp_path):
 def test_a_removed_library_does_not_come_back(tmp_path):
     root = gift(tmp_path, id="fotos")
     vs = Vaults(tmp_path / "data")
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(vs.open_folder(str(root)).id, "publica", "importar")
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(vs.open_folder(str(root)).id, "public", "import")
     root.rename(tmp_path / "lejos")
     (tmp_path / "gift").write_text("")
     vs = Vaults(tmp_path / "data")
     (tmp_path / "gift").unlink()
     (tmp_path / "lejos").rename(root)
-    vs.remove(vs.open_folder(str(root)).id)  # su disco volvió, se abrió a mano y se quitó
+    vs.remove(vs.open_folder(str(root)).id)  # its disk came back, it was opened by hand and removed
     vs = Vaults(tmp_path / "data")
     assert [v.id for v in vs.all()] == ["principal"] and visitor(vs, tmp_path) == {}
     other = tmp_path / "otra"
     other.mkdir()
     (other / "library.json").write_text('{"videos": {}}')
     (other / "vault.json").write_text('{"id": "fotos"}')
-    assert vs.open_folder(str(other)).id == "fotos-2"  # una clave de API de «fotos» no la abre
+    assert vs.open_folder(str(other)).id == "fotos-2"  # an API key for «fotos» doesn't open it
     back = vs.open_folder(str(root))
-    assert back.id == "fotos" and back.meta["access"]["mode"] == "privada"
+    assert back.id == "fotos" and back.meta["access"]["mode"] == "private"
 
 
 def test_a_new_library_does_not_inherit_the_id_of_a_removed_one(tmp_path):
     vs = Vaults(tmp_path / "data")
     a = vs.create("Fotos")
     auth = Auth(tmp_path / "data" / "auth.json", vs)
-    auth.create_key("k", a.id, "escritura")
+    auth.create_key("k", a.id, "write")
     vs.remove(a.id, delete_files=True)
     vs = Vaults(tmp_path / "data")
     assert vs.create("Fotos").id == "fotos-2"
@@ -280,21 +280,21 @@ def test_a_new_library_does_not_inherit_the_id_of_a_removed_one(tmp_path):
 def test_a_library_from_an_earlier_version_keeps_its_access(tmp_path):
     vs = Vaults(tmp_path / "data")
     v = vs.create("B", str(tmp_path / "B"))
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "public", "view")
     f = tmp_path / "data" / "libraries.json"
     d = json.loads(f.read_text("utf-8"))
     d = {"list": [{"id": e["id"], "path": e["path"]} for e in d["list"]], "last": "principal"}
     meta = json.loads((v.root / "vault.json").read_text("utf-8"))
     (v.root / "vault.json").write_text(json.dumps({**meta, "access": v.meta["access"]}), "utf-8")
     f.write_text(json.dumps(d), "utf-8")
-    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
-    assert json.loads(f.read_text("utf-8"))["list"][0]["access"]["mode"] == "publica"
-    assert "access" not in json.loads((v.root / "vault.json").read_text("utf-8"))  # ya no está en la carpeta
-    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "ver"}
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "view"}
+    assert json.loads(f.read_text("utf-8"))["list"][0]["access"]["mode"] == "public"
+    assert "access" not in json.loads((v.root / "vault.json").read_text("utf-8"))  # no longer in the folder
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {v.id: "view"}
 
 
 def old_list(tmp_path, access):
-    """La lista y la carpeta como las dejaba la 1.18.5."""
+    """The list and the folder as 1.18.5 left them."""
     vs = Vaults(tmp_path / "data")
     v = vs.create("B", str(tmp_path / "B"))
     for name in ("vault.json", "vault.json.bak"):
@@ -305,14 +305,14 @@ def old_list(tmp_path, access):
 
 
 def test_the_password_leaves_the_folder_and_its_copy(tmp_path):
-    root = old_list(tmp_path, {"mode": "clave", "perm": "ver", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
+    root = old_list(tmp_path, {"mode": "password", "perm": "view", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
     assert Vaults(tmp_path / "data").get("b").meta["access"]["pw"]["hash"] == "h"
     assert not [f.name for f in root.glob("vault.json*") if "access" in f.read_text("utf-8")]
     assert Vaults(tmp_path / "data").get("b").meta["access"]["pv"] == 2
 
 
 def test_the_app_opens_with_a_full_disk_after_the_update(tmp_path, monkeypatch):
-    root = old_list(tmp_path, {"mode": "publica", "perm": "ver", "pv": 1})
+    root = old_list(tmp_path, {"mode": "public", "perm": "view", "pv": 1})
     real = jsonio.write_json
 
     def full(path, *a, **k):
@@ -321,22 +321,22 @@ def test_the_app_opens_with_a_full_disk_after_the_update(tmp_path, monkeypatch):
         return real(path, *a, **k)
     with monkeypatch.context() as m:
         m.setattr(jsonio, "write_json", full)
-        assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "ver"}
-        assert "access" in (root / "vault.json").read_text("utf-8")  # todavía no se quita de donde estaba
-    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "ver"}
+        assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "view"}
+        assert "access" in (root / "vault.json").read_text("utf-8")  # not yet removed from where it was
+    assert visitor(Vaults(tmp_path / "data"), tmp_path) == {"b": "view"}
     assert "access" not in (root / "vault.json").read_text("utf-8")
 
 
 def test_a_session_of_before_does_not_match_a_new_password(tmp_path):
-    root = old_list(tmp_path, {"mode": "clave", "perm": "ver", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
+    root = old_list(tmp_path, {"mode": "password", "perm": "view", "pw": {"salt": "00", "hash": "h"}, "pv": 2})
     root.rename(tmp_path / "lejos")
     root.write_text("")
-    Vaults(tmp_path / "data")  # se actualiza con su disco desconectado
+    Vaults(tmp_path / "data")  # it is updated with its disk disconnected
     root.unlink()
     (tmp_path / "lejos").rename(root)
     vs = Vaults(tmp_path / "data")
-    assert vs.get("b").meta["access"]["mode"] == "privada"
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access("b", "clave", "ver", "otra-clave")
+    assert vs.get("b").meta["access"]["mode"] == "private"
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access("b", "password", "view", "otra-clave")
     assert vs.get("b").meta["access"]["pv"] > 1000
 
 
@@ -354,15 +354,15 @@ def test_a_shared_link_from_another_site_is_checked(tmp_path):
 def test_a_library_from_the_trash_keeps_its_access(tmp_path):
     vs = Vaults(tmp_path / "data")
     v = vs.create("B", str(tmp_path / "B"))
-    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "publica", "ver")
+    Auth(tmp_path / "data" / "auth.json", vs).set_vault_access(v.id, "public", "view")
     vs.remove(v.id, delete_files=True)
     t = Trash(vs.main.root, main=True)
     e = t.restore_vault_files(t.entries()[0]["id"])
     vs.open_folder(e["root"], e["meta"]["access"])
-    assert visitor(vs, tmp_path) == {v.id: "ver"}
+    assert visitor(vs, tmp_path) == {v.id: "view"}
 
 
-# ---------------------------------------------------------------- las voces de un video
+# ---------------------------------------------------------------- a video's voices
 VOICE = {"id": 0, "sum": [0.1] * 256, "n": 1, "long": 1}
 
 
@@ -398,11 +398,11 @@ def test_a_thumbnail_from_another_site_never_reaches_the_page(tmp_path):
     (root / "youtube" / f"{y}.json").write_text(json.dumps(info))
     got = YouTube(root / "youtube", tmp_path / "cookies.txt").fetch(y)
     assert "thumb" not in got and got["video"] == info["video"] and got["id"] == y
-    (root / "library.json").write_bytes(bytes(40))  # dañada: se rearma con la carpeta
+    (root / "library.json").write_bytes(bytes(40))  # damaged: rebuilt with the folder
     assert "1.2.3.4" not in json.dumps(Library(root / "library.json").data)
 
 
-# ---------------------------------------------------------------- lo que abre ffmpeg
+# ---------------------------------------------------------------- what ffmpeg opens
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="sin ffmpeg")
 def test_the_translated_video_is_exported_with_its_subtitles(tmp_path):
     from types import SimpleNamespace as NS
@@ -430,7 +430,7 @@ def test_the_translated_video_is_exported_with_its_subtitles(tmp_path):
     ex.processor, ex.prefs = NS(screen=None), NS(values={})
     out = tmp_path / "out"
     out.mkdir()
-    f = ex._make("es_video", VID, m.library.data["videos"][VID], out, lambda x: None, "m4a", "alta", "original")
+    f = ex._make("es_video", VID, m.library.data["videos"][VID], out, lambda x: None, "m4a", "high", "original")
     kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(f)],
                            capture_output=True, text=True).stdout.split()
     assert sorted(kinds) == ["audio", "audio", "subtitle", "subtitle", "video"]
@@ -459,9 +459,9 @@ def test_every_file_is_opened_with_the_allowed_formats():
             assert '["ffprobe", "-' not in line and not re.search(r"av\.open\([^)]*\)\)", line), at
 
 
-# ---------------------------------------------------------------- la papelera de una biblioteca ajena
+# ---------------------------------------------------------------- the trash of someone else's library
 def foreign(tmp_path, tid=TID, **entry):
-    """Una carpeta de biblioteca hecha por otra persona, con lo que quiso escribir en su papelera."""
+    """A library folder made by someone else, with whatever they wanted to write in its trash."""
     docs = tmp_path / "documentos"
     docs.mkdir(exist_ok=True)
     (docs / "tesis.txt").write_text("x")
@@ -472,13 +472,13 @@ def foreign(tmp_path, tid=TID, **entry):
 
 
 def test_opening_a_library_never_deletes_a_folder_outside_it(tmp_path):
-    mine = foreign(tmp_path, kind="biblioteca", created=0, store=str(tmp_path / "documentos"), root=str(tmp_path / "nada"))
+    mine = foreign(tmp_path, kind="library", created=0, store=str(tmp_path / "documentos"), root=str(tmp_path / "nada"))
     Vaults(tmp_path / "data").create("Regalo", str(tmp_path / "regalo"))
-    Vaults(tmp_path / "data")  # al arrancar se vacía lo que tiene más de 30 días
+    Vaults(tmp_path / "data")  # on startup, what is more than 30 days old is emptied
     assert mine.exists()
 
 
-@pytest.mark.parametrize("kind", ["biblioteca", "videos"])
+@pytest.mark.parametrize("kind", ["library", "videos"])
 def test_emptying_its_trash_only_deletes_what_is_inside(tmp_path, kind):
     mine = foreign(tmp_path, kind=kind, created=0, store=str(tmp_path / "documentos"), root=str(tmp_path / "documentos"))
     for main in (False, True):
@@ -497,7 +497,7 @@ def test_bringing_back_a_video_only_touches_its_library(tmp_path, rel):
 
 
 def test_nothing_is_lost_when_a_file_cannot_go_back(tmp_path, monkeypatch):
-    """La carpeta library/ puede ser un enlace a otra unidad; y si un archivo no se puede devolver, la entrada queda."""
+    """The library/ folder can be a link to another drive; and if a file can't be returned, the entry stays."""
     vs = Vaults(tmp_path / "data")
     v = vs.main
     v.library.register(VID, title="x", media=f"/media/lib/{VID}.mp4")
@@ -543,8 +543,8 @@ def test_a_library_folder_that_is_a_link_gets_its_files_back(tmp_path):
     assert (big / f"{VID}.mp4").exists() and not t.entries()
 
 
-def test_a_library_is_only_brought_back_from_the_trash_of_principal(tmp_path):
-    foreign(tmp_path, kind="biblioteca", created=4e9, store=str(tmp_path / "documentos"), root=str(tmp_path / "x"), files=["tesis.txt"])
+def test_a_library_is_only_brought_back_from_the_trash_of_main(tmp_path):
+    foreign(tmp_path, kind="library", created=4e9, store=str(tmp_path / "documentos"), root=str(tmp_path / "x"), files=["tesis.txt"])
     t = Trash(tmp_path / "regalo")
     assert t.entries() == []
     with pytest.raises(ValueError):

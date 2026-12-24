@@ -1,64 +1,64 @@
-"""Sesión WebSocket: una por pestaña del navegador.
+"""WebSocket session: one per browser tab.
 
-Protocolo
----------
-Cliente → servidor
-  {"type":"open", "id":<huella>, "name":<archivo>}   abre/crea la transcripción
-  {"type":"open", "id":"live_…", "ephemeral":true}   subtítulos en vivo (app de escritorio, web/live.html): se
-                                                     reconoce y traduce el audio igual, pero nada se guarda ni
-                                                     entra a la biblioteca (vt/store.py › LiveTranscript).
-                                                     Solo el dueño en este equipo
-  binario: float64 LE (tiempo de medio) + PCM int16 LE mono 16 kHz
-  {"type":"seek"|"stop"|"end", "t":<s>}             cierra o descarta lo pendiente
-  {"type":"pos", "t":<s>}                            punto de reproducción (orden del doblaje)
-  {"type":"watch", "video":<id>, "t":<s>} / unwatch  video guardado que se está viendo: lo procesa
-                                                     la cola (vt/processor.py) desde ese punto
-  {"type":"youtube", "url":<enlace>}                 descarga y responde yt_progress / yt_ready
-  {"type":"playlist", "url":<enlace>, "lang", "mode"}  la importa como colección y la manda a la cola
-  {"type":"yt_batch", "urls":[…], "lang", "mode"}    enlaces de YouTube o Dropbox (vt/links.py) a la cola; batch_added.
-                                                     lang: "auto" (se detecta) o uno de vt/langs.py;
-                                                     mode: "translate", "transcribe" o "" (según el idioma propio)
-  {"type":"video_lang", "video", "lang"?, "mode"?}   idioma en que se habla (rehace lo reconocido) y/o
-                                                     traducir o solo transcribir (no borra nada)
-  {"type":"export", "videos":[ids], "kinds":[…], "name", "audio":"m4a"|"mp3"|"opus", "quality":"alta"|"media"|"liviana",
+Protocol
+--------
+Client → server
+  {"type":"open", "id":<fingerprint>, "name":<file>}   opens/creates the transcript
+  {"type":"open", "id":"live_…", "ephemeral":true}   live subtitles (desktop app, web/live.html): the
+                                                     audio is recognized and translated the same way, but nothing is
+                                                     saved or added to the library (vt/store.py › LiveTranscript).
+                                                     Only the owner on this computer
+  binary: float64 LE (media time) + PCM int16 LE mono 16 kHz
+  {"type":"seek"|"stop"|"end", "t":<s>}             closes or discards what is pending
+  {"type":"pos", "t":<s>}                            playback position (dubbing order)
+  {"type":"watch", "video":<id>, "t":<s>} / unwatch  saved video being watched: the queue
+                                                     (vt/processor.py) processes it from that point
+  {"type":"youtube", "url":<link>}                   downloads and replies yt_progress / yt_ready
+  {"type":"playlist", "url":<link>, "lang", "mode"}  imports it as a collection and sends it to the queue
+  {"type":"yt_batch", "urls":[…], "lang", "mode"}    YouTube or Dropbox links (vt/links.py) to the queue; batch_added.
+                                                     lang: "auto" (detected) or one from vt/langs.py;
+                                                     mode: "translate", "transcribe" or "" (depending on the language)
+  {"type":"video_lang", "video", "lang"?, "mode"?}   spoken language (redoes what was recognized) and/or
+                                                     translate or only transcribe (deletes nothing)
+  {"type":"export", "videos":[ids], "kinds":[…], "name", "audio":"m4a"|"mp3"|"opus", "quality":"high"|"medium"|"low",
    "video":"original"|"480p"|"360p", "layout":"flat"|"channel"|"collection"|"playlist"|"folder", "folder"}
-                                                     exportar (vt/exporter.py). Desde este equipo, el dueño elige dónde
-                                                     guardar en el cuadro de Windows, o va a la carpeta fija de
-                                                     Ajustes; si lo cancela, responde export_cancelled
+                                                     export (vt/exporter.py). From this computer, the owner chooses
+                                                     where to save in the Windows dialog, or it goes to the fixed
+                                                     folder in Settings; if cancelled, replies export_cancelled
                                                      export_remove {job} · export_pick_folder · export_reveal {job}
-  summarize {video, force?} · summary_cancel {video}   resumen del video (vt/summaries.py); el avance llega
-                                                     como summary_state y el resultado como summary
-  storage_scan · storage_free {what, vault?, videos?, repo?}   Ajustes → Almacenamiento (vt/storage.py)
-  perf_plan {profile}                                qué modelos faltan para ese perfil (vt/modelset.py) · server_restart {prune?}
-  comment_add / comment_edit / comment_delete {video, seg, id?, text}   comentarios por frase
-  lib_delete {videos:[ids]} · lib_clear              videos o toda la biblioteca a la papelera (30 días)
-  trash_list · trash_restore {id, vault} · trash_purge {id | all, vault}   papelera
-  lib_rename {video, title}                          nombre propio de un video
-  retranscribe {video}                              «Volver a transcribir»: lo reconocido se borra y el video se procesa
-                                                    de nuevo desde su audio, sin perder comentarios ni correcciones
-  final_pass {videos:[ids]}                          «Mejorar doblaje»: la pasada final (vt/fit.py) de los videos de la
-                                                     biblioteca abierta que la necesitan; responde final_queued y
-                                                     avisa final_state
+  summarize {video, force?} · summary_cancel {video}   video summary (vt/summaries.py); progress arrives
+                                                     as summary_state and the result as summary
+  storage_scan · storage_free {what, vault?, videos?, repo?}   Settings → Storage (vt/storage.py)
+  perf_plan {profile}                                which models that profile is missing (vt/modelset.py) · server_restart {prune?}
+  comment_add / comment_edit / comment_delete {video, seg, id?, text}   comments per sentence
+  lib_delete {videos:[ids]} · lib_clear              videos or the whole library to the trash (30 days)
+  trash_list · trash_restore {id, vault} · trash_purge {id | all, vault}   trash
+  lib_rename {video, title}                          custom name for a video
+  retranscribe {video}                              "Transcribe again": what was recognized is deleted and the video is
+                                                    processed again from its audio, keeping comments and corrections
+  final_pass {videos:[ids]}                          "Improve dubbing": the final pass (vt/fit.py) of the videos in the
+                                                    open library that need it; replies final_queued and
+                                                    reports final_state
   {"type":"library"} · lib_register · lib_remove · coll_create · coll_toggle · coll_rename · coll_delete
-                                                     biblioteca y colecciones (responde "library")
+                                                     library and collections (replies "library")
   vault_open {id} · vault_create {name, folder, color, icon} · vault_open_folder {folder}
   vault_update {id, name, color, icon, pattern} · vault_remove {id, delete_files} · vault_pick_folder
-  vault_move {videos, to}                            bibliotecas (vt/vaults.py; responde "vaults")
-  people_save {video, spk, name} · people_forget {id}  personas guardadas en la biblioteca
+  vault_move {videos, to}                            libraries (vt/vaults.py; replies "vaults")
+  people_save {video, spk, name} · people_forget {id}  people saved in the library
 
-Servidor → cliente
-  ready · transcript · partial (+ "es" en vivo) · segment · translations · dub · covered · stats
-  lang {lang, mode, translates}                      idioma detectado (o cambiado) del video abierto
-  final_queued {count, skipped, why, off?}           «Mejorar doblaje»: cuántos quedaron en la cola y por qué se saltó
-                                                     el resto (why: {done|waiting|queue|unfinished|error: n}); off:
-                                                     "voice" sin motor de voz, "pref" con «Doblaje a tiempo» apagado
-  final_state {videos: {id: "need"|"queued"|""}}     la pasada final de esos videos quedó en espera o terminó (solo
-                                                     al dueño)
+Server → client
+  ready · transcript · partial (+ "es" live) · segment · translations · dub · covered · stats
+  lang {lang, mode, translates}                      detected (or changed) language of the open video
+  final_queued {count, skipped, why, off?}           "Improve dubbing": how many went into the queue and why the
+                                                     rest were skipped (why: {done|waiting|queue|unfinished|error: n}); off:
+                                                     "voice" no voice engine, "pref" with "Timed dubbing" turned off
+  final_state {videos: {id: "need"|"queued"|""}}     the final pass of those videos is pending or finished (to
+                                                     the owner only)
 
-Doblaje: cada frase final pasa por una cola de voz que atiende primero lo que
-se va a escuchar (las frases desde el punto de reproducción en adelante, en
-orden). La voz corre en su propio hilo y proceso, así el reconocimiento no
-espera a la síntesis.
+Dubbing: each final sentence goes through a voice queue that serves first what
+is going to be heard (the sentences from the playback position onwards, in
+order). The voice runs in its own thread and process, so recognition does not
+wait for synthesis.
 """
 
 import asyncio
@@ -75,7 +75,7 @@ from .store import _SAFE_ID as _SAFE_VID, LiveTranscript, Store, Transcript
 from .auth import Access
 from .vaults import VAULT_PREFS, RoutedStore
 
-# lo que solo hace el dueño; lo que además de ver puede hacer quien tiene "importar"
+# what only the owner does; what, besides viewing, someone with "import" can do
 OWNER_ONLY = {"prefs_set", "cookies_browsers", "cookies_import", "yt_connect", "yt_disconnect", "queue_pause", "queue_resume", "queue_clear",
               "queue_unblock", "queue_remove", "queue_hold", "lib_delete", "lib_clear", "lib_remove", "glossary_set", "people_set",
               "people_save", "people_forget", "power_info", "coll_create", "coll_toggle", "coll_rename", "coll_delete", "lib_rename",
@@ -86,11 +86,11 @@ OWNER_PREFIXES = ("admin_", "trash_", "perf_", "storage_", "comment_")
 IMPORT_ONLY = {"youtube", "playlist", "video_lang", "yt_batch", "lib_register", "queue_add", "queue_video", "watch",
                "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop", "agent_clear", "agent_power",
                "agent_dictate", "agent_model_download"}
-# lo que cualquiera que entra puede pedir. Un tipo que no está en ninguna lista se le niega a un invitado
+# what anyone who gets in can ask for. A type that is on no list is denied to a guest
 GUEST_OK = {"open", "vault_open", "pos", "seek", "stop", "end", "unwatch", "library", "lib_meta", "search", "glossary_get",
             "people_get", "agent_open", "agent_context", "agent_models", "export", "export_remove", "client_error",
             "update_check"}
-# y los avisos generales que le llegan (los de un video, si puede ver su biblioteca: forward_bg)
+# and the general notices that reach them (those of a video, if they can see its library: forward_bg)
 GUEST_NEWS = {"bg", "queue", "exports", "comments", "vaults_changed", "prefs", "glossary", "people_saved", "library_changed",
               "power", "agent_power", "agent_model_dl", "video_description", "deleted", "target"}
 from .streaming import Detected, Partial, Segment, StreamingTranscriber
@@ -101,7 +101,7 @@ from .session_agent import AgentMixin
 from .session_library import LibraryMixin
 from .session_admin import AdminMixin
 from .session_edit import EditMixin
-from . import diag, jsonio
+from . import diag, i18n, jsonio
 from .dialogs import downloads, reveal
 
 
@@ -112,19 +112,19 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                  vaults=None, access: Access | None = None, admin=None, perf=None, storage=None, appmute=None,
                  backup_audio=None):
         self.ws = ws
-        self.appmute = appmute  # silenciar las otras apps mientras esta pestaña graba una ventana (vt/appmute.py)
-        self.backup_audio = backup_audio  # sonido de respaldo mientras esta pestaña graba (vt/sysaudio.py)
-        self.perf = perf  # equipo, perfil y límites (vt/perf.py)
-        self.storage = storage  # cuánto ocupa cada cosa y qué se puede liberar (vt/storage.py)
+        self.appmute = appmute  # mute the other apps while this tab records a window (vt/appmute.py)
+        self.backup_audio = backup_audio  # backup sound while this tab records (vt/sysaudio.py)
+        self.perf = perf  # computer, profile and limits (vt/perf.py)
+        self.storage = storage  # how much each thing takes up and what can be freed (vt/storage.py)
         self.gpu = gpu
-        # quién es (vt/auth.py): el dueño o un invitado con permisos por biblioteca
+        # who it is (vt/auth.py): the owner or a guest with per-library permissions
         self.access = access or Access(owner=True, local=True)
-        self.admin = admin  # acceso, claves de API, webhooks y red (solo el dueño)
+        self.admin = admin  # access, API keys, webhooks and network (owner only)
         self._my_exports: set[str] = set()
-        # bibliotecas: la que esta pestaña tiene abierta; cada video se abre en la suya
+        # libraries: the one this tab has open; each video opens in its own
         self.vaults = vaults
         req = getattr(ws, "request", None)
-        asked = vaults.get((req.query.get("lib") if req else "") or "")  # /b/<biblioteca>
+        asked = vaults.get((req.query.get("lib") if req else "") or "")  # /b/<library>
         if asked and self.access.can_view(asked.id):
             self.vault = asked
         elif self.access.owner:
@@ -136,8 +136,8 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         self.info = info
         self.st = StreamingTranscriber(asr)
         self.tr: Transcript | None = None
-        self._st_tr: Transcript | None = None  # de qué transcripción es el tramo que se reconoce en vivo
-        self._st_run = 0  # la vuelta (Transcript.run) a la que pertenece el tramo que se reconoce en vivo
+        self._st_tr: Transcript | None = None  # which transcript the live-recognized span belongs to
+        self._st_run = 0  # the run (Transcript.run) the live-recognized span belongs to
         self.q: asyncio.Queue = asyncio.Queue()
         self._live_src = ""
         self._live_es = ""
@@ -156,7 +156,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         self._dub_seq = 0
         self._dub_task: asyncio.Task | None = None
 
-    # la biblioteca abierta en esta pestaña
+    # the library open in this tab
     @property
     def store(self):
         return self._store
@@ -174,12 +174,12 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         return self.vault.glossary
 
     def _vault_of(self, vid: str):
-        """La biblioteca de un video (si aún no está en ninguna, la abierta)."""
+        """A video's library (if it is not in any yet, the open one)."""
         return self.vaults.of(vid) or self.vault
 
     def _reopen_moved(self):
-        """El video abierto se mudó de biblioteca (o volvió de la papelera): se sigue en su archivo de ahora. En el de
-        antes ya no se guarda nada, y una corrección hecha ahí se perdería."""
+        """The open video moved to another library (or came back from the trash): carry on in its current file. In the
+        previous one nothing is saved anymore, and a correction made there would be lost."""
         if self.tr is not None and self.tr.deleted and self.vaults.of(self.tr.data["id"]):
             self.tr = self.store.open(self.tr.data["id"])
 
@@ -196,7 +196,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
 
     def _prefs_msg(self) -> dict:
         m = self.prefs.public()
-        if not (self.access.owner and self.access.local):  # carpetas de este equipo: solo para quien está en él
+        if not (self.access.owner and self.access.local):  # folders on this computer: only for someone who is at it
             m["values"].update({p["key"]: "" for p in m["schema"] if p["type"] == "path"})
         own = self.vault.meta.get("prefs") or {}
         m["values"].update({k: v for k, v in own.items() if k in VAULT_PREFS})
@@ -205,12 +205,12 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
 
     def _vaults_msg(self) -> dict:
         items = [i for i in self.vaults.public() if self.access.can_view(i["id"])]
-        if not self.access.owner:  # el invitado no ve dónde están las carpetas
+        if not self.access.owner:  # a guest does not see where the folders are
             items = [{**i, "path": "", "access": None, "perm": self.access.perm(i["id"])} for i in items]
         return {"type": "vaults", "current": self.vault.id, "items": items}
 
     async def _send_vault_state(self):
-        """Todo lo que cambia con la biblioteca: lista, preferencias, glosario y videos."""
+        """Everything that changes with the library: list, preferences, glossary and videos."""
         await self.ws.send_json(self._vaults_msg())
         await self.ws.send_json(self._prefs_msg())
         await self.ws.send_json({"type": "glossary", "entries": self.glossary.entries, "vault": self.vault.id})
@@ -223,19 +223,19 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         acc = (asked.meta.get("access") or {}) if asked else {}
         return {"type": "auth", **self.access.public(), "vault": self.vault.id if self.access.any else None,
                 "asked": asked.id if asked else None, "asked_name": asked.name if asked else "",
-                "asked_mode": acc.get("mode", "privada") if asked else "",
+                "asked_mode": acc.get("mode", "private") if asked else "",
                 "owner_set": bool(self.admin and self.admin.auth.owner_set),
-                # qué pide permiso: la página no manda lo que no puede (así un invitado no ve avisos de permiso)
+                # what needs permission: the page does not send what it cannot (so a guest does not see permission notices)
                 "owner_only": sorted(OWNER_ONLY), "import_only": sorted(IMPORT_ONLY),
                 "owner_prefixes": list(OWNER_PREFIXES),
                 "public": [{"id": v.id, "name": v.name, "color": v.meta.get("color"), "icon": v.meta.get("icon")}
-                           for v in self.vaults.all() if (v.meta.get("access") or {}).get("mode") == "publica"]}
+                           for v in self.vaults.all() if (v.meta.get("access") or {}).get("mode") == "public"]}
 
     def _allowed(self, t: str, m: dict) -> bool:
-        """¿Esta conexión puede pedir esto?"""
+        """Can this connection ask for this?"""
         a = self.access
         if t == "open" and m.get("ephemeral"):
-            # subtítulos en vivo: lo que suena en este equipo, solo para quien está en él
+            # live subtitles: what plays on this computer, only for someone who is at it
             return bool(a.owner and a.local)
         if a.owner:
             return True
@@ -255,7 +255,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 return a.can_import(self._vault_of(str(m.get("id", ""))).id)
             if t in ("watch", "video_lang", "summarize", "summary_cancel", "agent_ask", "agent_continue", "agent_stop",
                      "agent_clear", "agent_power", "agent_dictate"):
-                # la del video, si ya está en alguna biblioteca: por el campo que usa la acción («id» es otra cosa)
+                # the video's, if it is already in a library: by the field the action uses ("id" is something else)
                 return a.can_import(self._vault_of(str(m.get("video", ""))).id)
             return a.can_import(self.vault.id)
         if t == "open":
@@ -263,23 +263,23 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         return t in GUEST_OK
 
     def _may_open(self, vid: str, vault) -> bool:
-        """Un video que está en una biblioteca, quien la ve; uno que aún no está (se abre en `vault`), quien importa ahí."""
+        """A video in a library: whoever can see it; one not in any yet (it opens in `vault`): whoever can import there."""
         if not _SAFE_VID.fullmatch(vid):
             return False
         v = self.vaults.of(vid)
         return self.access.can_view(v.id) if v else self.access.can_import(vault.id) and not vault.library.twins([vid])
 
     def _can_feed(self) -> bool:
-        """¿Puede reconocer audio en el video abierto? Se mira la biblioteca del video, que puede no ser la de la
-        pestaña: con «ver» en ella, el audio reemplazaría frases del dueño."""
+        """Can it recognize audio in the open video? The video's library is checked, which may not be the tab's:
+        with "view" there, the audio would replace the owner's sentences."""
         tr = self.tr
         if tr is None or tr.ephemeral or self.access.owner:
             return tr is not None and self.access.owner
-        v = self.vaults.holding(tr)  # donde se guarda, no donde esté hoy un video con ese id
+        v = self.vaults.holding(tr)  # where it is saved, not where a video with that id is today
         return v is not None and self.access.can_import(v.id)
 
     async def _repaired(self):
-        """Lo que se reparó al arrancar (un archivo dañado por un apagón, vt/jsonio.py): se le avisa al dueño una vez."""
+        """What was repaired at startup (a file damaged by a power cut, vt/jsonio.py): the owner is told once."""
         if not jsonio.repairs:
             return
         items, jsonio.repairs[:] = list(jsonio.repairs), []
@@ -292,7 +292,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
 
     async def run(self):
         await self.ws.send_json(self._auth_msg())
-        if not self.access.any:  # sin permiso: la vista muestra el inicio de sesión
+        if not self.access.any:  # no permission: the view shows the sign-in
             while await self.ws.recv() is not None:
                 pass
             return
@@ -319,7 +319,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             while (msg := await self.ws.recv()) is not None:
                 if isinstance(msg, bytes):
                     if not (self.access.owner or any(map(self.access.can_import, self.access.perms))):
-                        continue  # procesar audio en vivo usa la GPU: no para quien solo ve (_can_feed mira el video)
+                        continue  # processing live audio uses the GPU: not for someone who only views (_can_feed checks the video)
                     t = jsonio.seconds(struct.unpack("<d", msg[:8])[0]) if len(msg) > 8 else None
                     if t is not None:
                         self.res.touch()
@@ -328,10 +328,10 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 else:
                     m = jsonio.parse(msg)
                     if not self._allowed(str(m.get("type", "")), m):
-                        # la interfaz no debería pedirlo (lo filtra con owner_only/import_only): es un error
-                        who = "dueño" if self.access.owner else "invitado"
+                        # the interface should not ask for it (it filters it with owner_only/import_only): it is an error
+                        who = "owner" if self.access.owner else "guest"
                         if self._page_note(guest_cap=not self.access.owner):
-                            diag.error(f"permiso.{str(m.get('type'))[:40]}", f"rechazado ({who}, biblioteca {self.vault.id})")
+                            diag.error(f"denied.{str(m.get('type'))[:40]}", f"rejected ({who}, library {self.vault.id})")
                         await self.ws.send_json({"type": "denied", "what": m.get("type")})
                         continue
                     if m.get("type", "").startswith("admin_"):
@@ -341,7 +341,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         if t is None:
                             continue
                         self.playhead = t
-                        if self.tr is not None and not self.tr.ephemeral:  # en su biblioteca (puede no ser la abierta)
+                        if self.tr is not None and not self.tr.ephemeral:  # in its library (which may not be the open one)
                             self.vaults.library.position(self.tr.data["id"], self.playhead)
                         if self.watching and self.processor:
                             self.processor.position(self.watching, self.playhead)
@@ -363,11 +363,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         elif _SAFE_VID.fullmatch(vid) and self.vaults.of(vid):
                             ok = await asyncio.get_running_loop().run_in_executor(
                                 None, self._summaries.request, vid, bool(m.get("force")))
-                            if not ok:  # sin transcripción (o ya tiene): la vista no queda «en cola»
+                            if not ok:  # no transcript (or it already has one): the view does not stay "queued"
                                 await self.ws.send_json({"type": "summary_state", "state": None})
-                    elif m.get("type") == "agent_model_download" and self._agent:  # bajarlo de antemano
+                    elif m.get("type") == "agent_model_download" and self._agent:  # download it in advance
                         self._agent.download(str(m.get("key", "")))
-                    elif m.get("type") == "agent_models" and self._agent:  # Ajustes › Agente › Modelo
+                    elif m.get("type") == "agent_models" and self._agent:  # Settings › Agent › Model
                         out = await asyncio.get_running_loop().run_in_executor(None, self._agent.catalog)
                         await self.ws.send_json({"type": "agent_models", **out})
                     elif m.get("type") == "agent_context":
@@ -384,7 +384,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         await self._people_saved_op(m)
                     elif m.get("type") == "people_get":
                         v = self.vaults.get(str(m.get("vault", ""))) or self.vault
-                        if self.access.can_view(v.id):  # un invitado solo ve las de sus bibliotecas
+                        if self.access.can_view(v.id):  # a guest only sees those of their libraries
                             await self.ws.send_json({"type": "people_saved", "vault": v.id, "items": self._people_saved(v)})
                     elif m.get("type", "").startswith("vault_"):
                         asyncio.create_task(self._vault(m))
@@ -404,15 +404,18 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                         asyncio.create_task(self._cookies(m))
                     elif m.get("type") == "prefs_set" and self.prefs:
                         key, value = str(m.get("key")), m.get("value")
-                        if key in VAULT_PREFS:  # propia de la biblioteca abierta
+                        if key in VAULT_PREFS:  # specific to the open library
                             if self.prefs._valid(key, value):
                                 self.vaults.set_pref(self.vault.id, key, value)
-                                self.notify({"type": "prefs"})  # cada pestaña, con los de su biblioteca
-                        elif self.prefs.kind(key) == "path":  # solo las elige el cuadro de Windows (servidor)
+                                self.notify({"type": "prefs"})  # each tab, with its library's values
+                        elif self.prefs.kind(key) == "path":  # only chosen with the Windows dialog (server)
                             pass
                         elif self.prefs.set(key, value):
-                            self.notify({"type": "prefs"})  # todas las pestañas
-                            if key == "dub_fit":  # «Mejorar doblaje» aparece o se va de la biblioteca
+                            self.notify({"type": "prefs"})  # all tabs
+                            ag = self.processor.agent if self.processor else None
+                            if key == "language" and self.tr and ag:  # the open video's description, in the new one
+                                ag.describe(self.tr.data["id"])
+                            if key == "dub_fit":  # "Improve dubbing" appears in or disappears from the library
                                 self.notify({"type": "library_changed"})
                     elif m.get("type") == "power_info":
                         import sys as _sys
@@ -423,7 +426,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                                   for i, f in _sys._current_frames().items()}
                         await self.ws.send_json({"type": "power_info", **self.res.info(), "threads": stacks})
                     elif m.get("type") == "youtube":
-                        # la biblioteca abierta ahora, que es la que se revisó: puede cambiar antes de que empiece
+                        # the library open now, which is the one that was checked: it may change before it starts
                         asyncio.create_task(self._youtube(str(m.get("url", "")), bool(m.get("queue")), self.vault))
                     elif m.get("type") == "playlist":
                         asyncio.create_task(self._playlist(str(m.get("url", "")), str(m.get("lang") or "auto"),
@@ -439,12 +442,12 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                                                         lang=str(m.get("lang") or "auto"),
                                                         tmode=str(m.get("mode") or ""), vault=self.vault))
                     elif m.get("type", "").startswith("export") and self.exporter:
-                        asyncio.create_task(self._export(m))  # el cuadro de carpetas espera a la persona
+                        asyncio.create_task(self._export(m))  # the folder dialog waits for the person
                     elif m.get("type", "").startswith("storage_"):
                         asyncio.create_task(self._storage(m))
                     elif m.get("type", "").startswith("queue_") and self.processor:
                         await self._queue(m)
-                    elif m.get("type") in ("seg_edit", "seg_takes", "seg_take"):  # editor de frases (vt/session_edit.py)
+                    elif m.get("type") in ("seg_edit", "seg_takes", "seg_take"):  # sentence editor (vt/session_edit.py)
                         asyncio.create_task(self._guarded(getattr(self, "_" + m["type"])(m), "editor." + m["type"]))
                     elif m.get("type") == "client_error":
                         self._client_error(m)
@@ -455,11 +458,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     elif m.get("type") == "rec_backup" and self.backup_audio:
                         asyncio.create_task(self._rec_backup(m))
                     else:
-                        self.q.put_nowait((m.get("type"), m, self.vault))  # se atiende después: con la biblioteca de ahora
+                        self.q.put_nowait((m.get("type"), m, self.vault))  # handled later: with the current library
         finally:
-            if self.appmute:  # la pestaña que grababa se cerró o se cortó: las otras apps recuperan el sonido
+            if self.appmute:  # the tab that was recording closed or dropped: the other apps get their sound back
                 await asyncio.to_thread(self.appmute.restore, self)
-            if self.backup_audio:  # y su respaldo de sonido termina con lo que alcanzó a grabar
+            if self.backup_audio:  # and its sound backup ends with what it managed to record
                 await asyncio.to_thread(self.backup_audio.stop, None, self)
             self.q.put_nowait(("close", None))
             await worker
@@ -488,7 +491,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                     _, t, pcm = op
                     if self.st.is_gap(t):
                         await self._finish(abort=True)
-                    # se pidió volver a transcribir, o el video se mudó: el tramo anterior ya no vale
+                    # a re-transcription was requested, or the video moved: the previous span no longer applies
                     if self._st_tr is not self.tr or self._st_run != self.tr.run:
                         self.st.reset(0.0)
                         self._st_tr, self._st_run = self.tr, self.tr.run
@@ -500,20 +503,20 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 elif kind == "open" and op[1].get("ephemeral"):
                     await self._finish()
                     vid = str(op[1].get("id", ""))
-                    # siempre «live_…»: con el id de un video real, lo que se pide sobre él (comentarios, glosario,
-                    # editor) apuntaría a ese video
+                    # always "live_…": with a real video's id, what is requested about it (comments, glossary,
+                    # editor) would point to that video
                     ok = vid.startswith("live_") and _SAFE_VID.fullmatch(vid)
                     self.tr = LiveTranscript(vid if ok else f"live_{int(time.time())}")
-                    self.st.language = ""  # se detecta con la primera voz
+                    self.st.language = ""  # detected from the first voice
                     await self.ws.send_json({"type": "transcript", **self.tr.public(), "ephemeral": True})
                 elif kind == "open":
                     await self._finish()
                     vid = str(op[1].get("id", ""))
-                    if not self._may_open(vid, op[2]):  # otra vez: esperó su turno, y el video o el permiso pudo cambiar
+                    if not self._may_open(vid, op[2]):  # again: it waited its turn, and the video or the permission may have changed
                         await self.ws.send_json({"type": "denied", "what": "open"})
                         continue
                     self.tr = (self.vaults.of(vid) or op[2]).store.open(vid, str(op[1].get("name") or ""))
-                    self.st.language = self.tr.lang  # "" = se detecta con la primera voz
+                    self.st.language = self.tr.lang  # "" = detected from the first voice
                     self._st_tr, self._st_run = self.tr, self.tr.run
                     vault = self._vault_of(self.tr.data["id"])
                     await self.ws.send_json({"type": "transcript", **self.tr.public(),
@@ -523,44 +526,44 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                                              "screen_text": self.processor.screen.public(self.tr.data["id"])
                                              if self.processor and self.processor.screen else None,
                                              "prefix": vault.prefix, "vault": vault.id})
-                    # la descripción bajo el título (vt/agentsvc.py), si falta y el video ya está reconocido
+                    # the description under the title (vt/agentsvc.py), if missing and the video is already recognized
                     ag = self.processor.agent if self.processor else None
                     if ag and self.tr.data["id"] in vault.library.data["videos"] and \
                             self.processor.progress(self.tr.data["id"])["asr"] >= 0.98:
                         ag.describe(self.tr.data["id"])
-                    # el fondo separado de un video doblado antes de que existiera (o cuyo fin no se vio): al abrirlo
+                    # the separated background of a video dubbed before it existed (or whose end was not seen): on opening it
                     sep = getattr(self.processor, "separator", None) if self.access.owner else None
                     if sep and self.tr.data["id"] in vault.library.data["videos"] and                             self.processor.progress(self.tr.data["id"])["dub"] >= 0.99:
                         sep.request(self.tr.data["id"])
-                    # la pasada final (vt/fit.py) de un video doblado antes de que existiera, con «Doblaje a tiempo»
-                    # apagado o con una pasada de una versión anterior: al abrirlo, en segundo plano
+                    # the final pass (vt/fit.py) of a video dubbed before it existed, with "Timed dubbing"
+                    # turned off or with a pass from an earlier version: on opening it, in the background
                     fit = getattr(self.processor, "fitter", None) if self.access.owner else None
                     try:
                         if fit and fit.offer(self.tr.data["id"], auto=True):
                             self.notify({"type": "final_state", "videos": {self.tr.data["id"]: "queued"}})
-                    except Exception:  # noqa: BLE001 — un archivo bloqueado no corta la sesión; queda en app.log
-                        diag.exception("ajuste.abrir")
+                    except Exception:  # noqa: BLE001 — a locked file does not cut the session; it stays in app.log
+                        diag.exception("fit.open")
                     if self._backfill:
                         self._backfill.cancel()
                     self._backfill = asyncio.create_task(self._translate_stale(self.tr))
-                    # la voz que falte la completa la cola (vt/processor.py) al ver o
-                    # procesar el video: hacerlo también aquí duplicaba el trabajo
+                    # the missing voice is filled in by the queue (vt/processor.py) on viewing or
+                    # processing the video: doing it here too duplicated the work
             if self.tr is not None and self.st.ready():
                 if self.tr.lang and self.st.language != self.tr.lang:
-                    # lo detectó la cola (o lo corrigió con el archivo completo, o se eligió) mientras tanto
+                    # the queue detected it (or corrected it with the full file, or it was chosen) meanwhile
                     self.st.language = self.tr.lang
                 try:
                     await self._run(self.st.step)
-                except Exception:  # una falla no debe detener la sesión
-                    diag.exception("sesion.trabajo")
+                except Exception:  # a failure must not stop the session
+                    diag.exception("session.job")
                     await self.ws.send_json({"type": "stats", "infer_ms": 0, "buffer_s": 0})
 
     async def _finish(self, keep_context: bool = False, abort: bool = False):
-        """Cierra el tramo actual y reinicia el streamer.
+        """Closes the current span and restarts the streamer.
 
-        stop/end: se confirma todo lo pendiente (el tramo terminó de verdad).
-        seek: se descarta la frase abierta (quedaría cortada a la mitad).
-        La pausa no llega aquí: al reanudar, el audio sigue siendo continuo.
+        stop/end: everything pending is committed (the span really ended).
+        seek: the open sentence is discarded (it would be cut in half).
+        A pause does not get here: on resume, the audio is still continuous.
         """
         if self.st._started:
             await self._run(self.st.abort if abort else self.st.flush)
@@ -570,11 +573,11 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         loop = asyncio.get_running_loop()
         t = time.perf_counter()
         tr = self.tr
-        if tr is not self._st_tr:  # el tramo es de la transcripción de antes (el video se mudó)
+        if tr is not self._st_tr:  # the span belongs to the earlier transcript (the video moved)
             return
         events = await loop.run_in_executor(self.gpu, self.res.run, ("asr",), fn)
         ms = (time.perf_counter() - t) * 1000
-        # lo de antes de volver a transcribir no cubre nada del video nuevo; ni vale lo que ya no puede escribirse
+        # what predates a re-transcription covers nothing of the new video; nor does what can no longer be written count
         if tr is not self.tr or tr.run != self._st_run or not self._can_feed():
             return
         dirty = False
@@ -583,29 +586,29 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 await self._detected(tr, ev)
                 dirty = True
             elif isinstance(ev, Segment):
-                # traductor aún descargándose (primer video en ese idioma): la frase queda sin
-                # traducir y _translate_stale la completa cuando esté
+                # translator still downloading (first video in that language): the sentence stays
+                # untranslated and _translate_stale completes it when it is ready
                 ready = tr.translates and self.translator.ready(tr.lang)
                 target = tr.target
                 translation = await loop.run_in_executor(
                     self.gpu, self.res.run, ("mt",), partial(self.translator.translate, glossary=self._gl(tr),
                                                              src=tr.lang), ev.text) if ready else None
-                if tr.run != self._st_run:  # se pidió volver a transcribir mientras se traducía
+                if tr.run != self._st_run:  # a re-transcription was requested while translating
                     return
-                if tr.target != target:  # se eligió otro idioma mientras se traducía: queda sin traducir, no en el anterior
+                if tr.target != target:  # another language was chosen while translating: it stays untranslated, not in the previous one
                     ready, translation = False, None
                 seg, removed = tr.add_segment(ev.start, ev.end, ev.text, translation,
                                               self.translator.name_for(tr.lang) if ready else None)
-                if seg is None:  # ahí hay una frase corregida a mano
+                if seg is None:  # there is a hand-corrected sentence there
                     continue
-                if self.dubber and tr.translates and not tr.ephemeral:  # solo transcribir (o en vivo): sin personas ni voz
+                if self.dubber and tr.translates and not tr.ephemeral:  # only transcribing (or live): no people or voice
                     seg["speaker"] = await loop.run_in_executor(None, self.dubber.identify, tr, seg, ev.audio)
                     self._queue_dub(0, tr, seg, self.dubber.loudness(ev.audio))
-                    for fixed in self.dubber.relabel(tr):  # frases cortas con persona corregida
+                    for fixed in self.dubber.relabel(tr):  # short sentences with a corrected person
                         await self.ws.send_json({"type": "speaker", "id": fixed["id"], "speaker": fixed["speaker"]})
                         self._queue_dub(0, tr, fixed, fixed.get("orig_db"))
                 await self.ws.send_json({"type": "segment", "segment": seg, "removed": removed})
-                if removed and tr.comments:  # los de las frases reemplazadas pasaron a la nueva
+                if removed and tr.comments:  # those of the replaced sentences moved to the new one
                     await self.ws.send_json({"type": "comments", "video": tr.data["id"], "comments": tr.comments})
                 dirty = True
             elif isinstance(ev, Partial):
@@ -624,20 +627,20 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                                  "buffer_s": round(self.st.duration, 2)})
 
 
-    # --------------------------------------------------------- cola de fondo
+    # --------------------------------------------------------- background queue
     async def _queue(self, m: dict):
         kind, vid = m["type"], str(m.get("video", ""))
         if kind == "queue_add":
-            # download_only: «Descargar» desde «Ver» (bajarlo sin abrirlo ni traducirlo)
+            # download_only: "Download" from "View" (download it without opening or translating it)
             self.processor.add_many([vid], front=bool(m.get("front")), download_only=bool(m.get("download_only")))
         elif kind == "queue_remove":
             self.processor.remove(vid)
-        elif kind == "queue_hold":  # detener o reanudar un solo video de la cola
+        elif kind == "queue_hold":  # stop or resume a single video in the queue
             self.processor.set_held(vid, bool(m.get("held")))
         elif kind == "queue_pause":
             self.processor.set_paused(True)
-            # pausada y sin ningún video viéndose: reposo profundo inmediato
-            # (también se cierra el proceso de voz: la GPU queda libre)
+            # paused and no video being watched: deep sleep immediately
+            # (the voice process is closed too: the GPU is freed)
             if not self.st._started and not self.processor.focus["vid"]:
                 await asyncio.get_running_loop().run_in_executor(None, self._sleep_when_idle)
         elif kind == "queue_resume":
@@ -646,12 +649,12 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             self.processor.clear_done()
         elif kind == "queue_unblock":
             self.processor.unblock()
-        elif kind == "queue_video":  # «Bajar video» de lo que solo tiene el audio
+        elif kind == "queue_video":  # "Download video" for one that only has the audio
             n = self.processor.fetch_videos([str(v) for v in m.get("videos", [])])
             await self.ws.send_json({"type": "video_fetch", "count": n})
 
     def _sleep_when_idle(self):
-        # lo que estaba en curso (una traducción o una voz) termina primero
+        # what was in progress (a translation or a voice) finishes first
         for _ in range(60):
             if self.res.info()["busy"] == 0:
                 break
@@ -659,7 +662,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         self.res.sleep(deep=True)
 
     def forward_bg(self, msg: dict) -> dict | None:
-        """Avance en segundo plano del video que esta pestaña tiene abierto."""
+        """Background progress of the video this tab has open."""
         t = msg.get("type")
         if not self.access.owner:
             if t not in GUEST_NEWS:
@@ -673,7 +676,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             if t == "target":
                 seen = [v for v in msg["videos"] if (o := self.vaults.of(v)) and self.access.can_view(o.id)]
                 return {**msg, "videos": seen}
-            if t == "queue":  # solo lo de sus bibliotecas
+            if t == "queue":  # only what is in their libraries
                 mine = {k: [j for j in msg[k] if self.access.can_view(j.get("lib") or "")] for k in ("jobs", "done") if k in msg}
                 now = msg.get("current")
                 return {**msg, **mine, "current": now if any(j["id"] == now for j in mine.get("jobs", [])) else None}
@@ -682,7 +685,7 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             if t == "comments":
                 v = self.vaults.of(str(msg.get("video", "")))
                 return msg if v and self.access.can_view(v.id) else None
-            if t == "vaults_changed":  # cambió el acceso: se recalcula (quizá ya no puede entrar)
+            if t == "vaults_changed":  # access changed: it is recalculated (they may no longer be allowed in)
                 req = getattr(self.ws, "request", None)
                 if self.admin and req is not None:
                     self.access = self.admin.auth.access(req)
@@ -692,38 +695,38 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 return self._vaults_msg()
         if t == "bg":
             return msg["msg"] if self.tr is not None and msg["video"] == self.tr.data["id"] else None
-        if t == "prefs":  # con los valores propios de la biblioteca de esta pestaña
+        if t == "prefs":  # with the values specific to this tab's library
             return self._prefs_msg()
         if t in ("glossary", "people_saved") and msg.get("vault") not in (None, self.vault.id):
             return None
         if t == "vaults_changed":
-            if self.vaults.get(self.vault.id) is None:  # la quitaron desde otra pestaña
+            if self.vaults.get(self.vault.id) is None:  # it was removed from another tab
                 self.vault = self.vaults.main
                 asyncio.ensure_future(self._send_vault_state())
                 return None
             return self._vaults_msg()
         return msg
 
-    # ------------------------------------------------------- administración
+    # ------------------------------------------------------- administration
     def _client_error(self, m: dict):
-        """Un error de la interfaz (JavaScript o una acción que intentó sin permiso) va al registro. Acotado:
-        hasta 50 por conexión, textos cortos (cualquiera puede mandarlo, también un invitado)."""
-        if not self.access.owner or not self._page_note():  # lo que escribe un invitado no llega al registro del dueño
+        """An interface error (JavaScript or an action attempted without permission) goes to the log. Bounded:
+        up to 50 per connection, short texts (anyone can send it, even a guest)."""
+        if not self.access.owner or not self._page_note():  # what a guest writes does not reach the owner's log
             return
         kind = "".join(ch for ch in str(m.get("kind", "js"))[:30] if ch.isalnum() or ch in "._-") or "js"
-        diag.error(f"interfaz.{kind}", str(m.get("message", ""))[:400])
+        diag.error(f"ui.{kind}", str(m.get("message", ""))[:400])
 
     async def _guarded(self, coro, context: str):
-        """Una tarea de fondo de la sesión: si falla, queda en el registro (y no muere en silencio)."""
+        """A background task of the session: if it fails, it is logged (and does not die silently)."""
         try:
             await coro
         except Exception:  # noqa: BLE001
             diag.exception(context)
 
     def _page_note(self, guest_cap: bool = False) -> bool:
-        """¿Se anota lo que manda esta conexión (errores de la página, rechazos)? Hasta 20 por minuto; de un invitado,
-        solo sus 3 primeros rechazos por conexión (no puede llenar el registro); el registro además tiene un tope para
-        todas juntas (vt/diag.py)."""
+        """Is what this connection sends (page errors, rejections) logged? Up to 20 per minute; from a guest,
+        only their first 3 rejections per connection (they cannot fill the log); the log also has a cap for
+        all of them together (vt/diag.py)."""
         if guest_cap:
             self._guest_notes = getattr(self, "_guest_notes", 0) + 1
             if self._guest_notes > 3:
@@ -736,15 +739,15 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
         return win[1] <= 20
 
     async def _diag_report(self):
-        """Ajustes › Rendimiento › «Guardar informe»: el informe de diagnóstico (vt/diag.py). En este equipo se
-        guarda en Descargas y se muestra en el Explorador; desde otro equipo vuelve el texto para descargarlo."""
-        info = {"Perfil": (self.info or {}).get("profile", ""), "Dispositivo": (self.info or {}).get("device", ""),
-                "Voz": (self.info or {}).get("voice", ""), "Bibliotecas": len(self.vaults.all()),
-                "Registro": str(diag.path() or "")}
+        """Settings › Performance › "Save report": the diagnostics report (vt/diag.py). On this computer it is
+        saved to Downloads and shown in Explorer; from another computer the text is returned to download it."""
+        info = {i18n.t("Profile"): (self.info or {}).get("profile", ""), i18n.t("Device"): (self.info or {}).get("device", ""),
+                i18n.t("Voice"): (self.info or {}).get("voice", ""), i18n.t("Libraries"): len(self.vaults.all()),
+                i18n.t("Log"): str(diag.path() or "")}
         text = await asyncio.to_thread(diag.report, info)
-        name = time.strftime("Translay-informe-%Y%m%d-%H%M%S.txt")
+        name = time.strftime("Translay-report-%Y%m%d-%H%M%S.txt")
         if self.access.local:
-            # TRANSLAY_REPORT_DIR: otra carpeta y sin abrir el Explorador (las pruebas e2e no tocan Descargas)
+            # TRANSLAY_REPORT_DIR: another folder and without opening Explorer (the e2e tests do not touch Downloads)
             folder = Path(os.environ.get("TRANSLAY_REPORT_DIR") or downloads())
             try:
                 folder.mkdir(parents=True, exist_ok=True)
@@ -753,15 +756,15 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
                 if not os.environ.get("TRANSLAY_REPORT_DIR"):
                     reveal(out)
                 return await self.ws.send_json({"type": "diag_report", "path": str(out), "name": name})
-            except OSError as e:  # Descargas protegida o sin espacio: se descarga desde la página
-                diag.error("informe", f"no se pudo guardar en Descargas: {e}")
+            except OSError as e:  # Downloads protected or out of space: it is downloaded from the page
+                diag.error("report", f"could not be saved to Downloads: {e}")
         await self.ws.send_json({"type": "diag_report", "name": name, "text": text})
 
     async def _rec_backup(self, m: dict):
-        """{"type":"rec_backup","on":true,"id":<grabación>,"lib":<biblioteca>} al empezar a grabar una ventana o la
-        pantalla (lo que trae el sonido de todo el equipo); on=false al detenerla. Solo en este equipo y para quien
-        puede agregar: graba la salida de sus dispositivos de audio (vt/sysaudio.py). Mientras dura, cada 3 s
-        responde si alguna salida tiene sonido, para el aviso de la barra de grabación."""
+        """{"type":"rec_backup","on":true,"id":<recording>,"lib":<library>} when starting to record a window or the
+        screen (which brings the sound of the whole computer); on=false when stopping it. Only on this computer and for
+        someone who can add: records the output of its audio devices (vt/sysaudio.py). While it lasts, every 3 s
+        it replies whether any output has sound, for the notice on the recording bar."""
         cid = str(m.get("id", ""))
         from .capture import ID_RE
         if not self.access.local or not ID_RE.fullmatch(cid):
@@ -777,9 +780,9 @@ class Session(DubMixin, ImportMixin, AgentMixin, LibraryMixin, AdminMixin, EditM
             await asyncio.sleep(3)
 
     async def _rec_mute(self, m: dict):
-        """{"type":"rec_mute","on":true,"label":<etiqueta de la pista>} al empezar a grabar una ventana con
-        «Silenciar las otras apps al grabar una ventana»; on=false al terminar. Solo el dueño en este equipo:
-        toca el sonido de sus aplicaciones."""
+        """{"type":"rec_mute","on":true,"label":<track label>} when starting to record a window with
+        "Mute other apps when recording a window"; on=false when finished. Only the owner on this computer:
+        it touches the sound of their applications."""
         if not self.access.local:
             return await self.ws.send_json({"type": "rec_mute", "error": "remote"})
         if m.get("on"):

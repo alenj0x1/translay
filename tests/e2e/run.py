@@ -1,20 +1,20 @@
-"""Pruebas de punta a punta de Translay: la app entera como la usa una persona (o un agente).
+"""End-to-end tests of Translay: the whole app as a person (or an agent) uses it.
 
-Arma datos de prueba nuevos (tests/e2e/fixture.py), arranca un servidor propio con ellos y recorre la
-interfaz con Chrome: el dueño en este equipo, invitados de cada tipo de biblioteca, celular y modo oscuro.
-Cada suite falla por sus chequeos y también, sin pedirlo, por cualquier ERROR nuevo del registro de la app,
-error de consola, pedido rechazado o aviso de permiso (harness.py).
+It builds new test data (tests/e2e/fixture.py), starts its own server on it and goes through the interface, in English,
+with Chrome: the owner on this computer, guests of each kind of library, mobile and dark mode.
+Each suite fails on its own checks and also, without asking for it, on any new ERROR in the app's log,
+console error, rejected request or permission notice (harness.py).
 
-    python tests/e2e/run.py                    # todas
-    python tests/e2e/run.py --suite invitado,ajustes
-    python tests/e2e/run.py --changed          # solo las que cubren lo que cambió desde la última pasada completa
-    python tests/e2e/run.py --failed           # otra vez las que fallaron la última vez
-    python tests/e2e/run.py --headed           # con ventana, para mirarla
-    python tests/e2e/run.py --installed        # la app de escritorio instalada (solo lectura, tests/e2e/desktop.py)
+    python tests/e2e/run.py                    # all of them
+    python tests/e2e/run.py --suite guest,settings
+    python tests/e2e/run.py --changed          # only the ones covering what changed since the last full pass
+    python tests/e2e/run.py --failed           # again the ones that failed last time
+    python tests/e2e/run.py --headed           # with a window, to watch it
+    python tests/e2e/run.py --installed        # the installed desktop app (read-only, tests/e2e/desktop.py)
 
-Una suite que falla se repite una vez desde el principio; cuenta la segunda. Todo lo que crea una corrida (datos,
-servidor, navegador, archivos en Descargas) se borra al terminar, y lo que haya quedado de una corrida anterior se
-barre al empezar. Una pasada completa, sin cambios sin guardar, queda anotada en tests/e2e/.record.json.
+A failing suite is repeated once from the start; the second run counts. Everything a run creates (data, server,
+browser, files in Downloads) is deleted when it ends, and whatever an earlier run left behind is swept at the start.
+A full pass, with no uncommitted changes, is recorded in tests/e2e/.record.json.
 """
 
 import argparse
@@ -35,21 +35,22 @@ sys.path.insert(0, str(HERE))
 
 from harness import CHROME, MARK, ROOT, Run, Server, SuiteFailed, git_state, load_json, sweep, untouched  # noqa: E402
 
-SUITES = ["inicio", "reproductor", "invitado", "ajustes", "celular"]
+SUITES = ["home", "player", "guest", "settings", "mobile", "languages"]
 RECORD = HERE / ".record.json"
 LAST = HERE / ".last-run.json"
-CACHE = Path(tempfile.gettempdir()) / "translay-e2e-cache"  # clips generados, se reusan entre corridas (unos MB)
-# qué suites cubren cada parte (--changed): la primera regla que coincide; código de prueba compartido o
-# código de la app sin regla → todas; documentación → ninguna
+CACHE = Path(tempfile.gettempdir()) / "translay-e2e-cache"  # generated clips, reused between runs (a few MB)
+# which suites cover each part (--changed): the first rule that matches; shared test code or
+# app code without a rule → all of them; documentation → none
 RULES = [
-    (("docs/", "README", "CHANGELOG", "linkedin/", "tools/lab/", "desktop/"), []),
-    (("tests/e2e/suites/",), "suite"),  # la propia suite cambiada
-    (("web/js/access.js", "vt/auth.py", "vt/api.py"), ["invitado", "ajustes"]),
-    (("web/js/prefs.js", "vt/prefs.py", "vt/diag.py"), ["ajustes"]),
+    (("docs/", "README", "CHANGELOG", "tools/lab/", "desktop/"), []),
+    (("tests/e2e/suites/",), "suite"),  # the changed suite itself
+    (("web/js/i18n.js", "web/i18n/", "web/index.html", "vt/i18n.py"), ["languages", "mobile"]),
+    (("web/js/access.js", "vt/auth.py", "vt/api.py"), ["guest", "settings"]),
+    (("web/js/prefs.js", "vt/prefs.py", "vt/diag.py"), ["settings", "languages"]),
     (("web/js/player.js", "web/js/dubaudio.js", "web/js/comments.js", "web/js/people.js", "web/js/screentext.js"),
-     ["reproductor", "invitado"]),
-    (("web/css/",), ["inicio", "reproductor", "celular"]),
-    (("web/js/home.js", "web/js/library.js", "web/js/vaults.js"), ["inicio", "invitado", "celular"]),
+     ["player", "guest"]),
+    (("web/css/",), ["home", "player", "mobile"]),
+    (("web/js/home.js", "web/js/library.js", "web/js/vaults.js"), ["home", "guest", "mobile"]),
 ]
 
 
@@ -86,14 +87,14 @@ def run_suite(name: str, server: Server, browser, shots: Path) -> dict:
         mod.run(t)
     except SuiteFailed as e:
         crashed = str(e)
-    except Exception as e:  # noqa: BLE001  un error del código de prueba también la falla, con su traza
+    except Exception as e:  # noqa: BLE001  an error in the test code fails it too, with its trace
         crashed = f"{type(e).__name__}: {e}\n{traceback.format_exc(limit=4)}"
     finally:
         for ctx in t.contexts:
             for p in ctx.pages:
                 if crashed:
-                    t.screenshot(p, "fallo")
-        time.sleep(0.5)  # lo último que la página mandó llega al registro
+                    t.screenshot(p, "failure")
+        time.sleep(0.5)  # the last thing the page sent reaches the log
         t.close()
     extra = t.unexpected(server.errors_since(offset))
     failed = [c for c in t.checks if not c[1]]
@@ -102,16 +103,16 @@ def run_suite(name: str, server: Server, browser, shots: Path) -> dict:
         for x in items[:8]:
             print(f"    FAIL {k}: {x}", flush=True)
     if crashed:
-        print(f"    FAIL se detuvo: {crashed}", flush=True)
+        print(f"    FAIL stopped: {crashed}", flush=True)
     return {"suite": name, "ok": ok, "checks": len(t.checks), "failed": [c[0] for c in failed], "crashed": crashed,
             "unexpected": extra, "seconds": round(time.time() - t0, 1)}
 
 
 def run_installed(shots: Path) -> dict:
-    """La app de escritorio instalada (tests/e2e/desktop.py): su propio registro, sin servidor de prueba."""
+    """The installed desktop app (tests/e2e/desktop.py): its own log, no test server."""
     import desktop
 
-    t = Run("escritorio", None, None, shots)
+    t = Run("desktop", None, None, shots)
     t.skipped, t.extra_errors = False, []
     t0, crashed = time.time(), ""
     try:
@@ -129,13 +130,13 @@ def run_installed(shots: Path) -> dict:
         for x in items[:8]:
             print(f"    FAIL {k}: {x}", flush=True)
     if crashed:
-        print(f"    FAIL se detuvo: {crashed}", flush=True)
-    return {"suite": "escritorio", "ok": ok, "skipped": t.skipped, "checks": len(t.checks), "failed": [c[0] for c in failed],
+        print(f"    FAIL stopped: {crashed}", flush=True)
+    return {"suite": "desktop", "ok": ok, "skipped": t.skipped, "checks": len(t.checks), "failed": [c[0] for c in failed],
             "crashed": crashed, "unexpected": extra, "seconds": round(time.time() - t0, 1)}
 
 
 def _alive(pid: int) -> bool:
-    """¿Sigue corriendo ese proceso? (Windows: abrirlo y mirar si ya tiene código de salida)."""
+    """Is that process still running? (Windows: open it and see whether it already has an exit code)."""
     import ctypes
 
     k = ctypes.windll.kernel32
@@ -149,7 +150,7 @@ def _alive(pid: int) -> bool:
 
 
 def take_lock(lock: Path) -> bool:
-    """Una corrida a la vez: la limpieza del inicio cierra los procesos y borra las carpetas de cualquier corrida."""
+    """One run at a time: the cleanup at the start closes the processes and deletes the folders of any run."""
     try:
         pid = int(lock.read_text())
         if pid != os.getpid() and _alive(pid):
@@ -166,17 +167,17 @@ def take_lock(lock: Path) -> bool:
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", default="", help="suites separadas por coma")
+    ap.add_argument("--suite", default="", help="suites separated by commas")
     ap.add_argument("--changed", action="store_true")
     ap.add_argument("--failed", action="store_true")
     ap.add_argument("--headed", action="store_true")
-    ap.add_argument("--keep", action="store_true", help="no borrar los datos de prueba (para mirarlos)")
-    ap.add_argument("--installed", action="store_true", help="la app de escritorio instalada (solo lectura)")
+    ap.add_argument("--keep", action="store_true", help="don't delete the test data (to look at it)")
+    ap.add_argument("--installed", action="store_true", help="the installed desktop app (read-only)")
     a = ap.parse_args()
     if a.installed:
-        print("== escritorio", flush=True)
+        print("== desktop", flush=True)
         r = run_installed(HERE / "shots")
-        print(f"   escritorio: {'se saltó' if r['skipped'] else 'pasó' if r['ok'] else 'FALLÓ'} ({r['checks']} chequeos, {r['seconds']} s)")
+        print(f"   desktop: {'skipped' if r['skipped'] else 'passed' if r['ok'] else 'FAILED'} ({r['checks']} checks, {r['seconds']} s)")
         sys.exit(0 if r["ok"] else 1)
     if a.suite:
         names = [s for s in a.suite.split(",") if s]
@@ -188,21 +189,21 @@ def main():
         names = SUITES
     unknown = [n for n in names if n not in SUITES]
     if unknown:
-        sys.exit(f"suites desconocidas: {unknown} (hay: {', '.join(SUITES)})")
+        sys.exit(f"unknown suites: {unknown} (available: {', '.join(SUITES)})")
     if not names:
-        print("nada que correr")
+        print("nothing to run")
         return
     if not Path(CHROME).exists():
-        sys.exit("hace falta Google Chrome")
+        sys.exit("Google Chrome is needed")
     from playwright.sync_api import sync_playwright
 
     from fixture import build
 
     lock = Path(tempfile.gettempdir()) / (MARK + ".lock")
     if not take_lock(lock):
-        sys.exit("ya hay otra corrida e2e en marcha (su limpieza borraría la de esta)")
+        sys.exit("another e2e run is already in progress (this one's cleanup would delete its data)")
     sweep()
-    # carpetas de corridas anteriores que no se pudieron borrar (un corte a mitad)
+    # folders of earlier runs that could not be deleted (cut off halfway)
     for old in Path(tempfile.gettempdir()).glob(MARK + "-*"):
         if old.is_dir() and old != CACHE:
             shutil.rmtree(old, ignore_errors=True)
@@ -212,23 +213,23 @@ def main():
     results, t_all, began = [], time.time(), git_state()
     server = None
     try:
-        data = work / "datos"
+        data = work / "data"
         t0 = time.time()
         build(data, cache=CACHE)
-        server = Server(data, work / "servidor.log")
+        server = Server(data, work / "server.log")
         boot = server.start()
-        print(f"datos y servidor listos en {time.time() - t0:.0f} s (arranque {boot:.0f} s) · {server.url}", flush=True)
+        print(f"data and server ready in {time.time() - t0:.0f} s (startup {boot:.0f} s) · {server.url}", flush=True)
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=CHROME, headless=not a.headed, args=[f"--{MARK}"])
             for name in names:
                 print(f"== {name}", flush=True)
                 r = run_suite(name, server, browser, shots)
                 if not r["ok"]:
-                    print(f"   {name} falló; se repite una vez", flush=True)
+                    print(f"   {name} failed; repeating it once", flush=True)
                     r2 = run_suite(name, server, browser, shots)
                     r2["retried"] = True
                     r = r2
-                print(f"   {name}: {'pasó' if r['ok'] else 'FALLÓ'} ({r['checks']} chequeos, {r['seconds']} s)", flush=True)
+                print(f"   {name}: {'passed' if r['ok'] else 'FAILED'} ({r['checks']} checks, {r['seconds']} s)", flush=True)
                 results.append(r)
             browser.close()
     finally:
@@ -236,23 +237,23 @@ def main():
             server.stop()
         sweep()
         if a.keep:
-            print(f"datos de prueba: {work}")
+            print(f"test data: {work}")
         else:
             shutil.rmtree(work, ignore_errors=True)
     ok = all(r["ok"] for r in results)
     state = git_state()
     LAST.write_text(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M:%S"), **state, "results": results}, ensure_ascii=False,
                                indent=1), encoding="utf-8")
-    print(f"\n{sum(r['ok'] for r in results)}/{len(results)} suites, {sum(r['checks'] for r in results)} chequeos, "
+    print(f"\n{sum(r['ok'] for r in results)}/{len(results)} suites, {sum(r['checks'] for r in results)} checks, "
           f"{time.time() - t_all:.0f} s")
     for r in results:
-        print(f"  {r['suite']:12s} {'ok ' if r['ok'] else 'FAIL'} {r['seconds']:6.1f} s" + ("  (repetida)" if r.get("retried") else ""))
+        print(f"  {r['suite']:12s} {'ok ' if r['ok'] else 'FAIL'} {r['seconds']:6.1f} s" + ("  (repeated)" if r.get("retried") else ""))
     if ok and set(names) == set(SUITES) and untouched(began, state):
         RECORD.write_text(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": state["commit"],
                                       "checks": sum(r["checks"] for r in results)}, indent=1), encoding="utf-8")
-        print("Pasada completa anotada en tests/e2e/.record.json")
+        print("Full pass recorded in tests/e2e/.record.json")
     if not ok:
-        print(f"capturas de los fallos: {shots}")
+        print(f"screenshots of the failures: {shots}")
     sys.exit(0 if ok else 1)
 
 

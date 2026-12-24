@@ -172,7 +172,7 @@ Todo video con copia en el servidor (YouTube o un archivo ya copiado a la biblio
 - **Voz detrás del reconocimiento.** El audio entra en bloques de 3 s. El reconocimiento espera si hay más de 3 voces pendientes o si se adelantó más de 30 s a la última frase con voz.
 - **Lo ya hecho se salta.** Los tramos cubiertos no se reconocen otra vez; solo se completan las frases a las que les falte traducción o voz (de un procesamiento que se cortó), empezando por lo que vas a escuchar.
 - **Prioridades.** «Priorizar» pone un video primero y corta el trabajo de fondo en curso, que se retoma después. Pausar la cola detiene el fondo, nunca el video que estás viendo.
-- **Fin.** Un video queda listo cuando lo cubierto llega a 2 s del final. El estado de la cola vive en `data/queue.json`; un trabajo que estaba `procesando` al cerrar el servidor vuelve a `en cola`.
+- **Fin.** Un video queda listo cuando lo cubierto llega a 2 s del final. El estado de la cola vive en `data/queue.json`; un trabajo que estaba `processing` al cerrar el servidor vuelve a `queued`.
 
 ### Navegador por delante
 

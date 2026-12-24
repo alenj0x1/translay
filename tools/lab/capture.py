@@ -1,44 +1,42 @@
-"""Lab: ¿se pierde alguna grabación de pantalla?
+"""Lab: is any screen recording lost?
 
-Graba de verdad con Chrome (sin ventana, perfil propio) una pestaña «Fuente LAB» con
-imagen animada y un tono, contra un servidor de Translay propio (carpeta de datos
-temporal, CPU, sin voz, «Al agregar: solo descargar» para no procesar), y provoca
-cada forma de corte que puede pasarle a quien graba:
+Records for real with Chrome (no window, its own profile) a «LAB source» tab with an animated image and a tone,
+against its own Translay server (temporary data folder, CPU, no voice, «When adding: Download only» so as not to
+process), and provokes every kind of cut that can happen to the person recording:
 
-  normal          se detiene con el botón
-  fuente_cerrada  se cierra la pestaña que se graba y después el navegador, sin volver
-  fuente_y_detener se cierra la pestaña que se graba y después se detiene con el botón
-  app_cerrada     se cierra la pestaña de Translay y se vuelve a abrir
-  navegador_muere se mata el navegador entero y se vuelve a abrir
-  servidor        se reinicia el servidor a mitad de la grabación
-  otro_origen     se mata el navegador y se vuelve por 127.0.0.1 en vez de localhost
-  nunca_vuelve    se mata el navegador y nadie vuelve a abrir Translay
-  solo_audio      «Solo audio»: se cierra la fuente y después el navegador, sin volver
-  salida_otra     la fuente no trae sonido y el sonido sale por la salida del equipo (Zoom en otra salida):
-                  el video final debe tener el del respaldo (vt/sysaudio.py) y la barra decirlo. Suena un
-                  tono bajo por los parlantes unos segundos. Chrome sin ventana solo comparte pestañas: se
-                  fuerza el respaldo que la página pide para una ventana o la pantalla.
-  sin_cuadros     como salida_otra, pero la pista de audio no entrega nada: MediaRecorder espera a todas las
-                  pistas y no grababa ni la imagen (la grabación quedaba vacía)
-  audio_se_corta  como salida_otra, pero la pista de audio trae sonido y se termina a la mitad (se desconectó
-                  la salida que se grababa)
+  normal           stopped with the button
+  source_closed    the recorded tab is closed and then the browser, without coming back
+  source_then_stop the recorded tab is closed and then it is stopped with the button
+  app_closed       the Translay tab is closed and opened again
+  browser_dies     the whole browser is killed and opened again
+  server           the server is restarted halfway through the recording
+  other_origin     the browser is killed and you come back through 127.0.0.1 instead of localhost
+  never_back       the browser is killed and nobody opens Translay again
+  audio_only       «Audio only»: the source is closed and then the browser, without coming back
+  other_output     the source has no sound and the sound goes out through the computer's output (Zoom on another
+                  output): the final video must have the backup's one (vt/sysaudio.py) and the bar must say so. A
+                  low tone plays on the speakers for a few seconds. Chrome without a window only shares tabs: the
+                  backup that the page asks for with a window or the screen is forced.
+  no_frames        like other_output, but the audio track delivers nothing: MediaRecorder waits for all the tracks
+                  and did not even record the image (the recording came out empty)
+  audio_cut        like other_output, but the audio track carries sound and ends halfway (the output being recorded
+                  was disconnected)
 
-Línea base (2026-11-21, 2 vueltas): normal, app_cerrada, navegador_muere y servidor 2/2;
-fuente_cerrada, otro_origen, nunca_vuelve y solo_audio 0/2 (lo recibido quedaba en el
-servidor y nadie lo armaba). Arreglo: el servidor termina solo la grabación sin partes por
-60 s (vt/capture.py, sweep).
+Baseline (2026-11-21, 2 rounds): normal, app_closed, browser_dies and server 2/2; source_closed, other_origin,
+never_back and audio_only 0/2 (what was received stayed on the server and nobody assembled it). Fix: the server
+finishes on its own a recording with no parts for 60 s (vt/capture.py, sweep).
 
-Lo que se mide es lo que ve la persona: el video aparece en la biblioteca con su
-archivo, y dura lo que se grabó (no un registro interno). Por escenario se anota
-además si quedó una tarjeta sin archivo y lo que quedó a medias en el servidor.
+What is measured is what the person sees: the video appears in the library with its file, and lasts as long as what
+was recorded (not an internal record). For each scenario it also notes whether a card was left without a file and
+what was left half done on the server.
 
-    python tools/lab/capture.py                     # todos, una vuelta
-    python tools/lab/capture.py --only normal,servidor --rounds 2
+    python tools/lab/capture.py                     # all of them, one round
+    python tools/lab/capture.py --only normal,server --rounds 2
 
-Datos crudos en data/labs/capture/<fecha>/ (resultados.json y el registro del servidor).
+Raw data in data/labs/capture/<date>/ (results.json and the server log).
 
-2026-12-10: se agregó la medida del sonido (audio_db): ningún corte lo perdía (todos entre -41 y -52 dB).
-Un video sin sonido venía de antes: el navegador entregó la pista muda (salida_otra).
+2026-12-10: the sound measurement (audio_db) was added: no cut lost it (all between -41 and -52 dB).
+A video without sound came from before: the browser delivered the track silent (other_output).
 """
 
 import argparse
@@ -55,8 +53,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-MARK = "vt-lab-capture"  # en la línea de comandos de todo lo que lanza el lab (para barrer restos)
-SRC_TITLE = "Fuente LAB"
+MARK = "vt-lab-capture"  # on the command line of everything the lab launches (to sweep leftovers)
+SRC_TITLE = "LAB source"
 SRC_HTML = f"""<!doctype html><title>{SRC_TITLE}</title><body style="margin:0;background:#123">
 <canvas id=c width=640 height=360></canvas><script>
 const c=document.getElementById('c').getContext('2d');let f=0;
@@ -65,10 +63,10 @@ c.fillRect(0,0,640,360);c.fillStyle='#fff';c.font='64px sans-serif';c.fillText(S
 const a=new AudioContext(),o=a.createOscillator();o.frequency.value=440;o.connect(a.destination);o.start();
 </script>"""
 
-SCENARIOS = ["normal", "fuente_cerrada", "fuente_y_detener", "app_cerrada", "navegador_muere", "servidor", "otro_origen",
-             "nunca_vuelve", "solo_audio", "salida_otra", "sin_cuadros", "audio_se_corta"]
-BACKUP = ("salida_otra", "sin_cuadros", "audio_se_corta")  # con el respaldo de sonido forzado
-MUTE_HTML = SRC_HTML.replace("o.start();", "")  # la misma fuente, sin sonido
+SCENARIOS = ["normal", "source_closed", "source_then_stop", "app_closed", "browser_dies", "server", "other_origin",
+             "never_back", "audio_only", "other_output", "no_frames", "audio_cut"]
+BACKUP = ("other_output", "no_frames", "audio_cut")  # with the sound backup forced
+MUTE_HTML = SRC_HTML.replace("o.start();", "")  # the same source, without sound
 
 
 def free_port() -> int:
@@ -78,9 +76,9 @@ def free_port() -> int:
 
 
 def kill_marked(marker: str):
-    """Termina, con su árbol, los Chrome y servidores del lab cuya línea de comandos tenga `marker`.
-    Nunca el lab mismo ni sus padres: la consola que lo lanzó puede llevar la marca en su comando
-    (la primera corrida se mató sola porque su salida se llamaba vt-lab-capture-base.txt)."""
+    """Ends, with their tree, the lab's Chrome instances and servers whose command line contains `marker`.
+    Never the lab itself or its parents: the console that launched it may carry the mark in its command
+    (the first run killed itself because its output was called vt-lab-capture-base.txt)."""
     ps = ("$all = Get-CimInstance Win32_Process; $skip = @(); $p = %d; "
           "while ($p) { $skip += $p; $p = ($all | Where-Object ProcessId -eq $p).ParentProcessId; if ($skip -contains $p) { break } }; "
           "$all | Where-Object { $_.CommandLine -like '*%s*' -and ($_.Name -eq 'chrome.exe' -or $_.CommandLine -like '*run.py*') "
@@ -97,7 +95,7 @@ class Server:
     def start(self):
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "HF_HUB_DISABLE_SYMLINKS_WARNING": "1", "VT_LAB": MARK}
         f = self.log.open("a", encoding="utf-8")
-        f.write(f"\n===== arranque {time.strftime('%H:%M:%S')}\n")
+        f.write(f"\n===== start {time.strftime('%H:%M:%S')}\n")
         f.flush()
         self.p = subprocess.Popen([sys.executable, str(ROOT / "run.py"), "--no-browser", "--port", str(self.port),
                                    "--data-dir", str(self.data), "--device", "cpu", "--voice", "none", "--translator", "none"] ,
@@ -105,13 +103,13 @@ class Server:
         t0 = time.time()
         while time.time() - t0 < 120:
             if self.p.poll() is not None:
-                raise RuntimeError(f"el servidor se cerró al arrancar (ver {self.log})")
+                raise RuntimeError(f"the server closed on startup (see {self.log})")
             try:
                 urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2).read(64)
                 return time.time() - t0
             except OSError:
                 time.sleep(0.3)
-        raise RuntimeError("el servidor no respondió en 2 min")
+        raise RuntimeError("the server did not respond within 2 min")
 
     def stop(self):
         if self.p and self.p.poll() is None:
@@ -136,8 +134,8 @@ def probe(path: Path) -> float:
 
 
 def audio_db(path: Path, start: float = 0) -> float | None:
-    """Volumen medio (dB) de la pista de audio del archivo, o None si no tiene. El tono de la fuente
-    grabado da entre -41 y -52 dB (medido 2026-12-10); el silencio digital, -91."""
+    """Mean volume (dB) of the file's audio track, or None if it has none. The recorded source tone gives between
+    -41 and -52 dB (measured 2026-12-10); digital silence, -91."""
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
                         "-of", "csv=p=0", str(path)], capture_output=True, text=True)
     if not r.stdout.strip():
@@ -151,18 +149,18 @@ def audio_db(path: Path, start: float = 0) -> float | None:
 
 
 def run_scenario(pw, name: str, work: Path, rec_s: float, wait_s: float) -> dict:
-    data, prof = work / f"{name}-data", work / f"{name}-perfil"
+    data, prof = work / f"{name}-data", work / f"{name}-profile"
     data.mkdir(parents=True)
-    (data / "prefs.json").write_text(json.dumps({"import_mode": "descargar", "welcomed": True}), encoding="utf-8")
+    (data / "prefs.json").write_text(json.dumps({"import_mode": "download", "welcomed": True}), encoding="utf-8")
     port = free_port()
-    srv = Server(data, port, work / f"{name}-servidor.log")
-    res = {"escenario": name, "grabado_s": rec_s, "eventos": []}
+    srv = Server(data, port, work / f"{name}-server.log")
+    res = {"scenario": name, "recorded_s": rec_s, "events": []}
 
     def ev(msg):
-        res["eventos"].append(f"{time.strftime('%H:%M:%S')} {msg}")
+        res["events"].append(f"{time.strftime('%H:%M:%S')} {msg}")
         print(f"  [{name}] {msg}", flush=True)
 
-    res["arranque_servidor_s"] = round(srv.start(), 1)
+    res["server_start_s"] = round(srv.start(), 1)
     args = [f"--auto-select-tab-capture-source-by-title={SRC_TITLE}", "--use-fake-ui-for-media-stream",
             "--autoplay-policy=no-user-gesture-required", f"--{MARK}"]
 
@@ -179,25 +177,25 @@ def run_scenario(pw, name: str, work: Path, rec_s: float, wait_s: float) -> dict
     ctx = launch()
     try:
         src = ctx.new_page()
-        src.set_content(MUTE_HTML if name == "salida_otra" else SRC_HTML)
+        src.set_content(MUTE_HTML if name == "other_output" else SRC_HTML)
         app = open_app(ctx)
-        time.sleep(2)  # que llegue el «ready» del servidor
-        if name == "solo_audio":
+        time.sleep(2)  # wait for the server's «ready» to arrive
+        if name == "audio_only":
             app.evaluate("capOpts.q = 'audio'")
-        if name in BACKUP:  # como si fuera una ventana o la pantalla (capture.js, capBackupStart)
-            # (con «; 0»: Playwright llamaría a la función que devuelve la asignación)
+        if name in BACKUP:  # as if it were a window or the screen (capture.js, capBackupStart)
+            # (with «; 0»: Playwright would call the function that the assignment returns)
             app.evaluate("""capBackupStart = (stream, record) => { capRec.backup = true;
                 send({ type: 'rec_backup', on: true, id: record.id, lib: record.lib }); }; 0""")
         app.evaluate("openCapture()")
         app.wait_for_function("capDlg.open && capUI.stream", timeout=15000)
-        if name in ("salida_otra", "sin_cuadros"):
-            # Chrome sin ventana no entrega el sonido de la pestaña sino un pitido de prueba propio (medido
-            # 2026-12-10: -52 dB a ~1 kHz, con o sin sonido en la fuente). La pista muda del caso real se
-            # simula con una de silencio digital. Con cuadros: un destino sin nada conectado no entrega ninguno y
-            # MediaRecorder, que espera a todas las pistas, no graba nada (la grabación queda vacía)
+        if name in ("other_output", "no_frames"):
+            # Chrome without a window does not deliver the tab's sound but its own test beep (measured
+            # 2026-12-10: -52 dB at ~1 kHz, with or without sound in the source). The silent track of the real case is
+            # simulated with one of digital silence. With frames: a destination with nothing connected delivers none and
+            # MediaRecorder, which waits for all the tracks, records nothing (the recording comes out empty)
             app.evaluate("""(() => { const s = capUI.stream, ac = new AudioContext();
                 const dst = ac.createMediaStreamDestination(), o = ac.createOscillator(), g = ac.createGain();
-                g.gain.value = 0; o.connect(g); if ('""" + name + """' === 'salida_otra') g.connect(dst); o.start();
+                g.gain.value = 0; o.connect(g); if ('""" + name + """' === 'other_output') g.connect(dst); o.start();
                 const silent = dst.stream.getAudioTracks()[0];
                 for (const t of s.getAudioTracks()) { s.removeTrack(t); t.stop(); }
                 s.addTrack(silent); })()""")
@@ -206,77 +204,77 @@ def run_scenario(pw, name: str, work: Path, rec_s: float, wait_s: float) -> dict
         cid = app.evaluate("capRec.id")
         res["id"] = cid
         t0 = time.time()
-        ev(f"grabando {cid}")
+        ev(f"recording {cid}")
 
-        if name == "servidor":
+        if name == "server":
             time.sleep(rec_s / 3)
             srv.stop()
-            ev("servidor detenido")
+            ev("server stopped")
             time.sleep(3)
             srv.start()
-            ev("servidor de vuelta")
+            ev("server back")
             time.sleep(max(0, rec_s - (time.time() - t0)))
             app.evaluate("stopRecording()")
         elif name in BACKUP:
             import winsound
-            tone = work / "tono.wav"
+            tone = work / "tone.wav"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=f=440:d={rec_s - 2}",
                             "-af", "volume=0.15", "-ac", "2", str(tone)], check=True)
             time.sleep(1)
             winsound.PlaySound(str(tone), winsound.SND_FILENAME | winsound.SND_ASYNC)
-            if name == "audio_se_corta":
+            if name == "audio_cut":
                 time.sleep(rec_s / 2 - 1)
                 app.evaluate("(() => { const a = capRec.rec.stream.getAudioTracks()[0]; a.stop(); a.dispatchEvent(new Event('ended')); })()")
-                ev("pista de audio terminada")
+                ev("audio track ended")
                 time.sleep(rec_s / 2)
             else:
                 time.sleep(rec_s - 1)
-            res["barra"] = app.evaluate("$('#cap-meta').textContent")
-            ev(f"barra: {res['barra']}")
+            res["bar"] = app.evaluate("$('#cap-meta').textContent")
+            ev(f"bar: {res['bar']}")
             app.evaluate("stopRecording()")
         else:
             time.sleep(rec_s)
             if name == "normal":
                 app.evaluate("stopRecording()")
-            elif name in ("fuente_cerrada", "solo_audio", "fuente_y_detener"):
-                # Chrome no avisa que la pestaña grabada se cerró (las pistas siguen «vivas», sin ended ni
-                # mute: medido 2026-11-21): la grabación sigue hasta que la persona la detiene o cierra todo
+            elif name in ("source_closed", "audio_only", "source_then_stop"):
+                # Chrome does not report that the recorded tab was closed (the tracks stay «live», with no ended or
+                # mute: measured 2026-11-21): the recording goes on until the person stops it or closes everything
                 src.close()
-                ev("fuente cerrada")
+                ev("source closed")
                 time.sleep(5)
-                if name == "fuente_y_detener":
+                if name == "source_then_stop":
                     app.evaluate("stopRecording()")
-                    ev("detenida con el botón")
+                    ev("stopped with the button")
                 else:
                     kill_marked(str(prof.name))
-                    ev("navegador cerrado sin volver")
+                    ev("browser closed without coming back")
                     try:
                         ctx.close()
-                    except Exception:  # noqa: BLE001  ya no existe
+                    except Exception:  # noqa: BLE001  it no longer exists
                         pass
                     ctx = None
-            elif name == "app_cerrada":
+            elif name == "app_closed":
                 app.close(run_before_unload=False)
-                ev("Translay cerrado")
+                ev("Translay closed")
                 time.sleep(3)
                 app = open_app(ctx)
-                ev("Translay abierto de nuevo")
-            elif name in ("navegador_muere", "otro_origen", "nunca_vuelve"):
+                ev("Translay opened again")
+            elif name in ("browser_dies", "other_origin", "never_back"):
                 kill_marked(str(prof.name))
-                ev("navegador muerto")
+                ev("browser killed")
                 try:
                     ctx.close()
-                except Exception:  # ya no existe
+                except Exception:  # it no longer exists
                     pass
                 ctx = None
                 time.sleep(3)
-                if name != "nunca_vuelve":
+                if name != "never_back":
                     ctx = launch()
-                    app = open_app(ctx, "127.0.0.1" if name == "otro_origen" else "localhost")
-                    ev("navegador abierto de nuevo")
+                    app = open_app(ctx, "127.0.0.1" if name == "other_origin" else "localhost")
+                    ev("browser opened again")
         res["real_s"] = round(time.time() - t0, 1)
 
-        # lo que ve la persona: el video en la biblioteca, con archivo
+        # what the person sees: the video in the library, with a file
         deadline = time.time() + wait_s
         v = {}
         while time.time() < deadline:
@@ -286,30 +284,30 @@ def run_scenario(pw, name: str, work: Path, rec_s: float, wait_s: float) -> dict
             time.sleep(1)
         media = v.get("media", "")
         f = data / "library" / media.rsplit("/", 1)[-1] if media else None
-        res["en_biblioteca"] = bool(v)
-        res["con_archivo"] = bool(f and f.exists())
-        res["tarjeta_sin_archivo"] = bool(v) and not res["con_archivo"]
-        res["duracion_s"] = round(probe(f), 1) if res["con_archivo"] else 0.0
-        res["audio_db"] = audio_db(f) if res["con_archivo"] else None
-        # el último tercio: donde una pista que se cortó a la mitad ya no trae nada
-        res["audio_final_db"] = audio_db(f, res["duracion_s"] * 2 / 3) if res["con_archivo"] else None
-        if res["con_archivo"] and os.environ.get("LAB_KEEP"):  # el archivo final, para oírlo o medirlo
+        res["in_library"] = bool(v)
+        res["has_file"] = bool(f and f.exists())
+        res["card_without_file"] = bool(v) and not res["has_file"]
+        res["duration_s"] = round(probe(f), 1) if res["has_file"] else 0.0
+        res["audio_db"] = audio_db(f) if res["has_file"] else None
+        # the last third: where a track that was cut halfway no longer carries anything
+        res["audio_final_db"] = audio_db(f, res["duration_s"] * 2 / 3) if res["has_file"] else None
+        if res["has_file"] and os.environ.get("LAB_KEEP"):  # the final file, to listen to it or measure it
             shutil.copy(f, Path(os.environ["LAB_KEEP"]) / f"{name}{f.suffix}")
-        res["espera_s"] = round(wait_s - max(0, deadline - time.time()), 1)
+        res["waited_s"] = round(wait_s - max(0, deadline - time.time()), 1)
         part = data / "library" / "captures" / f"{cid}.webm.part"
-        res["quedo_en_servidor_mb"] = round(part.stat().st_size / 1e6, 2) if part.exists() else 0.0
+        res["left_on_server_mb"] = round(part.stat().st_size / 1e6, 2) if part.exists() else 0.0
         if ctx:
             try:
-                res["quedo_en_navegador"] = app.evaluate("capGetAll().then(l => l.length)")
+                res["left_in_browser"] = app.evaluate("capGetAll().then(l => l.length)")
             except Exception as e:  # noqa: BLE001
-                res["quedo_en_navegador"] = f"? {e.__class__.__name__}"
-        # que se oiga: el video sin sonido es una grabación perdida para quien grababa una clase
-        # sin_cuadros pierde los 3 s que se espera al grabador trabado (capture.js, CAP_NO_DATA_MS)
-        ok = (res["con_archivo"] and res["duracion_s"] >= rec_s - 2.5 - (3 if name == "sin_cuadros" else 0)
+                res["left_in_browser"] = f"? {e.__class__.__name__}"
+        # that it can be heard: a video without sound is a recording lost for whoever was recording a class
+        # no_frames loses the 3 s waited for the stuck recorder (capture.js, CAP_NO_DATA_MS)
+        ok = (res["has_file"] and res["duration_s"] >= rec_s - 2.5 - (3 if name == "no_frames" else 0)
               and (res["audio_db"] or -99) > -70 and (res["audio_final_db"] or -99) > -70)
         res["ok"] = ok
-        ev(("OK" if ok else "FALLA") + f": biblioteca={res['en_biblioteca']} archivo={res['con_archivo']} "
-           f"dura={res['duracion_s']}s de {rec_s}s, audio={res['audio_db']} dB (final {res['audio_final_db']}), servidor guarda {res['quedo_en_servidor_mb']} MB")
+        ev(("OK" if ok else "FAIL") + f": library={res['in_library']} file={res['has_file']} "
+           f"lasts={res['duration_s']}s of {rec_s}s, audio={res['audio_db']} dB (final {res['audio_final_db']}), server keeps {res['left_on_server_mb']} MB")
     finally:
         if ctx:
             try:
@@ -323,22 +321,22 @@ def run_scenario(pw, name: str, work: Path, rec_s: float, wait_s: float) -> dict
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--only", default="", help="escenarios separados por coma (por defecto, todos)")
+    ap.add_argument("--only", default="", help="comma-separated scenarios (by default, all)")
     ap.add_argument("--rounds", type=int, default=1)
-    ap.add_argument("--seconds", type=float, default=12, help="segundos que se graba")
-    ap.add_argument("--wait", type=float, default=150, help="segundos que se espera a que aparezca en la biblioteca")
-    ap.add_argument("--label", default="", help="nombre de la corrida (p. ej. base o arreglo)")
-    ap.add_argument("--keep", action="store_true", help="guardar el archivo final de cada escenario con los datos")
+    ap.add_argument("--seconds", type=float, default=12, help="seconds that are recorded")
+    ap.add_argument("--wait", type=float, default=150, help="seconds to wait for it to appear in the library")
+    ap.add_argument("--label", default="", help="run name (e.g. base or fix)")
+    ap.add_argument("--keep", action="store_true", help="keep each scenario's final file with the data")
     a = ap.parse_args()
     from playwright.sync_api import sync_playwright
 
     names = [n for n in a.only.split(",") if n] or SCENARIOS
     bad = [n for n in names if n not in SCENARIOS]
     if bad:
-        sys.exit(f"escenarios desconocidos: {bad}")
+        sys.exit(f"unknown scenarios: {bad}")
     if not Path(CHROME).exists() or not shutil.which("ffprobe"):
-        sys.exit("hace falta Chrome y ffprobe")
-    kill_marked(MARK)  # restos de una corrida anterior
+        sys.exit("Chrome and ffprobe are required")
+    kill_marked(MARK)  # leftovers from an earlier run
     out = ROOT / "data" / "labs" / "capture" / (time.strftime("%Y%m%d-%H%M%S") + (f"-{a.label}" if a.label else ""))
     out.mkdir(parents=True)
     if a.keep:
@@ -349,26 +347,26 @@ def main():
         with sync_playwright() as pw:
             for rnd in range(a.rounds):
                 for n in names:
-                    print(f"vuelta {rnd + 1} · {n}", flush=True)
+                    print(f"round {rnd + 1} · {n}", flush=True)
                     try:
                         r = run_scenario(pw, n, work / f"r{rnd}", a.seconds, a.wait)
-                    except Exception as e:  # noqa: BLE001  el lab sigue con el próximo
-                        r = {"escenario": n, "ok": False, "error": f"{e.__class__.__name__}: {e}"[:400]}
+                    except Exception as e:  # noqa: BLE001  the lab goes on with the next one
+                        r = {"scenario": n, "ok": False, "error": f"{e.__class__.__name__}: {e}"[:400]}
                         print(f"  [{n}] ERROR {r['error']}", flush=True)
                     r["vuelta"] = rnd + 1
                     results.append(r)
-                    (out / "resultados.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+                    (out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     finally:
         kill_marked(MARK)
-        for log in work.rglob("*-servidor.log"):
+        for log in work.rglob("*-server.log"):
             shutil.copy(log, out / f"{log.parent.name}-{log.name}")
         shutil.rmtree(work, ignore_errors=True)
     print("\nresumen")
     for n in names:
-        rs = [r for r in results if r["escenario"] == n]
+        rs = [r for r in results if r["scenario"] == n]
         print(f"  {n:16s} {sum(r['ok'] for r in rs)}/{len(rs)}  "
-              + "  ".join(f"{r.get('duracion_s', 0)}s {r.get('audio_db')}dB" + ("" if r.get("ok") else " FALLA") for r in rs))
-    print(f"datos: {out}")
+              + "  ".join(f"{r.get('duration_s', 0)}s {r.get('audio_db')}dB" + ("" if r.get("ok") else " FAIL") for r in rs))
+    print(f"data: {out}")
 
 
 if __name__ == "__main__":

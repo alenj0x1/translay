@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Calificar traducciones</title>
+<title>Grade translations</title>
 <style>
 @font-face { font-family: "Plus Jakarta Sans"; font-weight: 400; src: url("/fonts/plus-jakarta-sans-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Plus Jakarta Sans"; font-weight: 600; src: url("/fonts/plus-jakarta-sans-latin-600-normal.woff2") format("woff2"); }
@@ -70,7 +70,7 @@ const ICON = {
   prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
 };
-const GRADES = [["bien", "Bien"], ["media", "A medias"], ["mal", "Mal"]];
+const GRADES = [["good", "Good"], ["fair", "Fair"], ["bad", "Bad"]];
 let items = [], grades = {}, at = 0;
 const audio = new Audio();
 const card = document.getElementById("card");
@@ -88,16 +88,16 @@ function render() {
   if (at >= items.length) return summary();
   const it = items[at], g = grades[it.n] || {};
   card.innerHTML = `
-    <div class="meta"><button class="btn" id="play">${ICON.play}Escuchar</button><span class="when">${esc(it.title)} · ${clock(it.start)}</span></div>
+    <div class="meta"><button class="btn" id="play">${ICON.play}Listen</button><span class="when">${esc(it.title)} · ${clock(it.start)}</span></div>
     <div><div class="src" lang="${esc(it.lang)}">${esc(it.src)}</div></div>
-    ${it.ref ? `<div><div class="label">Subtítulo oficial</div><div class="ref">${esc(it.ref)}</div></div>` : ""}
+    ${it.ref ? `<div><div class="label">Official subtitle</div><div class="ref">${esc(it.ref)}</div></div>` : ""}
     <div class="opts">
       <div class="opt"><p>${esc(it.a)}</p>${seg("a", g.a)}</div>
       <div class="opt"><p>${esc(it.b)}</p>${seg("b", g.b)}</div>
     </div>
     <footer>
-      <button class="btn" id="prev" ${at === 0 ? "disabled" : ""}>${ICON.prev}Anterior</button>
-      <button class="btn" id="next" ${g.a && g.b ? "" : "disabled"}>Siguiente${ICON.next}</button>
+      <button class="btn" id="prev" ${at === 0 ? "disabled" : ""}>${ICON.prev}Previous</button>
+      <button class="btn" id="next" ${g.a && g.b ? "" : "disabled"}>Next${ICON.next}</button>
     </footer>`;
   card.querySelectorAll(".seg button").forEach(b => b.onclick = () => pick(b.dataset.side, b.dataset.g));
   document.getElementById("prev").onclick = () => { at--; stop(); render(); };
@@ -120,23 +120,23 @@ function toggle() {
   if (!audio.src.endsWith(src)) audio.src = src;
   audio.currentTime = 0;
   audio.play();
-  b.innerHTML = `${ICON.pause}Pausar`;
+  b.innerHTML = `${ICON.pause}Pause`;
 }
-audio.onpause = audio.onended = () => { const b = document.getElementById("play"); if (b) b.innerHTML = `${ICON.play}Escuchar`; };
+audio.onpause = audio.onended = () => { const b = document.getElementById("play"); if (b) b.innerHTML = `${ICON.play}Listen`; };
 
 async function summary() {
   const s = await (await fetch("/summary")).json();
-  card.innerHTML = `<div class="done"><h2>Calificación guardada</h2>
-    <p>Revisada mejor en ${s.llm_better} · Igual en ${s.same} · Original mejor en ${s.mt_better}</p>
-    <p>Bien: revisada ${s.llm_ok} · original ${s.mt_ok}</p></div>
-    <footer><button class="btn" id="prev">${ICON.prev}Anterior</button><span></span></footer>`;
+  card.innerHTML = `<div class="done"><h2>Grades saved</h2>
+    <p>Revised better in ${s.llm_better} · Same in ${s.same} · Original better in ${s.mt_better}</p>
+    <p>Good: revised ${s.llm_ok} · original ${s.mt_ok}</p></div>
+    <footer><button class="btn" id="prev">${ICON.prev}Previous</button><span></span></footer>`;
   document.getElementById("prev").onclick = () => { at = items.length - 1; render(); };
 }
 
 document.addEventListener("keydown", e => {
   if (at >= items.length) return;
   const k = e.key.toLowerCase();
-  const map = { "1": ["a", "bien"], "2": ["a", "media"], "3": ["a", "mal"], "8": ["b", "bien"], "9": ["b", "media"], "0": ["b", "mal"] };
+  const map = { "1": ["a", "good"], "2": ["a", "fair"], "3": ["a", "bad"], "8": ["b", "good"], "9": ["b", "fair"], "0": ["b", "bad"] };
   if (map[k]) pick(...map[k]);
   else if (k === " ") { e.preventDefault(); toggle(); }
   else if (k === "arrowright" && grades[items[at].n]?.a && grades[items[at].n]?.b) { at++; stop(); render(); }

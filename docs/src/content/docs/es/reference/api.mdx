@@ -5,8 +5,9 @@ sidebar:
   order: 4
 ---
 
-import api from "../../../../data/api.json";
-import exp from "../../../../data/exports.json";
+import api from "../../../../data/api.es.json";
+import { code } from "../../../../components/code";
+import exp from "../../../../data/exports.es.json";
 
 Base: `http://<equipo>:8765`. Autenticación, permisos y ejemplos: [API REST](../../integrations/api/).
 
@@ -17,7 +18,7 @@ Base: `http://<equipo>:8765`. Autenticación, permisos y ejemplos: [API REST](..
       <tr>
         <td><code>{r.method}</code></td>
         <td><code>{r.path}</code></td>
-        <td>{r.notes}</td>
+        <td set:html={code(r.notes)} />
       </tr>
     ))}
   </tbody>
@@ -44,4 +45,4 @@ Valores para `kinds` en `POST /api/v1/exports`:
 | `POST` | `/api/auth/logout` | — |
 | `GET` | `/api/auth/me` | — devuelve `{owner, perms, local}` |
 
-La tabla de rutas sale del docstring de `vt/api.py`: al agregar una ruta, documéntala ahí.
+La tabla de rutas sale de `ROUTES` en `vt/api.py`: al agregar una ruta, descríbela ahí.

@@ -57,7 +57,7 @@ feat(api)!: move the video routes to /api/v2
 
 ## Validation
 
-`.githooks/commit-msg` rejects a message that does not follow the format, and a `feat`, `fix` or `perf` that changes the app (`vt/`, `web/`, `Dockerfile`, `requirements.txt`…) without touching the documentation or the changelogs (see [Documentation](../docs/)). Enable it once per clone:
+`.githooks/pre-commit` stops a commit that adds text in Spanish outside its place (comments, texts in the code, documentation in English; see [Languages](../../how-it-works/languages/#everything-else-in-english)). `.githooks/commit-msg` rejects a message that is not in English or does not follow the format, and a `feat`, `fix` or `perf` that changes the app (`vt/`, `web/`, `Dockerfile`, `requirements.txt`…) without touching the documentation or the changelogs (see [Documentation](../docs/)). Enable them once per clone:
 
 ```sh
 git config core.hooksPath .githooks

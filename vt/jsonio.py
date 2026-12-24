@@ -1,17 +1,17 @@
-"""JSON en disco que aguanta un apagón: se escribe aparte, se baja al disco y se reemplaza de una vez.
+"""JSON on disk that survives a power cut: it is written aside, flushed to disk and replaced in one step.
 
-write_atomic guarda primero en un temporal único (dos hilos no se pisan), lo baja al disco (flush + fsync) y
-recién entonces reemplaza el archivo. Sin el fsync, Windows deja los datos en su caché y anota el reemplazo en el
-disco: un corte de luz justo después dejaba el archivo nuevo del tamaño correcto pero lleno de ceros (le pasó a
-library.json y a su .bak el 2026-12-12, tras un cuelgue del equipo).
+write_atomic first saves to a unique temporary file (two threads do not step on each other), flushes it to disk
+(flush + fsync) and only then replaces the file. Without the fsync, Windows leaves the data in its cache and records
+the replacement on disk: a power cut right after left the new file with the right size but full of zeros (it happened
+to library.json and its .bak on 2026-12-12, after the computer froze).
 
-write_json además deja la versión anterior como <archivo>.bak, pero solo si esa versión se puede leer: un archivo
-dañado nunca reemplaza a un respaldo bueno.
+write_json also leaves the previous version as <file>.bak, but only if that version can be read: a damaged
+file never replaces a good backup.
 
-load (y read_json) usa el respaldo si el archivo está dañado. Si los dos lo están (ceros, cortado, basura), los
-deja aparte como <archivo>.broken-<fecha> (nada se borra), anota una línea en app.log (vt/diag.py) y devuelve el
-valor por defecto: quien lo llama decide cómo rearmarlo (vt/library.py rearma la biblioteca con lo que hay en su
-carpeta). Lo reparado queda en `repairs` para avisarle al dueño (vt/session.py).
+load (and read_json) uses the backup if the file is damaged. If both are (zeros, truncated, garbage), it sets
+them aside as <file>.broken-<date> (nothing is deleted), writes a line in app.log (vt/diag.py) and returns the
+default value: the caller decides how to rebuild it (vt/library.py rebuilds the library from what is in its
+folder). What was repaired is left in `repairs` to tell the owner (vt/session.py).
 """
 
 import json
@@ -25,27 +25,30 @@ from pathlib import Path
 
 _locks: dict[str, threading.Lock] = {}
 _guard = threading.Lock()
-# archivo → (tamaño, fecha) de lo último que se escribió o leyó entero: no hace falta volver a leerlo para saber
-# que se puede usar como respaldo (una transcripción de 1 MB tarda ~10 ms en leerse)
+# file → (size, date) of the last thing written or read in full: no need to read it again to know
+# that it can be used as a backup (a 1 MB transcript takes ~10 ms to read)
 _good: dict[str, tuple[int, int]] = {}
-# lo reparado desde que arrancó la app: {file, how ("bak" | "broken"), aside, at, …}; vt/session.py se lo
-# muestra al dueño una vez
+# what has been repaired since the app started: {file, how ("bak" | "broken"), aside, at, …}; vt/session.py shows
+# it to the owner once
 repairs: list[dict] = []
-aside: dict[str, list[str]] = {}  # archivo → lo que load dejó aparte la última vez (para quien llama con report=False)
-# archivos que load no pudo abrir (otro programa los tiene tomados): nada se escribe encima hasta leerlos bien,
-# porque lo que hay en memoria son los valores por defecto, no su contenido
+aside: dict[str, list[str]] = {}  # file → what load set aside the last time (for callers with report=False)
+# files load could not open (another program holds them): nothing is written over them until they are read properly,
+# because what is in memory are the default values, not their contents
 _unread: set[str] = set()
-LOCK_WAIT_S = 3.0  # cuánto se reintenta abrir un archivo tomado antes de rendirse
+LOCK_WAIT_S = 3.0  # how long opening a held file is retried before giving up
 
 
 class Unreadable(OSError):
-    """Un archivo de datos que otro programa tiene tomado. El mensaje es la línea que ve la persona (también en la
-    pantalla de inicio de la app de escritorio)."""
+    """A data file that another program holds. The message is the line the person sees (also on the
+    startup screen of the desktop app)."""
 
     def __init__(self, path):
+        from . import i18n
+
         self.path = Path(path)
-        super().__init__(f"No se pudo abrir {self.path.name} en {self.path.parent}: otro programa lo tiene abierto "
-                         "(un antivirus, una sincronización en la nube, un editor). Ciérralo y vuelve a abrir Translay.")
+        super().__init__(i18n.t("Couldn't open {name} in {folder}: another program has it open (an antivirus, a "
+                                "cloud sync, an editor). Close it and open Translay again.",
+                                name=self.path.name, folder=self.path.parent))
 
 
 def _lock(path: Path) -> threading.Lock:
@@ -54,7 +57,7 @@ def _lock(path: Path) -> threading.Lock:
 
 
 def finite(data):
-    """Los datos sin NaN ni infinitos (quedan en None): no existen en JSON y el navegador rechaza el mensaje entero."""
+    """The data without NaN or infinities (they become None): JSON has neither and the browser rejects the whole message."""
     if isinstance(data, float):
         return data if math.isfinite(data) else None
     if isinstance(data, dict):
@@ -65,7 +68,7 @@ def finite(data):
 
 
 def encode(data, indent=None) -> str:
-    """JSON que cualquiera puede leer: con un NaN o un infinito en los datos, se escribe sin él."""
+    """JSON that anyone can read: with a NaN or an infinity in the data, it is written without it."""
     try:
         return json.dumps(data, ensure_ascii=False, indent=indent, allow_nan=False)
     except ValueError:
@@ -73,7 +76,7 @@ def encode(data, indent=None) -> str:
 
 
 def seconds(value) -> float | None:
-    """Un momento del video que llega de afuera, en segundos (nunca negativo), o None si no es un tiempo posible."""
+    """A moment of the video that comes from outside, in seconds (never negative), or None if it is not a possible time."""
     try:
         t = float(value)
     except (TypeError, ValueError, OverflowError):
@@ -82,23 +85,23 @@ def seconds(value) -> float | None:
 
 
 def parse(text):
-    """json.loads, con un solo tipo de error: miles de listas una dentro de otra también son un archivo dañado."""
+    """json.loads, with a single error type: thousands of lists nested in one another are also a damaged file."""
     try:
         return json.loads(text)
     except RecursionError:
-        raise ValueError("JSON demasiado anidado") from None
+        raise ValueError("JSON nested too deeply") from None
 
 
 def plain(name) -> bool:
-    """¿Es una ruta relativa común («a/b.wav»)? Se mira antes de tocar el disco: con «\\\\equipo\\carpeta», solo preguntar
-    si existe ya hace que Windows se conecte a ese equipo con la cuenta de la persona."""
+    """Is it an ordinary relative path ("a/b.wav")? Checked before touching the disk: with "\\\\computer\\folder", merely
+    asking whether it exists already makes Windows connect to that computer with the person's account."""
     return (isinstance(name, str) and bool(name) and not any(c in name for c in "\\:\0") and not name.startswith("/")
             and ".." not in name.split("/"))
 
 
 def inside(root, name) -> Path | None:
-    """El archivo `name` de la carpeta `root`, o None si apunta fuera de ella: el nombre viene de un archivo de datos,
-    y una carpeta de biblioteca puede ser de otra persona."""
+    """The file `name` of folder `root`, or None if it points outside it: the name comes from a data file,
+    and a library folder may belong to someone else."""
     if not plain(name):
         return None
     try:
@@ -110,7 +113,7 @@ def inside(root, name) -> Path | None:
 
 
 def _dumps(data, indent):
-    for i in range(3):  # otro hilo puede estar cambiando los datos mientras se serializan
+    for i in range(3):  # another thread may be changing the data while it is serialized
         try:
             return encode(data, indent)
         except RuntimeError:
@@ -118,12 +121,12 @@ def _dumps(data, indent):
                 raise
 
 
-dumps = _dumps  # para quien escribe con write_atomic (vt/store.py): reintenta si otro hilo cambia los datos
+dumps = _dumps  # for callers that write with write_atomic (vt/store.py): retries if another thread changes the data
 
 
 def replace(tmp: Path, path: Path, tries: int = 20):
-    """os.replace que reintenta: en Windows no se puede reemplazar un archivo que otro programa tiene abierto en ese
-    momento (un antivirus, el indexador, alguien que lo lee), y la cola perdía el video con «Access is denied»."""
+    """os.replace with retries: on Windows you cannot replace a file that another program has open at that
+    moment (an antivirus, the indexer, someone reading it), and the queue lost the video with "Access is denied"."""
     for i in range(tries):
         try:
             return os.replace(tmp, path)
@@ -142,8 +145,8 @@ def _remember(path: Path):
 
 
 def write_atomic(path: Path, text: str):
-    """Escribe el archivo entero o no lo toca, también si se corta la luz: temporal → disco (fsync) → reemplazo.
-    Un archivo que load no pudo abrir no se pisa (Unreadable) hasta leerlo bien."""
+    """Writes the whole file or does not touch it, even if the power goes out: temporary → disk (fsync) → replace.
+    A file load could not open is not overwritten (Unreadable) until it is read properly."""
     path = Path(path)
     if str(path) in _unread:
         raise Unreadable(path)
@@ -161,7 +164,7 @@ def write_atomic(path: Path, text: str):
 
 
 def _parses(path: Path) -> bool:
-    """¿El archivo es JSON completo? (lo recién escrito por esta app no se vuelve a leer)."""
+    """Is the file complete JSON? (what this app has just written is not read again)."""
     try:
         st = os.stat(path)
         if _good.get(str(path)) == (st.st_size, st.st_mtime_ns):
@@ -177,12 +180,12 @@ def write_json(path: Path, data, indent: int | None = 1, backup: bool = True):
     path = Path(path)
     with _lock(path):
         text = _dumps(data, indent)
-        # la versión anterior queda de respaldo (el archivo nunca falta), si se puede leer
+        # the previous version stays as backup (the file is never missing), if it can be read
         if backup and path.exists() and _parses(path):
             bak = path.with_name(path.name + ".bak")
             try:
                 bak.unlink(missing_ok=True)
-                os.link(path, bak)  # mismo contenido sin copiarlo: el reemplazo de abajo deja al .bak con el anterior
+                os.link(path, bak)  # same contents without copying: the replace below leaves .bak with the previous one
             except OSError:
                 try:
                     shutil.copyfile(path, bak)
@@ -192,8 +195,8 @@ def write_json(path: Path, data, indent: int | None = 1, backup: bool = True):
 
 
 def set_aside(files, copy: bool = False) -> list[str]:
-    """Los archivos dañados quedan aparte (<nombre>.broken-<fecha>), nunca se borran. Devuelve los nombres nuevos.
-    copy: se copian y el original queda (quien llama lo reemplaza cuando ya tiene con qué)."""
+    """Damaged files are set aside (<name>.broken-<date>), never deleted. Returns the new names.
+    copy: they are copied and the original stays (the caller replaces it once it has something to replace it with)."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     out = []
     for f in files:
@@ -211,29 +214,29 @@ def set_aside(files, copy: bool = False) -> list[str]:
 
 
 def note(path: Path, how: str, aside: list[str] | None = None, **extra):
-    """Una reparación: una línea en app.log y la lista para avisarle al dueño."""
+    """A repair: a line in app.log and the list used to tell the owner."""
     from . import diag
 
     path = Path(path)
     item = {"file": str(path), "name": path.name, "how": how, "aside": aside or [], "at": time.time(), **extra}
     repairs.append(item)
     if how == "bak":
-        msg = f"{path} estaba dañado: se usó su copia {path.name}.bak" + (f" (el dañado quedó como {aside[0]})" if aside else "")
+        msg = f"{path} was damaged: its copy {path.name}.bak was used" + (f" (the damaged file was kept as {aside[0]})" if aside else "")
     else:
         both = any(a.startswith(path.name + ".bak.") for a in aside or [])
-        msg = (f"{path} y su copia estaban dañados" if both else f"{path} estaba dañado") + \
-            f" (quedó aparte: {', '.join(aside or []) or '-'})"
+        msg = (f"{path} and its copy were damaged" if both else f"{path} was damaged") + \
+            f" (set aside as: {', '.join(aside or []) or '-'})"
     if extra.get("detail"):
         msg += "; " + str(extra["detail"])
-    diag.error("datos.reparado", msg)
+    diag.error("data.repaired", msg)
     return item
 
 
-_LOCKED, _BAD = object(), object()  # tomado por otro programa · no es el JSON esperado
+_LOCKED, _BAD = object(), object()  # held by another program · not the expected JSON
 
 
 def _read(f: Path, wait: float):
-    """Los bytes del archivo, None si no existe o _LOCKED si otro programa lo tiene tomado (se reintenta `wait` s)."""
+    """The file's bytes, None if it does not exist, or _LOCKED if another program holds it (retried for `wait` s)."""
     end = time.monotonic() + wait
     while True:
         try:
@@ -249,27 +252,29 @@ def _read(f: Path, wait: float):
 def _parse(raw, check):
     try:
         data = parse(raw.decode("utf-8-sig"))
-    except ValueError:  # ceros, cortado a la mitad, otra codificación
+    except ValueError:  # zeros, cut off halfway, another encoding
         return _BAD
     return data if check is None or check(data) else _BAD
 
 
 def load(path: Path, default=None, check=None, report: bool = True, use_bak: bool = True,
          aside_broken: bool = True, wait: float | None = None, fix=None) -> tuple[object, str]:
-    """Lee un JSON guardado con write_json. Devuelve (datos, cómo):
-      ok          se leyó el archivo
-      bak         el archivo estaba dañado: queda aparte y el .bak vuelve a ser el archivo (sigue también de .bak)
-      missing     no existe ninguno de los dos: datos = default
-      unreadable  no se pudo abrir (otro programa lo tiene tomado) aun reintentando: datos = default, nada se toca
-                  y write_json/write_atomic no lo pisan (Unreadable) hasta que un load lo lea bien. Un archivo tomado
-                  nunca pasa al .bak: sería la versión anterior, y el próximo guardado sacaría al bueno
-      broken      los dos dañados (o el único que hay): quedan aparte (aside_broken=False: quedan donde están, para
-                  quien los reemplaza recién cuando tiene con qué) y datos = default
-    check(datos) → bool: además de ser JSON, que tenga la forma esperada (p. ej. un dict con "videos").
-    fix(datos) → datos: cómo queda lo que sale del respaldo, antes de volver a ser el archivo (vt/vaults.py le cierra
-    el acceso): lo anterior sin corregir nunca llega al disco, ni si la app se corta justo después.
-    use_bak=False: lo que da permisos (auth.json, webhooks.json, libraries.json) nunca vuelve a una versión anterior:
-    una clave revocada, una contraseña cambiada o un webhook quitado no pueden revivir desde el respaldo."""
+    """Reads a JSON file saved with write_json. Returns (data, how):
+      ok          it was read
+      bak         the file was damaged: it is set aside and the .bak becomes the file again (and stays as .bak too)
+      missing     neither of the two exists: data = default
+      unreadable  it could not be opened (another program holds it) even with retries: data = default, nothing is
+                  touched and write_json/write_atomic do not overwrite it (Unreadable) until a load reads it properly. A
+                  held file never falls back to the .bak: that is the previous version, and the next save would push the
+                  good one out
+      broken      both damaged (or the only one there is): they are set aside (aside_broken=False: they stay where they
+                  are, for callers that replace them only once they have something to do it with) and data = default
+    check(data) → bool: besides being JSON, it must have the expected shape (e.g. a dict with "videos").
+    fix(data) → data: what comes out of the backup should look like this before it becomes the file again
+    (vt/vaults.py closes its access): the uncorrected previous version never reaches disk, not even if the app is cut
+    off right after.
+    use_bak=False: whatever grants permissions (auth.json, webhooks.json, libraries.json) never goes back to a previous
+    version: a revoked key, a changed password or a removed webhook must not come back to life from the backup."""
     path = Path(path)
     key = str(path)
     wait = LOCK_WAIT_S if wait is None else wait
@@ -287,7 +292,7 @@ def load(path: Path, default=None, check=None, report: bool = True, use_bak: boo
     bad = [path] if raw is not None else []
     bak = path.with_name(path.name + ".bak")
     braw = _read(bak, wait) if use_bak else None
-    if braw is _LOCKED:  # el archivo no sirve y el respaldo está tomado: no se toca nada
+    if braw is _LOCKED:  # the file is unusable and the backup is held: nothing is touched
         _unread.add(key)
         return default, "unreadable"
     _unread.discard(key)
@@ -299,7 +304,7 @@ def load(path: Path, default=None, check=None, report: bool = True, use_bak: boo
                 data = fix(data)
                 text = dumps(data, 1)
             moved = []
-            if bad or fix:  # el dañado queda aparte y el respaldo vuelve a ser el archivo (sigue también como .bak)
+            if bad or fix:  # the damaged one is set aside and the backup becomes the file again (and stays as .bak too)
                 with _lock(path):
                     moved = aside[key] = set_aside(bad)
                     try:
@@ -321,8 +326,8 @@ def load(path: Path, default=None, check=None, report: bool = True, use_bak: boo
 
 
 def load_or_fail(path: Path, default=None, check=None, **kw) -> tuple[object, str]:
-    """load para lo que la app necesita para arrancar: tomado por otro programa, no arranca (Unreadable, con un
-    mensaje que la persona entiende) en vez de seguir con los valores por defecto y guardarlos encima."""
+    """load for what the app needs in order to start: if held by another program, it does not start (Unreadable, with a
+    message the person understands) instead of going on with the default values and saving them on top."""
     data, how = load(path, default, check, **kw)
     if how == "unreadable":
         raise Unreadable(path)

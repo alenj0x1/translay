@@ -6,18 +6,18 @@ sidebar:
 ---
 
 import { Aside } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
 ## Glossary
 
-The glossary is in Settings › **Glosario** (Glossary). Each row is a term as it is said in the video (in any language Translay translates) and, on the right, how it is always translated:
+The glossary is in Settings › **Glossary**. Each row is a term as it is said in the video (in any language Translay translates) and, on the right, how it is always translated:
 
 | Term | Translation | Result |
 |---|---|---|
 | `Jupyter Notebook` | (empty) | Stays as in the original. Useful for names, brands and acronyms. |
 | `prompt` | `instrucción` | Always translated as "instrucción". |
 
-**Agregar término** (Add term) adds a row, **Quitar** (Remove) deletes it and **Guardar glosario** (Save glossary) applies it. Each library has its own glossary.
+**Add term** adds a row, **Remove** deletes it and **Save glossary** applies it. Each library has its own glossary.
 
 Terms are matched as whole words and ignoring case: `prompt` does not change inside "prompts" or "prompt-based". If a term is inside a longer one ("Notebook" and "Jupyter Notebook"), the longer one is used. Before translating, each term is swapped for a placeholder that the translator leaves untouched and then restored with its fixed translation (`vt/glossary.py`).
 
@@ -27,25 +27,25 @@ The glossary is applied to what is already translated, not only to new content. 
 
 ## Search
 
-<Captura name="busqueda" alt="Results for searching &quot;solar&quot; in the transcripts, with the sentence and the exact moment" />
+<Screenshot name="search" alt="Results for searching &quot;solar&quot; in the transcripts, with the sentence and the exact moment" />
 
-The **Buscar videos y lo que se dice** (Search videos and what is said) field in the header searches the open library. In the library, the <kbd>/</kbd> key takes you straight to the field; from another screen, tapping it takes you back to the library.
+The **Search videos and transcripts** field in the header searches the open library. In the library, the <kbd>/</kbd> key takes you straight to the field; from another screen, tapping it takes you back to the library.
 
 Results come in up to three groups:
 
 | Group | What it shows |
 |---|---|
 | **Videos** | Videos whose title or channel matches, as normal cards (up to 12). |
-| **Colecciones y canales** (Collections and channels) | Collections, playlists, categories and channels whose name matches (up to 24); a click opens it. |
-| **En transcripciones** (In transcripts) | Sentences that match in what is said, in the translation and in the [comments](../transcript-and-people/#comments), grouped by video with the one that has the most matches first. Each one shows the time of the sentence; one click opens the video just before that moment. |
+| **Collections and channels** | Collections, playlists, categories and channels whose name matches (up to 24); a click opens it. |
+| **In transcripts** | Sentences that match in what is said, in the translation and in the [comments](../transcript-and-people/#comments), grouped by video with the one that has the most matches first. Each one shows the time of the sentence; one click opens the video just before that moment. |
 
-The header counts what was found, for example "2 videos · 5 frases · 1 colección" (2 videos · 5 sentences · 1 collection). If nothing matches, it says that no video, collection or channel is called that and nobody says it.
+The header counts what was found, for example "2 videos · 5 phrases · 1 collection". If nothing matches, it says that no video, collection or channel is called that and nobody says it.
 
 - Accents and case don't matter: "cancion" finds "canción".
 - It searches as you type, from two letters on.
 - The match is underlined.
 
-<kbd>Esc</kbd> or **Cerrar búsqueda** (Close search) goes back to the collection you were in.
+<kbd>Esc</kbd> or **Close search** goes back to the collection you were in.
 
 <Aside>
 Up to 20 matches per video and up to 100 videos are shown; the total number of matches appears above the results.

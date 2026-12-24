@@ -1,33 +1,33 @@
-"""Laboratorio: cuánto le quita el agente al resto del equipo mientras responde.
+"""Lab: how much the agent takes away from the rest of the computer while it answers.
 
-  python tools/lab/footprint.py                         todas las variantes, 2 rondas (~12 min)
+  python tools/lab/footprint.py                         all the variants, 2 rounds (~12 min)
   python tools/lab/footprint.py --variants base combo --rounds 3
   python tools/lab/footprint.py --report
 
-Lo que mide es lo que nota la persona que sigue usando el equipo, no el uso en % del administrador de tareas:
-  fluidez   una ventana chica de Brave/Chrome anima un sombreador WebGL (como un video o una página con
-            movimiento) y reporta el intervalo de cada cuadro: p95 en ms y % de cuadros trabados (más del
-            doble del intervalo normal medido sin el agente)
-  cpu       otro proceso, con prioridad normal, hace trabajo fijo (sha256 en 4 hilos): cuánto rinde frente
-            al reposo (100 % = como si el agente no estuviera)
-  latencia  cuánto se pasa un sleep de 1 ms en ese proceso (p95): lo que tarda el sistema en atender a
-            otra app que despierta (teclear, mover una ventana)
-y el costo para el agente: tiempo hasta la primera palabra, velocidad al escribir y duración total.
+What it measures is what the person who keeps using the computer notices, not the usage % of the task manager:
+  fluidez   a small Brave/Chrome window animates a WebGL shader (like a video or a page with motion) and reports
+            each frame's interval: p95 in ms and % of stuttering frames (more than double the normal interval
+            measured without the agent)
+  cpu       another process, at normal priority, does fixed work (sha256 on 4 threads): how much it gets done
+            compared with idle (100 % = as if the agent were not there)
+  latencia  how much a 1 ms sleep overshoots in that process (p95): how long the system takes to serve another app
+            that wakes up (typing, moving a window)
+and the cost for the agent: time to the first word, writing speed and total duration.
 
-Cada muestra: 4 s de reposo (la referencia de ese momento) y una respuesta completa sin caché (el peor caso: la
-primera pregunta sobre un video de 20 min, unas 24 mil palabras, como la app en una GPU dedicada). Las
-fases «leyendo» (antes de la primera palabra) y «escribiendo» se miden por separado.
+Each sample: 4 s idle (that moment's reference) and a whole answer without cache (the worst case: the first question
+about a 20 min video, about 24 thousand words, like the app on a dedicated GPU). The «reading» (before the first word)
+and «writing» phases are measured separately.
 
-Variantes (el mismo modelo y motor que usa la app en este equipo: qwen3.5-4b por Vulkan):
-  base     como hoy: prioridad normal, la mitad de los hilos, tandas de 512
-  prio     el proceso y su trabajo en la GPU con prioridad baja (SetPriorityClass + D3DKMT)
-  poll0    los hilos esperan dormidos en vez de girar (--poll 0)
-  ub128    tandas de 128 al leer (-b 256 -ub 128): la GPU queda libre más seguido
-  ub32     tandas de 32
-  t3       3 hilos en vez de 6
+Variants (the same model and engine the app uses on this computer: qwen3.5-4b through Vulkan):
+  base     as today: normal priority, half the threads, batches of 512
+  prio     the process and its GPU work at low priority (SetPriorityClass + D3DKMT)
+  poll0    the threads wait asleep instead of spinning (--poll 0)
+  ub128    batches of 128 when reading (-b 256 -ub 128): the GPU is free more often
+  ub32     batches of 32
+  t3       3 threads instead of 6
   combo    prio + poll0 + ub128
 
-Resultados: data/labs/footprint/out/<fecha>.jsonl (una línea por muestra, con los datos crudos de cada fase).
+Results: data/labs/footprint/out/<date>.jsonl (one line per sample, with each phase's raw data).
 """
 
 from __future__ import annotations
@@ -73,13 +73,13 @@ VARIANTS = {
 MODEL, CTX, BUDGET, THREADS = "qwen3.5-4b", 32768, 24000, 6
 QUESTION = "¿Qué ideas principales explica el video? Resúmelas en cinco puntos."
 
-# ------------------------------------------------------------------ prioridad (CPU y GPU)
+# ------------------------------------------------------------------ priority (CPU and GPU)
 BELOW_NORMAL_PRIORITY_CLASS = 0x4000
 D3DKMT_BELOW_NORMAL = 1
 
 
 def lower_priority(pid: int) -> dict:
-    """Prioridad baja para el proceso (CPU) y para su trabajo en la GPU (planificador de WDDM)."""
+    """Low priority for the process (CPU) and for its GPU work (WDDM scheduler)."""
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.OpenProcess.restype = wintypes.HANDLE
     h = k32.OpenProcess(0x0200 | 0x0400, False, pid)  # PROCESS_SET_INFORMATION | QUERY_INFORMATION
@@ -97,7 +97,7 @@ def lower_priority(pid: int) -> dict:
         k32.CloseHandle(h)
 
 
-# ------------------------------------------------------------------ sonda de fluidez (navegador)
+# ------------------------------------------------------------------ smoothness probe (browser)
 PAGE = """<!doctype html><meta charset=utf-8><title>sonda</title>
 <style>html,body{margin:0;height:100%;background:#000}canvas{width:100%;height:100%;display:block}</style>
 <canvas id=c></canvas><script>
@@ -119,10 +119,10 @@ setInterval(()=>{const x=buf;buf=[];fetch('/f',{method:'POST',body:JSON.stringif
 
 
 class Frames:
-    """Recibe los tiempos de cada cuadro que pinta la ventana de la sonda."""
+    """Receives the times of each frame painted by the probe's window."""
 
     def __init__(self):
-        self.t: list[float] = []  # epoch en ms
+        self.t: list[float] = []  # epoch in ms
         self.lock = threading.Lock()
         frames = self
 
@@ -156,7 +156,7 @@ class Frames:
 def open_browser(port: int) -> tuple[subprocess.Popen, str]:
     exe = next((b for b in BROWSERS if Path(b).exists()), None)
     if not exe:
-        raise SystemExit("falta Brave o Chrome para la sonda de fluidez")
+        raise SystemExit("Brave or Chrome is required for the smoothness probe")
     prof = tempfile.mkdtemp(prefix="footprint-")
     p = subprocess.Popen([exe, f"--user-data-dir={prof}", f"--app=http://127.0.0.1:{port}/", "--window-position=0,0",
                           "--window-size=420,300", "--no-first-run", "--no-default-browser-check",
@@ -165,9 +165,9 @@ def open_browser(port: int) -> tuple[subprocess.Popen, str]:
     return p, prof
 
 
-# ------------------------------------------------------------------ sonda de CPU y latencia (otro proceso)
+# ------------------------------------------------------------------ CPU and latency probe (another process)
 def worker_main(path: str):
-    """Corre en su propio proceso: 4 hilos de sha256 (C, sin el GIL) y un hilo que mide sleep(1 ms)."""
+    """Runs in its own process: 4 sha256 threads (C, without the GIL) and one thread that measures sleep(1 ms)."""
     import hashlib
 
     ctypes.WinDLL("winmm").timeBeginPeriod(1)
@@ -213,7 +213,7 @@ def read_worker(path: Path, a: float, b: float) -> tuple[list[int], list[float]]
     return n, lat
 
 
-# ------------------------------------------------------------------ medición
+# ------------------------------------------------------------------ measurement
 def pct(xs: list[float], p: float) -> float:
     if not xs:
         return 0.0
@@ -237,7 +237,7 @@ def phase(frames: Frames, wpath: Path, a: float, b: float, ref: dict | None) -> 
 
 
 def idle_ms() -> int:
-    """Hace cuánto la persona tocó el teclado o el mouse (si lo usa durante la muestra, la contamina)."""
+    """How long ago the person touched the keyboard or mouse (if they use it during the sample, they contaminate it)."""
     class LII(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
     li = LII(ctypes.sizeof(LII), 0)
@@ -259,9 +259,9 @@ def sample(srv: llm.Server, msgs: list[dict], frames: Frames, wpath: Path) -> di
     r = srv.chat(msgs, max_tokens=300, temperature=0.3, on_text=on_text, cache_prompt=False,
                  chat_template_kwargs={"enable_thinking": False})
     t1 = time.time() * 1000
-    time.sleep(0.6)  # la sonda reporta cada 0.5 s
+    time.sleep(0.6)  # the probe reports every 0.5 s
     f = first[0] or t1
-    return {"touched": idle_ms() < (t1 - a + 600), "ref": ref, "leyendo": phase(frames, wpath, t0, f, ref), "escribiendo": phase(frames, wpath, f, t1, ref),
+    return {"touched": idle_ms() < (t1 - a + 600), "ref": ref, "reading": phase(frames, wpath, t0, f, ref), "writing": phase(frames, wpath, f, t1, ref),
             "ttft_s": r["ttft_s"], "total_s": r["total_s"], "gen_tps": r["gen_tps"], "pp_tps": r.get("pp_tps"),
             "prompt_n": r["prompt_n"], "gen_n": r["gen_n"]}
 
@@ -272,13 +272,13 @@ def run(variants: list[str], rounds: int):
             break
         time.sleep(5)
     else:
-        raise SystemExit("la GPU está ocupada por otro programa: la medición no sería válida")
+        raise SystemExit("the GPU is busy with another program: the measurement would not be valid")
     exe = llm.ensure("vulkan", AGENT_LAB)
     model = llm.model_file(MODEL)
     devs = llm.devices(exe)
     dev = next((d["id"] for d in devs if not d["integrated"]), None)
     if not dev:
-        raise SystemExit(f"sin GPU dedicada por Vulkan: {devs}")
+        raise SystemExit(f"no dedicated GPU through Vulkan: {devs}")
     info, tr, screen = load_video("talk-agents")
     msgs, mode = agent.messages(info, tr, screen, QUESTION, [], None, BUDGET)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -294,8 +294,8 @@ def run(variants: list[str], rounds: int):
         while time.time() < deadline and len(frames.between(time.time() * 1000 - 2000, time.time() * 1000)) < 30:
             time.sleep(0.5)
         if len(frames.between(time.time() * 1000 - 2000, time.time() * 1000)) < 30:
-            raise SystemExit("la ventana de la sonda no está pintando (¿tapada o sin WebGL?)")
-        print(f"sonda lista · {dev} · {MODEL} · ctx {CTX} · {mode} · resultados en {out_path}", flush=True)
+            raise SystemExit("the probe window is not painting (covered or without WebGL?)")
+        print(f"probe ready · {dev} · {MODEL} · ctx {CTX} · {mode} · results in {out_path}", flush=True)
         for rnd in range(rounds):
             order = variants[:] if rnd % 2 == 0 else variants[::-1]
             for name in order:
@@ -305,7 +305,7 @@ def run(variants: list[str], rounds: int):
                 srv.start()
                 pr = lower_priority(srv.proc.pid) if v.get("prio") else None
                 srv.chat(msgs[:1] + [{"role": "user", "content": "Responde solo: listo"}], max_tokens=1,
-                         chat_template_kwargs={"enable_thinking": False})  # calentar
+                         chat_template_kwargs={"enable_thinking": False})  # warm up
                 for k in range(2):
                     time.sleep(random.uniform(0.5, 2))
                     s = sample(srv, msgs, frames, wpath)
@@ -313,9 +313,9 @@ def run(variants: list[str], rounds: int):
                              at=time.strftime("%H:%M:%S"))
                     with out_path.open("a", encoding="utf-8") as fo:
                         fo.write(json.dumps(s, ensure_ascii=False) + "\n")
-                    le, es = s["leyendo"], s["escribiendo"]
-                    print(f"r{rnd} {name:6} {'TOCADO ' if s['touched'] else ''}leyendo jank {le.get('jank')}% p95 {le['frame_p95']}ms cpu {le.get('cpu_pct')}% "
-                          f"lat {le['lat_p95']}ms · escribiendo jank {es.get('jank')}% p95 {es['frame_p95']}ms "
+                    le, es = s["reading"], s["writing"]
+                    print(f"r{rnd} {name:6} {'TOUCHED ' if s['touched'] else ''}reading jank {le.get('jank')}% p95 {le['frame_p95']}ms "
+                          f"cpu {le.get('cpu_pct')}% lat {le['lat_p95']}ms · writing jank {es.get('jank')}% p95 {es['frame_p95']}ms "
                           f"cpu {es.get('cpu_pct')}% · ttft {s['ttft_s']}s {s['gen_tps'] and round(s['gen_tps'])} t/s",
                           flush=True)
                 srv.stop()
@@ -335,27 +335,27 @@ def report(files: list[Path] | None = None):
     for f in files:
         for line in f.read_text(encoding="utf-8").splitlines():
             d = json.loads(line)
-            if not d.get("touched"):  # la persona usó el equipo durante la muestra: no cuenta
+            if not d.get("touched"):  # the person used the computer during the sample: it does not count
                 rows.setdefault(d["variant"], []).append(d)
 
     def med(xs):
         xs = [x for x in xs if x is not None]
         return round(statistics.median(xs), 1) if xs else None
-    print(f"{'variante':8} {'n':>2} | leyendo: {'jank%':>6} {'p95ms':>6} {'cpu%':>5} {'lat':>5} | escribiendo: "
+    print(f"{'variant':8} {'n':>2} | reading: {'jank%':>6} {'p95ms':>6} {'cpu%':>5} {'lat':>5} | writing: "
           f"{'jank%':>6} {'p95ms':>6} {'cpu%':>5} {'lat':>5} | {'ttft':>5} {'t/s':>5} {'total':>6}")
     for name in VARIANTS:
         rs = rows.get(name)
         if not rs:
             continue
-        le = [r["leyendo"] for r in rs]
-        es = [r["escribiendo"] for r in rs]
-        print(f"{name:8} {len(rs):>2} | leyendo: {med([x.get('jank') for x in le]):>6} {med([x['frame_p95'] for x in le]):>6} "
-              f"{med([x.get('cpu_pct') for x in le]):>5} {med([x['lat_p95'] for x in le]):>5} | escribiendo: "
+        le = [r["reading"] for r in rs]
+        es = [r["writing"] for r in rs]
+        print(f"{name:8} {len(rs):>2} | reading: {med([x.get('jank') for x in le]):>6} {med([x['frame_p95'] for x in le]):>6} "
+              f"{med([x.get('cpu_pct') for x in le]):>5} {med([x['lat_p95'] for x in le]):>5} | writing: "
               f"{med([x.get('jank') for x in es]):>6} {med([x['frame_p95'] for x in es]):>6} {med([x.get('cpu_pct') for x in es]):>5} "
               f"{med([x['lat_p95'] for x in es]):>5} | {med([r['ttft_s'] for r in rs]):>5} {med([r['gen_tps'] for r in rs]):>5} "
               f"{med([r['total_s'] for r in rs]):>6}")
     refs = [r["ref"] for rs in rows.values() for r in rs]
-    print(f"reposo: cuadro p50 {med([x['frame_p50'] for x in refs])} ms, p95 {med([x['frame_p95'] for x in refs])} ms, "
+    print(f"idle: frame p50 {med([x['frame_p50'] for x in refs])} ms, p95 {med([x['frame_p95'] for x in refs])} ms, "
           f"cpu {med([x['cpu_units'] for x in refs])} u/0.25s, lat p95 {med([x['lat_p95'] for x in refs])} ms")
 
 

@@ -41,33 +41,33 @@
   <div class="spacer" data-tauri-drag-region></div>
   <button class="btn ghost icon" id="theme-btn" type="button"></button>
   <div class="win-controls">
-    <button class="btn ghost icon win-btn" id="win-min" type="button" title="Minimizar" aria-label="Minimizar"></button>
+    <button class="btn ghost icon win-btn" id="win-min" type="button" title="Minimize" aria-label="Minimize"></button>
     <button class="btn ghost icon win-btn" id="win-max" type="button"></button>
-    <button class="btn ghost icon win-btn" id="win-close" type="button" title="Cerrar" aria-label="Cerrar"></button>
+    <button class="btn ghost icon win-btn" id="win-close" type="button" title="Close" aria-label="Close"></button>
   </div>
 </header>
 
 <main class="stage">
-  <!-- the background scene Translay shows (Ajustes › Apariencia › Fondo); the first time, «Translay» -->
+  <!-- the background scene Translay shows (Settings › Appearance › Background); the first time, «Translay» -->
   <div class="scene-box" id="scene" aria-hidden="true"></div>
   <div class="dock">
   <!-- first launch: what gets installed and where the library goes -->
   <section class="panel" id="setup" hidden>
-    <h1 data-i18n>Preparar Translay</h1>
+    <h1 data-i18n>Set up Translay</h1>
     <div class="rows">
       <div class="row">
         <span class="row-ic" data-ic="monitor"></span>
-        <div class="row-text"><strong data-i18n>Tu equipo</strong><p id="gpu"></p></div>
+        <div class="row-text"><strong data-i18n>Your computer</strong><p id="gpu"></p></div>
         <span class="tag" id="mode"></span>
       </div>
       <div class="row">
         <span class="row-ic" data-ic="folder"></span>
-        <div class="row-text"><strong data-i18n>Biblioteca</strong><p id="data-dir"></p></div>
+        <div class="row-text"><strong data-i18n>Library</strong><p id="data-dir"></p></div>
         <button class="btn sm" id="pick" type="button"></button>
       </div>
       <div class="row">
         <span class="row-ic" data-ic="download"></span>
-        <div class="row-text"><strong data-i18n>Se instala</strong><p id="size"></p></div>
+        <div class="row-text"><strong data-i18n>To install</strong><p id="size"></p></div>
       </div>
     </div>
     <div class="go">
@@ -78,7 +78,7 @@
 
   <!-- first launch, after the server: the profile, which decides the voice engine and the models -->
   <section class="panel" id="profile" hidden>
-    <h1 data-i18n>Elige cómo usar Translay</h1>
+    <h1 data-i18n>Choose how to use Translay</h1>
     <div class="rows" id="profiles"></div>
     <div class="go">
       <button class="btn dark" id="prepare" type="button"></button>
@@ -118,7 +118,7 @@
 
   <!-- the server stopped -->
   <section class="panel" id="failed" hidden>
-    <h1 data-i18n>Translay se detuvo</h1>
+    <h1 data-i18n>Translay stopped</h1>
     <p class="lead" id="fail-msg"></p>
     <pre class="log" id="fail-log"></pre>
     <div class="acts">

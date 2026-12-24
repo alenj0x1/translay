@@ -1,18 +1,19 @@
-"""Lab: la revisión de la pasada final (vt/revise.py), ¿completa una frase cortada con lo que dice la siguiente?
+"""Lab: does the final pass's revision (vt/revise.py) complete a cut sentence with what the next one says?
 
-Cuando el reconocimiento corta a mitad de una idea, el modelo tiende a terminarla con la frase que recibe como contexto:
-la idea se dice dos veces y la voz no cabe en su tiempo. Toma de una transcripción ya revisada las frases cortadas (sin
-punto final): las que se pasaron y otras de control, y las revisa de nuevo con cada forma de pedirlo.
+When recognition cuts in the middle of an idea, the model tends to finish it with the sentence it gets as context:
+the idea is said twice and the voice does not fit in its time. Takes from an already revised transcript the cut
+sentences (without a final period): those that overran and others as control, and revises them again with each way of
+asking.
 
-  antes      el prompt de siempre, con la frase siguiente
-  sin        sin la frase siguiente
-  aviso      con la siguiente, y avisando que la frase está cortada y dónde termina
-  sin-aviso  sin la siguiente, con el aviso
+  before     the usual prompt, with the next sentence
+  without    without the next sentence
+  warning    with the next one, and warning that the sentence is cut and where it ends
+  no-warning without the next one, with the warning
 
-Por forma cuenta cuántas crecen más de 1,25 veces el borrador y cuántas traen 3 palabras o más que solo están en la
-siguiente. Necesita la GPU y TRANSLAY_LLAMA_SERVER.
+For each way it counts how many grow more than 1.25 times the draft and how many bring 3 words or more that are only
+in the next one. Needs the GPU and TRANSLAY_LLAMA_SERVER.
 
-  python tools/lab/revise_cut.py --data <datos> --video yt_Yp_u1NpbkJg --out data/labs/revise_cut
+  python tools/lab/revise_cut.py --data <data> --video yt_Yp_u1NpbkJg --out data/labs/revise_cut
 """
 
 import argparse
@@ -27,13 +28,13 @@ from vt import revise  # noqa: E402
 WARN = (" The recognizer cut this sentence before its end: it may stop in the middle of an idea. Translate only the words "
         "of «Sentence» and stop where it stops, even if the translation is left unfinished; the rest is translated with "
         "the next sentence.")
-FORMS = {"antes": (True, False), "sin": (False, False), "aviso": (True, True), "sin-aviso": (False, True)}
+FORMS = {"before": (True, False), "without": (False, False), "warning": (True, True), "no-warning": (False, True)}
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--data", required=True, type=Path, help="carpeta de datos con el video ya revisado (final_speed.py)")
+    ap.add_argument("--data", required=True, type=Path, help="data folder with the video already revised (final_speed.py)")
     ap.add_argument("--video", required=True)
     ap.add_argument("--spilled", type=int, default=30)
     ap.add_argument("--control", type=int, default=15)
@@ -64,12 +65,12 @@ def main():
     bad = [r for r in sorted(rows, reverse=True) if r[0] >= 3 or r[1] > 1.25][: a.spilled]
     good = [r for r in rows if r[0] == 0 and r[1] <= 1.15]
     good = good[:: max(1, len(good) // max(1, a.control))][: a.control]
-    print(f"{len(rows)} cortadas; {len(bad)} pasadas y {len(good)} de control", flush=True)
+    print(f"{len(rows)} cut; {len(bad)} overrun and {len(good)} control", flush=True)
     srv = llm.Server(Path(os.environ["TRANSLAY_LLAMA_SERVER"]), llm.model_file(a.llm), ctx=4096, gpu_layers=99)
     srv.start()
     res = []
     try:
-        for kind, group in (("pasada", bad), ("control", good)):
+        for kind, group in (("over", bad), ("control", good)):
             for _, _, i in group:
                 s, nxt = segs[i], segs[i + 1]
                 before = [x["text"] for x in segs[max(0, i - revise.CONTEXT):i]]
@@ -86,14 +87,15 @@ def main():
     finally:
         srv.stop()
     (a.out / "answers.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    for kind in ("pasada", "control"):
+    for kind in ("over", "control"):
         part = [r for r in res if r["kind"] == kind]
         for f in a.forms:
             long = sum(len(r[f]) > 1.25 * len(r["draft"]) for r in part)
             sp = sum(revise.spilled(r[f], r["draft"], r["next_draft"]) >= 3 for r in part)
             same = sum(r[f] == r[a.forms[0]] for r in part)
             ratio = sum(len(r[f]) for r in part) / max(1, sum(len(r["draft"]) for r in part))
-            print(f"{kind:8} {f:10} de {len(part)}: crecen >1,25: {long:3} · con la siguiente: {sp:3} · largo ×{ratio:.2f} · iguales a «{a.forms[0]}»: {same}")
+            print(f"{kind:8} {f:10} of {len(part)}: grow >1.25: {long:3} · with the next one: {sp:3} "
+                  f"· length ×{ratio:.2f} · same as «{a.forms[0]}»: {same}")
 
 
 if __name__ == "__main__":

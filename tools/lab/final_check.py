@@ -1,12 +1,12 @@
-"""Revisa videos ya procesados con la pasada final, en una carpeta de datos (--data).
+"""Checks videos already processed with the final pass, in a data folder (--data).
 
-Por video: personas y cuánto habla cada una, frases cuya voz se dobló con otra referencia que la final de su persona
-(cambio de voz), silencio después del doblaje (más de 0,5 s antes de la frase siguiente, cuando la original seguía
-hablando), cuánto de su espacio llena cada frase y cuántas lo pasan. Escribe además `to_grade.json` con el borrador del
-traductor y la traducción final de una muestra de frases (orden al azar, sin decir cuál es cuál) para calificarlas a
-ciegas, y `--score` lee `grades.json`.
+Per video: people and how much each one speaks, sentences whose voice was dubbed with a reference other than their
+person's final one (voice change), silence after the dubbing (more than 0.5 s before the next sentence, when the
+original was still speaking), how much of its space each sentence fills and how many exceed it. It also writes
+`to_grade.json` with the translator's draft and the final translation of a sample of sentences (random order, without
+saying which is which) to grade them blind, and `--score` reads `grades.json`.
 
-    python tools/lab/final_check.py --data <carpeta> --videos yt_x yt_y --out data/labs/final_check/run1
+    python tools/lab/final_check.py --data <folder> --videos yt_x yt_y --out data/labs/final_check/run1
     python tools/lab/final_check.py --out data/labs/final_check/run1 --score
 """
 import argparse
@@ -54,8 +54,8 @@ def check(data: Path, vid: str) -> dict:
             continue
         fills.append(d["dur"] / slot)
         over += d["dur"] > slot + 0.05
-        # silencio de la voz mientras la original sigue hablando: el doblaje termina más de 0,5 s antes que la frase
-        # original (o que la siguiente, si empieza antes)
+        # silence from the voice while the original is still speaking: the dubbing ends more than 0.5 s before the original
+        # sentence (or than the next one, if it starts earlier)
         if b and min(a["end"], b["start"]) - (a["start"] + d["dur"]) > 0.5:
             gaps += 1
     n = len(fills) or 1
@@ -71,8 +71,8 @@ def check(data: Path, vid: str) -> dict:
 
 
 def voice_drift(data: Path, vid: str, emb) -> dict:
-    """Cambios de voz que se oyen: la huella de cada frase doblada contra la media de las de su persona. Una frase bajo
-    0,5 de parecido suena a otra voz."""
+    """Voice changes that can be heard: each dubbed sentence's voiceprint against the mean of those of its person. A
+    sentence below 0.5 similarity sounds like another voice."""
     from vt.audiofx import read_wav
     from vt.speakers import SR, embed_long
 
@@ -142,9 +142,9 @@ def main():
     ap.add_argument("--data", type=Path)
     ap.add_argument("--videos", nargs="*", default=[])
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--per", type=int, default=25, help="frases por video para calificar a ciegas")
+    ap.add_argument("--per", type=int, default=25, help="sentences per video to grade blind")
     ap.add_argument("--score", action="store_true")
-    ap.add_argument("--voices", action="store_true", help="medir también cambios de voz en el audio doblado")
+    ap.add_argument("--voices", action="store_true", help="also measure voice changes in the dubbed audio")
     a = ap.parse_args()
     if a.score:
         return score(a.out)
@@ -163,7 +163,7 @@ def main():
     (a.out / "to_grade.json").write_text(json.dumps([{k: v for k, v in x.items() if k != "_key"} | {"n": i}
                                                      for i, x in enumerate(items)], ensure_ascii=False, indent=1),
                                          encoding="utf-8")
-    print(f"{len(items)} frases para calificar en {a.out / 'to_grade.json'}")
+    print(f"{len(items)} sentences to grade in {a.out / 'to_grade.json'}")
 
 
 if __name__ == "__main__":

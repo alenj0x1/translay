@@ -1,4 +1,4 @@
-"""Una traducción corregida a mano no la pisa una automática que ya estaba en camino."""
+"""A translation fixed by hand isn't overwritten by an automatic one that was already on its way."""
 
 import asyncio
 import json
@@ -19,7 +19,7 @@ VID, MINE = "vid00000001", "Hoy hacemos un pan casero en casa."
 
 
 class Translator:
-    """Traduce despacio: la prueba corrige una frase mientras el lote está en camino."""
+    """Translates slowly: the test fixes a sentence while the batch is on its way."""
 
     def __init__(self):
         self.asked, self.go = threading.Event(), threading.Event()
@@ -59,7 +59,7 @@ def session(cls, tr, sent):
 async def edit_meanwhile(s, tr, job):
     task = asyncio.create_task(job)
     assert await asyncio.to_thread(s.translator.asked.wait, 5)
-    seg = tr.segments[1]  # lo que hace el editor de frases (vt/session_edit.py)
+    seg = tr.segments[1]  # what the sentence editor does (vt/session_edit.py)
     tr.set_translation(seg["id"], MINE, "manual")
     s.translator.go.set()
     await task
@@ -70,7 +70,7 @@ def check(tr, sent):
     assert seg["translation"] == MINE and seg["manual"] and seg["tr_model"] == "manual"
     assert [tr.segments[i]["translation"] for i in (0, 2)] == ["auto One.", "auto Three."]
     shown = {i["id"]: i["translation"] for m in sent for i in (m.get("msg") or m).get("items", [])}
-    assert shown.get(seg["id"], MINE) == MINE  # la pestaña tampoco muestra la automática
+    assert shown.get(seg["id"], MINE) == MINE  # the tab doesn't show the automatic one either
 
 
 def test_retranslating_with_another_model(tr):
@@ -119,7 +119,7 @@ def test_a_mark_lost_by_an_earlier_version_comes_back(tr):
     tr.segments[0].update(tr_model="manual", dub={"text": tr.segments[0]["translation"]})
     tr.save()
     again = Store(tr.path.parent).open(VID).segments
-    assert again[1]["translation"] == MINE and again[1]["manual"] and "dub" not in again[1]  # lo que escribió la persona
+    assert again[1]["translation"] == MINE and again[1]["manual"] and "dub" not in again[1]  # what the person wrote
     assert again[0]["manual"] and again[0]["dub"] and not again[2].get("manual")
 
 
@@ -131,7 +131,7 @@ def test_an_answer_in_the_previous_target_language_is_dropped(tr):
         task = asyncio.create_task(s._translate_stale(tr))
         assert await asyncio.to_thread(s.translator.asked.wait, 5)
         tr.use_target("pt")
-        s.tr = None  # una sola tanda
+        s.tr = None  # a single batch
         s.translator.go.set()
         await task
     asyncio.run(asyncio.wait_for(go(), 10))
@@ -171,11 +171,11 @@ def test_saving_does_not_hold_back_an_edit(tr, monkeypatch):
     go.set()
     for t in threads:
         t.join(5)
-    assert not held and Store(tr.path.parent).open(VID).segments[1]["translation"] == MINE  # el último guardado, al final
+    assert not held and Store(tr.path.parent).open(VID).segments[1]["translation"] == MINE  # the last save, at the end
 
 
 class Voice:
-    """Un motor de voz que tarda: la frase se corrige mientras la dice."""
+    """A voice engine that is slow: the sentence is fixed while it says it."""
 
     engine, last = "omnivoice", {}
 
@@ -210,7 +210,7 @@ def test_the_voice_remembers_what_it_said(tr, dubber):
     mine(tr)
     dubber.tts.go.set()
     job.result(5)
-    assert seg["dub"]["text"] == "viejo Two." != seg["translation"]  # así se sabe que falta doblar la corrección
+    assert seg["dub"]["text"] == "viejo Two." != seg["translation"]  # that way it is known that the fix still has to be dubbed
 
 
 def test_a_correction_made_while_its_voice_is_generated_is_said(tr, dubber):
@@ -269,8 +269,8 @@ def test_a_deleted_video_does_not_come_back(tmp_path, monkeypatch, gone):
     saver.start()
     assert writing.wait(5)
     threading.Timer(0.05, go.set).start()
-    getattr(store, gone)(VID)  # espera a lo que se estaba guardando
-    t.path.unlink(missing_ok=True)  # la papelera lo mueve justo después
+    getattr(store, gone)(VID)  # waits for what was being saved
+    t.path.unlink(missing_ok=True)  # the trash moves it right after
     saver.join()
     t.save()
     assert not t.path.exists()

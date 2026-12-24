@@ -1,45 +1,45 @@
-"""Exportar: video o audio traducido (y el original) de uno o varios videos.
+"""Export: translated video or audio (and the original) of one or several videos.
 
-Tipos («es_» es el nombre de siempre: hoy, el idioma al que se traduce, vt/langs.py › target)
-  es_video    MP4 con la voz traducida (pista principal), el original como segunda
-              pista y subtítulos traducidos y en el idioma original (se activan en el reproductor)
-  es_audio    M4A, MP3 u Opus con la voz traducida
-  orig_video  el video original
-  orig_audio  el audio original, M4A, MP3 u Opus
-  srt_es · srt_orig · txt   subtítulos traducidos, subtítulos en el idioma original y transcripción
-                            bilingüe (con la hora, la persona y los comentarios)
-  txt_es · txt_orig         solo el texto, en párrafos: traducido o en el idioma original
-  summary                   el resumen del video (de qué se trató y sus puntos importantes, vt/summarize.py);
-                            si aún no tiene, se hace antes de exportar
+Types («es_» is the old name: today, the language translated into, vt/langs.py › target)
+  es_video    MP4 with the translated voice (main track), the original as a second
+              track and subtitles translated and in the original language (enabled in the player)
+  es_audio    M4A, MP3 or Opus with the translated voice
+  orig_video  the original video
+  orig_audio  the original audio, M4A, MP3 or Opus
+  srt_es · srt_orig · txt   translated subtitles, subtitles in the original language and bilingual
+                            transcript (with the time, the person and the comments)
+  txt_es · txt_orig         only the text, in paragraphs: translated or in the original language
+  summary                   the video's summary (what it was about and its important points, vt/summarize.py);
+                            if it doesn't have one yet, it is made before exporting
 
-Calidad: el audio en «alta», «media» o «liviana» (AUDIO_CODEC: menos kbps y, la liviana,
-en mono, que para una voz alcanza); el video «original» (sin recodificar) o bajado a 480p
-o 360p con H.264 (VIDEO_HEIGHT: tarda más, usa la CPU). El audio original en «alta» y en
-su mismo formato se entrega tal cual.
+Quality: the audio in «high», «medium» or «low» (AUDIO_CODEC: fewer kbps and, the light one,
+in mono, which is enough for a voice); the video «original» (no re-encoding) or lowered to 480p
+or 360p with H.264 (VIDEO_HEIGHT: takes longer, uses the CPU). The original audio in «high» and in
+its same format is delivered as is.
 
-Destino: sin `dest`, el resultado queda en data/exports/<id>/ y el navegador lo descarga
-(se borra al quitarlo de la lista o a las 24 h). Con `dest` (una carpeta de este equipo,
-p. ej. en otro disco) todo se arma en `dest/.translay-exportando-<id>/` y el resultado se
-mueve ahí: no pasa por el disco de los datos ni queda una segunda copia. Varios archivos van
-sueltos en una carpeta con las mismas subcarpetas que el .zip (_Folder), no en un .zip.
-Un solo archivo con `filename` (el que se eligió en «Guardar como») se guarda con ese nombre.
-Lo guardado en una carpeta queda en la lista con su ruta (data/exports.json, las últimas
-HISTORY), también después de reiniciar, mientras el archivo siga ahí.
+Destination: without `dest`, the result stays in data/exports/<id>/ and the browser downloads it
+(it is deleted when removed from the list or after 24 h). With `dest` (a folder on this computer,
+e.g. on another disk) everything is built in `dest/.translay-exporting-<id>/` and the result is
+moved there: it doesn't go through the data disk nor leave a second copy. Several files go
+loose in a folder with the same subfolders as the .zip (_Folder), not in a .zip.
+A single file with `filename` (the one chosen in «Save as») is saved under that name.
+What is saved to a folder stays in the list with its path (data/exports.json, the last
+HISTORY), also after restarting, as long as the file is still there.
 
-Un video que solo se transcribe no tiene traducción ni voz: sus tipos traducidos se
-omiten (si no queda nada, el video va a «omitidos.txt»).
+A video that is only transcribed has no translation or voice: its translated types are
+omitted (if nothing is left, the video goes to «skipped.txt»).
 
-La mezcla en español es la misma que se escucha en la vista: cada frase doblada
-en su momento (o justo después de la anterior y algo más rápida, si esa se pasó de su
-tiempo: voice_clips) y el original bajo la voz (nivel de Ajustes). Donde no hay
-voz, el original queda a volumen normal. Se arma por bloques (un video largo no
-pasa entero por memoria) con ffmpeg en la CPU: no usa la GPU.
+The Spanish mix is the same one heard in the view: each dubbed sentence
+at its moment (or right after the previous one and somewhat faster, if that one overran its
+time: voice_clips) and the original under the voice (level from Settings). Where there is no
+voice, the original stays at normal volume. It is built in blocks (a long video doesn't
+go through memory whole) with ffmpeg on the CPU: it doesn't use the GPU.
 
-Lo traducido espera a que el doblaje termine (el video entra a la cola si
-hace falta). Un solo archivo se entrega tal cual; varios, en un .zip, sueltos
-o en carpetas como los grupos de la biblioteca (`layout`). Si un
-video de un lote no se puede exportar (p. ej. ya no está en YouTube y no tiene
-copia en el equipo), se omite y el resto sigue; el .zip lleva «omitidos.txt».
+What is translated waits for the dubbing to finish (the video enters the queue if
+needed). A single file is delivered as is; several, in a .zip, loose
+or in folders like the library groups (`layout`). If one
+video of a batch can't be exported (e.g. it is no longer on YouTube and has no
+copy on the computer), it is skipped and the rest continues; the .zip carries «skipped.txt».
 """
 
 import json
@@ -57,72 +57,72 @@ from pathlib import Path
 
 import numpy as np
 
-from . import clean, events, i18n, jsonio, langs
+from . import clean, events, i18n, jsonio, langs, values
 from .clean import FF_IN, FF_SRT
 from .audiofx import read_wav, resample, time_stretch
-from . import diag
+from . import diag, separation
 
 SR = 48000
-# conversiones a la vez (ffmpeg usa un núcleo por audio); deja la mitad del equipo libre
+# conversions at once (ffmpeg uses one core per audio); leaves half the computer free
 WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))
 BLOCK = SR * 10
-DUCK_LEVELS = {"silencio": 0.0, "bajo": 0.14, "medio": 0.3}
-CATCH_UP = 1.08  # velocidad de la voz mientras va atrasada, y desde cuánto atraso (s): lo mismo que el reproductor
+DUCK_LEVELS = {"silence": 0.0, "low": 0.14, "medium": 0.3}
+CATCH_UP = 1.08  # voice speed while running behind, and from how much delay (s): the same as the player
 LATE_S = 0.1
-# a más de SLIP_S el reproductor vuelve al video y se salta lo que ya pasó; el archivo no pierde ninguna frase, así que
-# se apura más, sin pasar de lo que ya se comprime una voz que no cabe (Dubber.max_rate)
+# beyond SLIP_S the player goes back to the video and skips what already passed; the file loses no sentence, so
+# it speeds up more, without going past what a voice that doesn't fit is already compressed (Dubber.max_rate)
 SLIP_S, HURRY = 5.0, 1.25
-# texto: subtítulos (SRT) y transcripción bilingüe con comentarios (TXT); no necesitan el doblaje
+# text: subtitles (SRT) and bilingual transcript with comments (TXT); they don't need the dubbing
 TEXT_KINDS = ("srt_es", "srt_orig", "txt", "txt_es", "txt_orig", "summary")
-TRANSLATED = ("es_video", "es_audio", "srt_es", "txt_es")  # necesitan traducción (y voz)
-SAME_IN_TARGET = ("srt_es", "txt_es")  # de un video ya en el idioma de destino: el mismo texto que el original
-ALIASES = {"srt_en": "srt_orig"}  # nombre de antes de los idiomas (la API lo sigue aceptando)
-KINDS = {"es_video": ("español", "mp4"), "es_audio": ("español", "m4a"),
-         "srt_es": ("subtítulos español", "srt"), "srt_orig": ("subtítulos originales", "srt"),
-         "txt": ("transcripción", "txt"),
-         "txt_es": ("texto en español", "txt"), "txt_orig": ("texto original", "txt"), "summary": ("resumen", "txt"),
-         "orig_video": ("original", "mp4"), "orig_audio": ("audio original", "m4a")}
-# formato → calidad → (códec, kbps, canales); un MB por hora ≈ kbps × 0,45
-AUDIO_CODEC = {"m4a": {"alta": ("aac", 160, 2), "media": ("aac", 96, 2), "liviana": ("aac", 64, 1)},
-               "mp3": {"alta": ("libmp3lame", 192, 2), "media": ("libmp3lame", 128, 2), "liviana": ("libmp3lame", 64, 1)},
-               "opus": {"alta": ("libopus", 128, 2), "media": ("libopus", 64, 2), "liviana": ("libopus", 32, 1)}}
+TRANSLATED = ("es_video", "es_audio", "srt_es", "txt_es")  # they need translation (and voice)
+SAME_IN_TARGET = ("srt_es", "txt_es")  # of a video already in the target language: the same text as the original
+ALIASES = {"srt_en": "srt_orig"}  # name from before languages (the API still accepts it)
+KINDS = {"es_video": ("Dubbed video", "mp4"), "es_audio": ("Dubbed audio", "m4a"),
+         "srt_es": ("Translated subtitles", "srt"), "srt_orig": ("Original subtitles", "srt"),
+         "txt": ("Transcript with its translation", "txt"), "txt_es": ("Translated text", "txt"),
+         "txt_orig": ("Original text", "txt"), "summary": ("Summary", "txt"),
+         "orig_video": ("Original video", "mp4"), "orig_audio": ("Original audio", "m4a")}
+# format → quality → (codec, kbps, channels); one MB per hour ≈ kbps × 0.45
+AUDIO_CODEC = {"m4a": {"high": ("aac", 160, 2), "medium": ("aac", 96, 2), "low": ("aac", 64, 1)},
+               "mp3": {"high": ("libmp3lame", 192, 2), "medium": ("libmp3lame", 128, 2), "low": ("libmp3lame", 64, 1)},
+               "opus": {"high": ("libopus", 128, 2), "medium": ("libopus", 64, 2), "low": ("libopus", 32, 1)}}
 AUDIO_FORMATS = tuple(AUDIO_CODEC)
 
 
 def kind_label(kind: str) -> tuple[str, str]:
-    """(nombre, extensión) de un tipo de exportación, con el idioma al que se traduce («texto en portugués»)."""
+    """(name, extension) of an export type, with the language translated into («text in Portuguese»)."""
     ext = KINDS[kind][1]
     lang = langs.name(langs.target(), langs.ui())
     labels = {
         "es_video": lang, "es_audio": lang,
-        "srt_es": i18n.t("subtítulos {language}", language=lang), "srt_orig": i18n.t("subtítulos originales"),
-        "txt": i18n.t("transcripción"), "txt_es": i18n.t("texto en {language}", language=lang),
-        "txt_orig": i18n.t("texto original"), "summary": i18n.t("resumen"),
-        "orig_video": i18n.t("original"), "orig_audio": i18n.t("audio original")}
+        "srt_es": i18n.t("{language} subtitles", language=lang), "srt_orig": i18n.t("original subtitles"),
+        "txt": i18n.t("transcript"), "txt_es": i18n.t("{language} text", language=lang),
+        "txt_orig": i18n.t("original text"), "summary": i18n.t("summary"),
+        "orig_video": i18n.t("original"), "orig_audio": i18n.t("original audio")}
     return labels[kind], ext
-QUALITIES = ("alta", "media", "liviana")
-ORIG_TRACK_KBPS = {"alta": 128, "media": 96, "liviana": 64}  # el original como segunda pista del MP4
+QUALITIES = ("high", "medium", "low")
+ORIG_TRACK_KBPS = {"high": 128, "medium": 96, "low": 64}  # the original as the MP4's second track
 VIDEO_HEIGHT = {"original": 0, "480p": 480, "360p": 360}
-SWEEP_AGE = 86400  # lo exportado para descargar se borra a las 24 h (si no se quitó antes de la lista)
-HISTORY = 100  # exportaciones guardadas en una carpeta que se recuerdan con su ruta
+SWEEP_AGE = 86400  # what was exported for download is deleted after 24 h (if it wasn't removed from the list before)
+HISTORY = 100  # exports saved to a folder that are remembered with their path
 
 
-def audio_args(fmt: str, quality: str = "alta") -> list[str]:
+def audio_args(fmt: str, quality: str = "high") -> list[str]:
     codec, kbps, ch = AUDIO_CODEC[fmt][quality]
     return ["-c:a", codec, "-b:a", f"{kbps}k", *(["-ac", "1"] if ch == 1 else [])]
-# carpetas del .zip, como los grupos de la biblioteca: ninguna, una por canal, por colección propia
-# o por playlist (la primera que tenga el video; las categorías no, un video suele tener varias)
-# y «folder»: todo en una sola carpeta (lo exportado desde un canal, colección o playlist)
+# .zip folders, like the library groups: none, one per channel, per own collection
+# or per playlist (the first one the video has; not categories, a video usually has several)
+# and «folder»: everything in a single folder (what is exported from a channel, collection or playlist)
 LAYOUTS = ("flat", "channel", "collection", "playlist", "folder")
 
 
 def reason(e: Exception) -> str:
-    """El motivo en palabras de la app, no el texto crudo de yt-dlp o ffmpeg."""
+    """The reason in the app's words, not the raw yt-dlp or ffmpeg text."""
     text = str(e)
     if "removed by the uploader" in text or "Video unavailable" in text or "Private video" in text:
-        return i18n.t("ya no está disponible en YouTube y no tiene copia en el equipo")
+        return i18n.t("it’s no longer available on YouTube and has no copy on this computer")
     if isinstance(e, subprocess.CalledProcessError):
-        return i18n.t("ffmpeg no pudo convertir el archivo")
+        return i18n.t("ffmpeg couldn’t convert the file")
     return re.sub(r"^ERROR:\s*(\[\w+\]\s*)?", "", text)[:200]
 
 
@@ -132,7 +132,7 @@ def safe_name(text: str) -> str:
 
 
 def safe_file(name: str) -> str:
-    """Como safe_name, pero recorta solo el nombre y conserva la extensión."""
+    """Like safe_name, but trims only the name and keeps the extension."""
     stem, dot, ext = name.rpartition(".")
     if not dot or not 1 <= len(ext) <= 5:
         return safe_name(name)
@@ -140,8 +140,8 @@ def safe_file(name: str) -> str:
 
 
 class _Folder:
-    """Como el .zip, pero una carpeta: cada archivo se mueve a su lugar (o se copia, si es el original
-    de la biblioteca)."""
+    """Like the .zip, but a folder: each file is moved into place (or copied, if it is the library's
+    original)."""
 
     def __init__(self, root: Path, work: Path):
         self.root, self.work = root, work
@@ -160,15 +160,15 @@ class _Folder:
 
 
 def video_args(height: int, burn: str | None = None) -> list[str]:
-    """H.264 recodificado; con height, a lo sumo esa altura (un video más bajo queda como está). burn: subtítulos
-    ASS (nombre en la carpeta de trabajo) que se graban en la imagen antes de achicarla: el texto en pantalla."""
+    """Re-encoded H.264; with height, at most that height (a shorter video stays as it is). burn: ASS
+    subtitles (name in the working folder) burned into the image before shrinking it: the on-screen text."""
     vf = ([f"subtitles={burn}"] if burn else []) + ([f"scale=-2:'min({height},ih)'"] if height else [])
     return [*(["-vf", ",".join(vf)] if vf else []), "-c:v", "libx264", "-preset", "veryfast",
             "-crf", "23" if height else "21", "-pix_fmt", "yuv420p"]
 
 
 def unique_path(p: Path) -> Path:
-    """p, o «nombre (2).ext», «nombre (3).ext»… si ya hay un archivo con ese nombre."""
+    """p, or «name (2).ext», «name (3).ext»… if there is already a file with that name."""
     n = 2
     out = p
     while out.exists():
@@ -204,7 +204,7 @@ def srt(segments: list[dict], key: str) -> str:
 
 
 def plain_text(title: str, segments: list[dict], key: str, gap: float = 2.0) -> str:
-    """Solo el texto, en párrafos: uno nuevo tras una pausa larga o al cambiar de persona."""
+    """Only the text, in paragraphs: a new one after a long pause or when the person changes."""
     paras, cur, last = [], [], None
     for s in segments:
         text = (s.get(key) or "").strip()
@@ -224,18 +224,18 @@ WAV_RATES = {8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200
 
 
 def _voice_of(s: dict, dub_dir: Path, until: float) -> np.ndarray | None:
-    """La voz de una frase, o None si no tiene, no se puede leer o su tiempo no es del video: una frase dañada no deja
-    al video sin exportar."""
+    """A sentence's voice, or None if it has none, can't be read or its time isn't the video's: a damaged sentence
+    doesn't leave the video unexported."""
     f = jsonio.inside(dub_dir, (s.get("dub") or {}).get("file"))
     start = jsonio.seconds(s.get("start"))
     if not f or not f.exists() or start is None or start > until:
         return None
     try:
         x, sr = read_wav(f)
-        if sr not in WAV_RATES:  # una cabecera dañada: cambiar de 47999 Hz a 48000 pediría decenas de GB
+        if sr not in WAV_RATES:  # a damaged header: resampling from 47999 Hz to 48000 would ask for tens of GB
             raise ValueError(f"{sr} Hz")
     except (OSError, EOFError, ValueError, ArithmeticError, wave.Error) as e:
-        diag.error("exportar.voz", f"{f.name}: {type(e).__name__} {e}")
+        diag.error("export.voice", f"{f.name}: {type(e).__name__} {e}")
         return None
     if x.ndim > 1:
         x = x.mean(axis=1)
@@ -243,17 +243,17 @@ def _voice_of(s: dict, dub_dir: Path, until: float) -> np.ndarray | None:
 
 
 def voice_clips(segments: list[dict], dub_dir: Path, until: float = 1e6) -> list[tuple[int, np.ndarray]]:
-    """La voz de cada frase y en qué muestra empieza: en su momento, o entera después de la anterior si esa se pasó de
-    su tiempo. Mientras hay atraso cada frase va CATCH_UP más rápida, sin cambiar el tono, como en el reproductor
-    (web/js/dubaudio.js): sin eso, el atraso de un intercambio rápido duraba hasta la próxima pausa larga.
-    until: cuánto dura el video (una frase que empieza después no es de él)."""
+    """Each sentence's voice and the sample where it starts: at its moment, or whole after the previous one if that
+    one overran its time. While there is delay each sentence goes CATCH_UP faster, without changing the pitch, as in
+    the player (web/js/dubaudio.js): without that, the delay of a fast exchange lasted until the next long pause.
+    until: how long the video is (a sentence that starts later is not part of it)."""
     clips, prev_end = [], 0
     for s in sorted(segments, key=lambda x: jsonio.seconds(x.get("start")) or 0.0):
         x = _voice_of(s, dub_dir, until)
         if x is None:
             continue
         start = int(jsonio.seconds(s["start"]) * SR)
-        a = max(start, prev_end)  # sin pisar la frase anterior
+        a = max(start, prev_end)  # without stepping on the previous sentence
         if a - start > LATE_S * SR:
             x = time_stretch(x, SR, HURRY if a - start > SLIP_S * SR else CATCH_UP)
         clips.append((a, x.astype(np.float32)))
@@ -264,7 +264,7 @@ def voice_clips(segments: list[dict], dub_dir: Path, until: float = 1e6) -> list
 class Exporter:
     def __init__(self, root: Path, store, library, processor, youtube, prefs, notify, vaults=None, summaries=None):
         self.root = root
-        self.summaries = summaries  # la cola del resumen (vt/summaries.py): el resumen se hace si falta
+        self.summaries = summaries  # the summary queue (vt/summaries.py): the summary is made if missing
         self.vaults = vaults
         self.dir = root / "exports"
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -272,9 +272,9 @@ class Exporter:
         self.youtube, self.prefs, self.notify = youtube, prefs, notify
         self.jobs: list[dict] = []
         self._history = root / "exports.json"
-        try:  # lo guardado en una carpeta antes de reiniciar, si sigue ahí
+        try:  # what was saved to a folder before restarting, if still there
             old = json.loads(self._history.read_text(encoding="utf-8"))
-            self.jobs = [j for j in old if j.get("path") and Path(j["path"]).exists()]
+            self.jobs = [j for j in values.jobs(old) if j.get("path") and Path(j["path"]).exists()]
         except (OSError, ValueError):
             pass
         self._cond = threading.Condition()
@@ -283,12 +283,12 @@ class Exporter:
         threading.Thread(target=self._loop, daemon=True).start()
 
     def sweep(self, everything: bool = False) -> int:
-        """Borra lo exportado para descargar que ya tiene más de 24 h (o todo lo que no está en
-        curso, con everything). Devuelve los bytes liberados."""
-        busy = {j["id"] for j in self.jobs if j["state"] not in ("listo", "error")}
+        """Deletes what was exported for download that is already over 24 h old (or everything not in
+        progress, with everything). Returns the bytes freed."""
+        busy = {j["id"] for j in self.jobs if j["state"] not in ("done", "error")}
         freed, gone = 0, set()
         for old in list(self.dir.iterdir()):
-            try:  # otro hilo puede estar borrando lo mismo (quitar de la lista, Almacenamiento)
+            try:  # another thread may be deleting the same thing (removing from the list, Storage)
                 if old.name in busy or not (everything or time.time() - old.stat().st_mtime > SWEEP_AGE):
                     continue
                 freed += dir_size(old)
@@ -296,24 +296,24 @@ class Exporter:
                 gone.add(old.name)
             except OSError:
                 continue
-        if gone:  # ya no se pueden descargar: salen del panel
+        if gone:  # they can no longer be downloaded: they leave the panel
             self.jobs = [j for j in self.jobs if j["id"] not in gone or j.get("dest")]
             self._broadcast(force=True)
         return freed
 
     def busy_videos(self) -> set[str]:
-        """Videos de exportaciones que aún no terminan (Almacenamiento no borra su original)."""
-        return {v for j in self.jobs if j["state"] not in ("listo", "error") for v in j["videos"]}
+        """Videos of exports not yet finished (Storage doesn't delete their original)."""
+        return {v for j in self.jobs if j["state"] not in ("done", "error") for v in j["videos"]}
 
     # ------------------------------------------------------------------ API
     def add(self, videos: list[str], kinds: list[str], name: str = "", audio: str = "m4a",
-            layout: str = "flat", folder: str = "", quality: str = "alta", video: str = "original",
+            layout: str = "flat", folder: str = "", quality: str = "high", video: str = "original",
             dest: str = "", filename: str = "") -> dict:
         videos = [v for v in dict.fromkeys(videos) if v in self.library.data["videos"]]
         kinds = [ALIASES.get(k, k) for k in kinds]
         kinds = [k for k in KINDS if k in kinds]
         if not videos or not kinds:
-            raise ValueError(i18n.t("nada que exportar"))
+            raise ValueError(i18n.t("nothing to export"))
         if audio not in AUDIO_FORMATS:
             raise ValueError("audio: " + ", ".join(AUDIO_FORMATS))
         if quality not in QUALITIES:
@@ -324,23 +324,23 @@ class Exporter:
             raise ValueError("layout: " + ", ".join(LAYOUTS))
         if dest:
             d = Path(dest)
-            # una carpeta de este equipo: nunca de red (abrir \\servidor\… conecta a otra máquina)
+            # a folder on this computer: never a network one (opening \\server\… connects to another machine)
             if not d.is_absolute() or str(d).startswith(("\\\\", "//")):
-                raise ValueError(i18n.t("no se puede guardar en «{dest}»", dest=dest))
-            # ni dentro de los datos: Almacenamiento tomaría lo exportado por archivos sueltos
+                raise ValueError(i18n.t("can’t save to “{dest}”", dest=dest))
+            # nor inside the data: Storage would take the exported files for orphan files
             roots = [self.root] + ([v.root for v in self.vaults.all()] if self.vaults else [])
             if any(d.resolve().is_relative_to(r.resolve()) for r in roots):
-                raise ValueError(i18n.t("elige una carpeta fuera de la de tus bibliotecas"))
+                raise ValueError(i18n.t("pick a folder outside your libraries’ folders"))
             try:
-                d.mkdir(parents=True, exist_ok=True)  # el cuadro deja escribir una carpeta nueva
+                d.mkdir(parents=True, exist_ok=True)  # the dialog lets you type a new folder
             except OSError:
-                raise ValueError(i18n.t("no se puede guardar en «{dest}»", dest=dest)) from None
+                raise ValueError(i18n.t("can’t save to “{dest}”", dest=dest)) from None
             dest = str(d.resolve())
         if not name:
             name = self.library.data["videos"][videos[0]].get("title", "video") if len(videos) == 1 else "videos"
         job = {"id": uuid.uuid4().hex[:10], "name": name, "videos": videos, "kinds": kinds, "audio": audio,
                "quality": quality, "video": video, "dest": dest, "path": "", "filename": safe_file(filename) if filename else "",
-               "layout": layout, "folder": folder, "state": "en espera", "pct": 0, "detail": "", "url": "", "error": "", "skipped": [],
+               "layout": layout, "folder": folder, "state": "queued", "pct": 0, "detail": "", "url": "", "error": "", "skipped": [],
                "added": time.time()}
         with self._cond:
             self.jobs.append(job)
@@ -349,8 +349,8 @@ class Exporter:
         return job
 
     def plan(self, videos: list[str], kinds: list[str], name: str = "", audio: str = "m4a") -> tuple[bool, str]:
-        """(un solo archivo, su nombre): para proponerlo en «Guardar como» antes de exportar.
-        Varios videos o tipos van en una carpeta con el nombre de lo exportado."""
+        """(a single file, its name): to propose it in «Save as» before exporting.
+        Several videos or types go in a folder named after what is exported."""
         videos = [v for v in dict.fromkeys(videos) if v in self.library.data["videos"]]
         kinds = [k for k in KINDS if k in [ALIASES.get(k, k) for k in kinds]]
         if len(videos) == 1 and len(kinds) == 1:
@@ -368,16 +368,16 @@ class Exporter:
     def _save_history(self):
         keep = [{k: j[k] for k in ("id", "name", "videos", "kinds", "state", "pct", "detail", "url", "error",
                                     "path", "skipped", "added")}
-                for j in self.jobs if j["state"] == "listo" and j.get("path")][-HISTORY:]
+                for j in self.jobs if j["state"] == "done" and j.get("path")][-HISTORY:]
         jsonio.write_atomic(self._history, json.dumps(keep, ensure_ascii=False, indent=1))
 
     def remove(self, jid: str):
         with self._cond:
             gone = [j for j in self.jobs if j["id"] == jid]
             self.jobs = [j for j in self.jobs if j["id"] != jid]
-        for j in gone:  # lo que quedaba para descargar ya no sirve (en curso: lo borra _run al ver que no está)
-            if j["state"] in ("listo", "error"):
-                shutil.rmtree(self.dir / j["id"], ignore_errors=True)  # lo guardado en una carpeta no se toca
+        for j in gone:  # what remained to be downloaded is no longer useful (in progress: _run deletes it when it sees it's gone)
+            if j["state"] in ("done", "error"):
+                shutil.rmtree(self.dir / j["id"], ignore_errors=True)  # what was saved to a folder is not touched
         if any(j.get("path") for j in gone):
             self._save_history()
         self._broadcast(force=True)
@@ -396,41 +396,42 @@ class Exporter:
         job.update(kw)
         self._broadcast(force="state" in kw)
 
-    # ---------------------------------------------------------------- bucle
+    # ---------------------------------------------------------------- loop
     def _loop(self):
         while True:
             with self._cond:
-                while (job := next((j for j in self.jobs if j["state"] == "en espera"), None)) is None:
-                    if not self._cond.wait(timeout=3600):  # sin trabajo: cada hora, lo vencido
+                while (job := next((j for j in self.jobs if j["state"] == "queued"), None)) is None:
+                    if not self._cond.wait(timeout=3600):  # no work: every hour, what expired
                         try:
                             self.sweep()
-                        except Exception:  # noqa: BLE001 — nunca detiene las exportaciones
+                        except Exception:  # noqa: BLE001 — never stops exports
                             pass
             try:
                 self._run(job)
             except Exception as e:
                 
-                diag.exception("exportar")
-                shutil.rmtree(self._work_dir(job), ignore_errors=True)  # lo a medias no sirve
+                diag.exception("export")
+                shutil.rmtree(self._work_dir(job), ignore_errors=True)  # a half-done result is useless
                 self._set(job, state="error", error=reason(e))
-                events.emit("exportacion.error", self._job_vault(job), job=job["id"], name=job["name"], error=job["error"])
+                events.emit("export.error", self._job_vault(job), job=job["id"], name=job["name"], error=job["error"])
 
     def _run(self, job):
-        """Lo que pesa (convertir, mezclar) corre en varios hilos, un video por hilo; descargar y esperar
-        el doblaje siguen de a uno. Cada archivo entra al .zip apenas está y se borra su copia suelta."""
+        """The heavy work (converting, mixing) runs on several threads, one video per thread; downloading and waiting
+        for the dubbing still go one at a time. Each file enters the .zip as soon as it is ready and its loose copy
+        is deleted."""
         out_dir = self._work_dir(job)
         out_dir.mkdir(exist_ok=True)
         many = len(job["videos"]) > 1
         zpath = out_dir / "export.zip"
-        # varios: un .zip sin comprimir (ya vienen comprimidos); a una carpeta elegida, una carpeta con
-        # los archivos sueltos (un pendrive FAT32 no admite archivos de más de 4 GB)
+        # several: an uncompressed .zip (they already come compressed); to a chosen folder, a folder with
+        # the loose files (a FAT32 USB stick doesn't accept files over 4 GB)
         z = None
         if many or len(job["kinds"]) > 1:
-            z = (_Folder(out_dir / "carpeta", out_dir) if job.get("dest")
+            z = (_Folder(out_dir / "folder", out_dir) if job.get("dest")
                  else zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED, allowZip64=True))
-        files: list[tuple[Path, str]] = []  # (archivo, nombre al descargar) cuando es uno solo
+        files: list[tuple[Path, str]] = []  # (file, name on download) when there is only one
         used: set[str] = set()
-        frac: dict[str, float] = {}  # avance de cada video: 0 a 1
+        frac: dict[str, float] = {}  # progress of each video: 0 to 1
         lock = threading.Lock()
 
         def progress():
@@ -441,19 +442,19 @@ class Exporter:
         def skip(vid, v, e):
             if not many:
                 raise e
-            diag.exception("exportar.trabajo")
-            job["skipped"].append((v.get("title") or vid, reason(e)))  # el resto del lote sigue
+            diag.exception("export.job")
+            job["skipped"].append((v.get("title") or vid, reason(e)))  # the rest of the batch continues
             with lock:
                 frac[vid] = 1.0
 
-        def one(vid, v, title):  # en un hilo del grupo: todos los tipos de un video, en orden
+        def one(vid, v, title):  # on a pool thread: all the types of one video, in order
             out = []
             tr = self.store.open(vid) if any(k in TRANSLATED for k in job["kinds"]) else None
-            only_text = bool(tr and tr.transcribe_only)  # sin traducción ni voz
-            # ya en el idioma de destino: sus subtítulos traducidos son el mismo texto
+            only_text = bool(tr and tr.transcribe_only)  # no translation or voice
+            # already in the target language: its translated subtitles are the same text
             skip = {k for k in TRANSLATED if not (k in SAME_IN_TARGET and tr and tr.lang == langs.target())}
             if only_text and all(k in skip for k in job["kinds"]):
-                raise ValueError(i18n.t("solo se transcribe: no tiene traducción ni voz"))
+                raise ValueError(i18n.t("transcription only: it has no translation or voice"))
             for i, kind in enumerate(job["kinds"]):
                 if job not in self.jobs:
                     return out
@@ -468,9 +469,9 @@ class Exporter:
                         frac[vid] = (i + f) / len(job["kinds"])
                     progress()
 
-                self._set(job, state="exportando", detail=f"{title} · {label}")
+                self._set(job, state="exporting", detail=f"{title} · {label}")
                 path = self._make(kind, vid, v, out_dir, prog, job.get("audio", "m4a"),
-                                  job.get("quality", "alta"), job.get("video", "original"))
+                                  job.get("quality", "high"), job.get("video", "original"))
                 if kind == "orig_video":
                     ext = path.suffix.lstrip(".")
                 out.append((path, f"{title} ({label}).{ext}" if kind != "orig_video" else f"{title}.{ext}"))
@@ -493,12 +494,12 @@ class Exporter:
                 used.add(arc)
                 z.write(f, arc)
                 if f.is_relative_to(out_dir):
-                    f.unlink(missing_ok=True)  # ya está en el .zip: no ocupa el disco dos veces
+                    f.unlink(missing_ok=True)  # already in the .zip: it doesn't take up disk twice
             with lock:
                 frac[vid] = 1.0
             progress()
 
-        pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="exportar")
+        pool = ThreadPoolExecutor(WORKERS, thread_name_prefix="export")
         pending: dict = {}
         try:
             for vid in job["videos"]:
@@ -507,13 +508,13 @@ class Exporter:
                 v = self.library.data["videos"][vid]
                 title = safe_name(v.get("title") or vid)
                 try:
-                    if any(k not in TEXT_KINDS for k in job["kinds"]):  # solo texto: no hace falta el archivo
+                    if any(k not in TEXT_KINDS for k in job["kinds"]):  # text only: the file isn't needed
                         self._ensure_media(job, vid, video=any(k in ("es_video", "orig_video") for k in job["kinds"]))
                     v = self.library.data["videos"][vid]
                     if any(k.startswith("es_") for k in job["kinds"]):
                         self._wait_dub(job, vid, title)
                     elif any(k in TEXT_KINDS for k in job["kinds"]):
-                        self._wait_dub(job, vid, title, key="asr")  # el texto necesita la transcripción completa
+                        self._wait_dub(job, vid, title, key="asr")  # the text needs the complete transcript
                     if "summary" in job["kinds"]:
                         self._wait_summary(job, vid, title)
                 except Exception as e:
@@ -532,27 +533,27 @@ class Exporter:
             pool.shutdown(wait=True, cancel_futures=True)
             if z is not None:
                 z.close()
-            if job not in self.jobs:  # cancelada: lo hecho no se va a descargar
+            if job not in self.jobs:  # canceled: what was done won't be downloaded
                 shutil.rmtree(out_dir, ignore_errors=True)
         if not files and not used:
-            raise RuntimeError(i18n.t("ningún video se pudo exportar ({reason})", reason=job["skipped"][0][1]) if job["skipped"]
-                               else i18n.t("nada que exportar"))
+            raise RuntimeError(i18n.t("no video could be exported ({reason})", reason=job["skipped"][0][1]) if job["skipped"]
+                               else i18n.t("nothing to export"))
         if z is None:
             path, name = files[0]
         else:
-            skipped = (i18n.t("No se pudieron exportar:") + "\n\n" + "\n".join(f"- {t}: {r}" for t, r in job["skipped"]) + "\n"
+            skipped = (i18n.t("These couldn’t be exported:") + "\n\n" + "\n".join(f"- {t}: {r}" for t, r in job["skipped"]) + "\n"
                        if job["skipped"] else "")
             if isinstance(z, _Folder):
                 if skipped:
-                    (z.root / "omitidos.txt").write_text(skipped, encoding="utf-8")
+                    (z.root / "skipped.txt").write_text(skipped, encoding="utf-8")
                 path, name = z.root, safe_name(job["name"])
             else:
                 if skipped:
                     with zipfile.ZipFile(zpath, "a", zipfile.ZIP_STORED, allowZip64=True) as za:
-                        za.writestr("omitidos.txt", skipped)
+                        za.writestr("skipped.txt", skipped)
                 path, name = zpath, safe_name(job["name"]) + ".zip"
-        if job.get("dest"):  # a la carpeta elegida: se mueve (mismo disco) o, si es el original de la biblioteca, se copia
-            # el nombre elegido en «Guardar como» (ya confirmó reemplazarlo); si no, uno libre
+        if job.get("dest"):  # to the chosen folder: it is moved (same disk) or, if it is the library's original, copied
+            # the name chosen in «Save as» (replacing it was already confirmed); if not, a free one
             target = Path(job["dest"]) / job["filename"] if job.get("filename") and z is None \
                 else unique_path(Path(job["dest"]) / name)
             if path.is_relative_to(out_dir):
@@ -560,13 +561,13 @@ class Exporter:
             else:
                 shutil.copy2(path, target)
             shutil.rmtree(out_dir, ignore_errors=True)
-            self._set(job, state="listo", pct=100, detail="", path=str(target))
+            self._set(job, state="done", pct=100, detail="", path=str(target))
             self._save_history()
-            events.emit("exportacion.lista", self._job_vault(job), job=job["id"], name=job["name"], url="",
+            events.emit("export.ready", self._job_vault(job), job=job["id"], name=job["name"], url="",
                         path=str(target), videos=job["videos"], kinds=job["kinds"])
             return
         url = None
-        for vault in (self.vaults.all() if self.vaults else []):  # el original, directo de su biblioteca
+        for vault in (self.vaults.all() if self.vaults else []):  # the original, straight from its library
             for sub, pre in (("youtube", "/media/yt/"), ("library", "/media/lib/")):
                 if url is None and path.is_relative_to(vault.root / sub):
                     url = vault.url(pre + path.relative_to(vault.root / sub).as_posix())
@@ -580,33 +581,33 @@ class Exporter:
                 url = "/exports/" + path.relative_to(self.dir).as_posix()
         from urllib.parse import quote
 
-        self._set(job, state="listo", pct=100, detail="", url=f"{url}?dl={quote(name)}")
-        events.emit("exportacion.lista", self._job_vault(job), job=job["id"], name=job["name"], url=job["url"],
+        self._set(job, state="done", pct=100, detail="", url=f"{url}?dl={quote(name)}")
+        events.emit("export.ready", self._job_vault(job), job=job["id"], name=job["name"], url=job["url"],
                     videos=job["videos"], kinds=job["kinds"])
 
     def _folder(self, job, vid, v) -> str:
-        """La carpeta del video dentro del .zip ("" = en la raíz)."""
+        """The video's folder inside the .zip ("" = at the root)."""
         layout = job.get("layout", "flat")
         if layout == "channel":
-            return safe_name(v.get("channel") or "") if v.get("channel") else "Sin canal"
+            return safe_name(v.get("channel") or "") if v.get("channel") else i18n.t("No channel")
         if layout in ("collection", "playlist"):
-            kind = "propia" if layout == "collection" else "playlist"
+            kind = "own" if layout == "collection" else "playlist"
             c = next((c for c in self.library.data.get("collections", [])
-                      if c.get("kind", "propia") == kind and vid in c.get("items", []) and c.get("name")), None)
-            return safe_name(c["name"]) if c else (i18n.t("Sin colección") if kind == "propia" else i18n.t("Sin playlist"))
+                      if c.get("kind", "own") == kind and vid in c.get("items", []) and c.get("name")), None)
+            return safe_name(c["name"]) if c else (i18n.t("No collection") if kind == "own" else i18n.t("No playlist"))
         if layout == "folder":
             return safe_name(job.get("folder") or job["name"])
         return ""
 
     def _work_dir(self, job) -> Path:
-        """Donde se arma: junto al destino elegido (mismo disco: mover es instantáneo) o en data/exports."""
-        return Path(job["dest"]) / f".translay-exportando-{job['id']}" if job.get("dest") else self.dir / job["id"]
+        """Where it is built: next to the chosen destination (same disk: moving is instant) or in data/exports."""
+        return Path(job["dest"]) / f".translay-exporting-{job['id']}" if job.get("dest") else self.dir / job["id"]
 
     def _job_vault(self, job):
         v = self.vaults.of(job["videos"][0]) if self.vaults and job["videos"] else None
         return v.id if v else None
 
-    # ------------------------------------------------------------ insumos
+    # ------------------------------------------------------------ inputs
     def _root(self, vid: str) -> Path:
         v = self.vaults.of(vid) if self.vaults else None
         return v.root if v else self.root
@@ -617,21 +618,21 @@ class Exporter:
         if v and v.file(src):
             return v.file(src)
         if src.startswith("/media/yt/"):
-            return self.root / "youtube" / Path(src[10:]).name  # solo el nombre: nunca fuera de la carpeta
+            return self.root / "youtube" / Path(src[10:]).name  # just the name: never outside the folder
         if src.startswith("/media/lib/"):
             return self.root / "library" / Path(src[11:]).name
-        raise FileNotFoundError(i18n.t("el video no tiene copia en el equipo"))
+        raise FileNotFoundError(i18n.t("the video has no copy on this computer"))
 
     def _ensure_media(self, job, vid, video: bool = False):
-        """Copia en el equipo; si solo se bajó el audio y se pide un video, se baja el video completo."""
+        """Copy on the computer; if only the audio was downloaded and a video is asked for, the full video is downloaded."""
         v = self.library.data["videos"][vid]
         if v.get("media") and not (video and v.get("audio_only")):
             return
         vault = self.vaults.of(vid) if self.vaults else None
         if v.get("source") not in ("youtube", "link") or not self.youtube or (v.get("source") == "link" and not vault):
-            raise FileNotFoundError(i18n.t("«{title}» no tiene copia en el equipo", title=v.get("title", vid)))
-        self._set(job, state="exportando", detail=f"descargando {v.get('title', vid)}")
-        session = self.prefs.values.get("yt_session", "ninguna")
+            raise FileNotFoundError(i18n.t("“{title}” has no copy on this computer", title=v.get("title", vid)))
+        self._set(job, state="exporting", detail=i18n.t("downloading {title}", title=v.get("title", vid)))
+        session = self.prefs.values.get("yt_session", "none")
         info = (vault.download(vid, None, session, audio_only=False) if vault
                 else self.youtube.fetch(vid[3:], None, session, audio_only=False))
         self.library.set_field(vid, media=info["video"], audio=info["audio"], audio_only=False,
@@ -639,24 +640,23 @@ class Exporter:
                                   if info.get(k)})
 
     def _wait_dub(self, job, vid, title, key: str = "dub"):
-        """Lo traducido necesita el doblaje completo (key="dub") o al menos la transcripción
-        (key="asr", para subtítulos y texto): si falta, el video entra a la cola."""
+        """What is translated needs the full dubbing (key="dub") or at least the transcript
+        (key="asr", for subtitles and text): if missing, the video enters the queue."""
         queued = False
-        what = "doblaje" if key == "dub" else "transcripción"
-        what_t = i18n.t("doblaje") if key == "dub" else i18n.t("transcripción")
+        what_t = i18n.t("dubbing") if key == "dub" else i18n.t("transcript")
         while job in self.jobs:
             p = self.processor.progress(vid)
             pj = self.processor._job(vid)
-            if p[key] >= 0.99 or (queued and pj and pj["state"] in ("listo", "error")):
+            if p[key] >= 0.99 or (queued and pj and pj["state"] in ("done", "error")):
                 return
-            if pj is None or pj["state"] in ("listo", "error", "descargado"):
+            if pj is None or pj["state"] in ("done", "error", "downloaded"):
                 self.processor.add(vid)
             queued = True
-            self._set(job, state=f"esperando {what}", detail=f"{title} · {what_t} {round(p[key] * 100)} %")
+            self._set(job, state="waiting", detail=f"{title} · {what_t} {round(p[key] * 100)} %")
             time.sleep(3)
 
-    # ------------------------------------------------------------ salida
-    def _make(self, kind, vid, v, out_dir: Path, prog, fmt: str = "m4a", quality: str = "alta",
+    # ------------------------------------------------------------ output
+    def _make(self, kind, vid, v, out_dir: Path, prog, fmt: str = "m4a", quality: str = "high",
               video: str = "original") -> Path:
         if kind in TEXT_KINDS:
             return self._make_text(kind, vid, v, out_dir)
@@ -673,14 +673,14 @@ class Exporter:
                          prog, dur)
             return out
         if kind == "orig_audio":
-            if audio.suffix == f".{fmt}" and quality == "alta":
+            if audio.suffix == f".{fmt}" and quality == "high":
                 return audio
             out = out_dir / f"{vid}.orig.{quality}.{fmt}"
             self._ffmpeg([*FF_IN, "-i", str(audio), "-vn", *audio_args(fmt, quality), str(out)], prog, dur)
             return out
-        # el MP4 lleva la mezcla en AAC (se copia tal cual); el audio suelto, en el formato elegido
+        # the MP4 carries the mix in AAC (copied as is); loose audio, in the chosen format
         es = out_dir / f"{vid}.{langs.target()}.{quality}.{fmt if kind == 'es_audio' else 'm4a'}"
-        mixed = 0.3 if height else 0.9  # parte del avance: la mezcla, y luego armar (o recodificar) el MP4
+        mixed = 0.3 if height else 0.9  # part of the progress: the mix, and then building (or re-encoding) the MP4
         if not es.exists():
             self._mix(vid, audio, es, prog if kind == "es_audio" else (lambda f: prog(f * mixed)), quality)
         if kind == "es_audio":
@@ -704,14 +704,14 @@ class Exporter:
                 *(video_args(height, burn) if height or burn else ["-c:v", "copy"]), "-c:a:0", "copy",
                 "-c:a:1", "aac", "-b:a:1", f"{ORIG_TRACK_KBPS[quality]}k", "-c:s", "mov_text",
                 "-metadata:s:a:0", f"language={tiso}", "-metadata:s:a:0", f"title={ttitle}",
-                "-metadata:s:a:1", f"language={orig}", "-metadata:s:a:1", f"title={i18n.t('Original')}",
+                "-metadata:s:a:1", f"language={orig}", "-metadata:s:a:1", f"title={i18n.t("Original")}",
                 "-metadata:s:s:0", f"language={tiso}", "-metadata:s:s:1", f"language={orig}",
                 "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0",
                 "-disposition:s:1", "0", "-movflags", "+faststart", str(out)]
         step = lambda f: prog(mixed + (1 - mixed) * f)  # noqa: E731
         try:
             self._ffmpeg(cmd, step, dur, cwd=out_dir)
-        except subprocess.CalledProcessError:  # códec de video que MP4 no admite sin recodificar
+        except subprocess.CalledProcessError:  # video codec that MP4 doesn't accept without re-encoding
             if height:
                 raise
             i = cmd.index("-c:v")
@@ -721,8 +721,8 @@ class Exporter:
         return out
 
     def _screen_text(self, vid: str, media: Path, out_dir: Path) -> str | None:
-        """El texto en pantalla traducido (vt/screentext.py), como subtítulos ASS para grabarlo en el video:
-        el nombre del archivo en out_dir, o None si no hay nada que poner encima."""
+        """The translated on-screen text (vt/screentext.py), as ASS subtitles to burn into the video:
+        the file name in out_dir, or None if there is nothing to put on top."""
         screen = getattr(self.processor, "screen", None)
         if screen is None or not self.prefs.values.get("screen_text", True):
             return None
@@ -742,8 +742,8 @@ class Exporter:
 
     @staticmethod
     def _ffmpeg(args: list[str], prog, dur: float, cwd: Path | None = None):
-        """ffmpeg con estos argumentos, informando el avance (convertir horas de audio o video tarda minutos).
-        cwd: donde están los subtítulos que se graban (el filtro subtitles los lee por nombre)."""
+        """ffmpeg with these arguments, reporting progress (converting hours of audio or video takes minutes).
+        cwd: where the burned-in subtitles are (the subtitles filter reads them by name)."""
         p = subprocess.Popen(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-nostats", *args],
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                              cwd=cwd)
@@ -755,12 +755,12 @@ class Exporter:
             raise subprocess.CalledProcessError(p.returncode, "ffmpeg", stderr=err)
 
     def _wait_summary(self, job, vid, title):
-        """El resumen se hace antes de exportarlo, si aún no tiene (en la cola del resumen)."""
+        """The summary is made before exporting it, if there isn't one yet (in the summary queue)."""
         if self.summaries is None or self.store.open(vid).data.get("summary"):
             return
-        self._set(job, state="esperando", detail=f"{title} · {i18n.t('resumiendo')}")
+        self._set(job, state="waiting", detail=f"{title} · {i18n.t("summarizing")}")
         if not self.summaries.request(vid) and not self.store.open(vid).data.get("summary"):
-            raise ValueError(i18n.t("no tiene transcripción para resumir"))
+            raise ValueError(i18n.t("it has no transcript to summarize"))
         while job in self.jobs:
             if self.store.open(vid).data.get("summary"):
                 return
@@ -768,7 +768,7 @@ class Exporter:
             if err:
                 raise RuntimeError(err)
             if self.summaries.state(vid) is None and not self.store.open(vid).data.get("summary"):
-                raise RuntimeError(i18n.t("se canceló el resumen"))  # sin trabajo ni resumen: no hay qué esperar
+                raise RuntimeError(i18n.t("the summary was canceled"))  # no work and no summary: nothing to wait for
             time.sleep(1)
 
     def _make_text(self, kind, vid, v, out_dir: Path) -> Path:
@@ -777,7 +777,7 @@ class Exporter:
             from . import digest, summarize
             s = tr.data.get("summary") or {}
             as_text = digest.as_text if s.get("version") == 2 else summarize.as_text
-            out = out_dir / f"{vid}.resumen.txt"
+            out = out_dir / f"{vid}.summary.txt"
             out.write_text(as_text(v.get("title") or vid, s), encoding="utf-8")
             return out
         if kind in ("txt_es", "txt_orig"):
@@ -792,7 +792,7 @@ class Exporter:
             translated = kind == "srt_es" and tr.lang != langs.target()
             out.write_text(srt(tr.segments, "translation" if translated else "text"), encoding="utf-8")
             return out
-        # transcripción: hora · persona · lo que se dice / su traducción, y los comentarios de cada frase
+        # transcript: time · person · what is said / its translation, and the comments of each sentence
         names = tr.data.get("speaker_names") or {}
         order: dict = {}
         for s in tr.segments:
@@ -809,29 +809,29 @@ class Exporter:
             if s.get("translation") and tr.translates:
                 lines.append(f"    {s['translation'].strip()}")
             for c in (tr.data.get("comments") or {}).get(str(s["id"]), []):
-                lines.append(f"    » {i18n.t('Comentario')}: {c['text']}")
+                lines.append(f"    » {i18n.t("Comment")}: {c['text']}")
             lines.append("")
         out = out_dir / f"{vid}.txt"
         out.write_text("\n".join(lines), encoding="utf-8")
         return out
 
-    def _mix(self, vid, src: Path, out: Path, prog, quality: str = "alta"):
-        """Original (bajo la voz) + cada frase doblada en su momento → AAC, MP3 u Opus (según `out`)."""
+    def _mix(self, vid, src: Path, out: Path, prog, quality: str = "high"):
+        """Original (under the voice) + each dubbed sentence at its moment → AAC, MP3 or Opus (per `out`)."""
         tr = self.store.open(vid)
-        duck = DUCK_LEVELS.get(self.prefs.values.get("duck", "bajo"), 0.14)
+        duck = DUCK_LEVELS.get(self.prefs.values.get("duck", "low"), 0.14)
         dub_dir = self._root(vid) / "audio"
-        # con el fondo separado (vt/separation.py), la voz doblada va sobre él entero: sin la voz original debajo
-        bg = dub_dir / vid / "fondo.m4a"
+        # with the background separated (vt/separation.py), the dubbed voice goes over all of it: no original voice below
+        bg = dub_dir / vid / separation.FILE
         dur = float(json.loads(subprocess.run(
             ["ffprobe", *FF_IN, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(src)],
             capture_output=True, text=True, check=True).stdout)["format"]["duration"])
         clips = voice_clips(tr.segments, dub_dir, dur)
         starts = [jsonio.seconds(s.get("start")) for s in tr.segments if s.get("translation")]
-        dubbed = len(clips) >= sum(a is not None and a <= dur for a in starts)  # las que caen dentro del video
-        if self.prefs.values.get("bg_separate", True) and bg.exists() and dubbed:  # sin voz en alguna frase: el original
+        dubbed = len(clips) >= sum(a is not None and a <= dur for a in starts)  # those that fall within the video
+        if self.prefs.values.get("bg_separate", True) and bg.exists() and dubbed:  # no voice for any sentence: the original
             src, duck = bg, 1.0
-        total = max([int(dur * SR)] + [a + len(x) for a, x in clips])  # la última frase, entera aunque el video termine
-        # ganancia del original: baja bajo cada frase, con rampas de 120 ms
+        total = max([int(dur * SR)] + [a + len(x) for a, x in clips])  # the last sentence, whole even if the video ends
+        # original gain: lowers under each sentence, with 120 ms ramps
         ramp = int(0.12 * SR)
         regions = [(max(0, a - ramp), a + len(x) + ramp) for a, x in clips]
         dec = subprocess.Popen(["ffmpeg", "-loglevel", "error", *FF_IN, "-i", str(src), "-vn", "-f", "f32le", "-ac", "2",
@@ -847,7 +847,7 @@ class Exporter:
                     end = max((a + len(x) for a, x in clips), default=0)
                     if pos >= end:
                         break
-                    y = np.zeros((min(BLOCK, end - pos), 2), np.float32)  # terminó el video: silencio y lo que falte decir
+                    y = np.zeros((min(BLOCK, end - pos), 2), np.float32)  # the video ended: silence and whatever is left to say
                 n = len(y)
                 g = np.ones(n, np.float32)
                 while ri < len(regions) and regions[ri][1] < pos:
@@ -856,7 +856,7 @@ class Exporter:
                 while k < len(regions) and regions[k][0] < pos + n:
                     a, b = regions[k]
                     t = np.arange(pos, pos + n)
-                    # 1 lejos de la frase, `duck` dentro, rampa lineal en los bordes
+                    # 1 far from the sentence, `duck` inside, linear ramp at the edges
                     w = np.clip(np.minimum(t - a, b - t) / ramp, 0, 1)
                     g = np.minimum(g, 1 - (1 - duck) * w.astype(np.float32))
                     k += 1
@@ -879,4 +879,4 @@ class Exporter:
             enc.wait()
             dec.wait()
         if enc.returncode != 0:
-            raise RuntimeError(i18n.t("no se pudo codificar el audio doblado"))
+            raise RuntimeError(i18n.t("couldn’t encode the dubbed audio"))

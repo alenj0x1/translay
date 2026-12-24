@@ -1,5 +1,5 @@
 # docker compose up -d   →   http://localhost:8765
-# La primera vez descarga los modelos (~6 GB) en el volumen «modelos»; tarda varios minutos.
+# The first time, it downloads the models (~6 GB) into the "modelos" volume; it takes several minutes.
 services:
   translay:
     build: .
@@ -9,11 +9,11 @@ services:
     ports:
       - "8765:8765"
     environment:
-      # en Docker nadie entra desde 127.0.0.1: esta es la contraseña del dueño
-      TRANSLAY_OWNER_PASSWORD: ${TRANSLAY_OWNER_PASSWORD:?define TRANSLAY_OWNER_PASSWORD en .env}
+      # in Docker nobody comes in from 127.0.0.1: this is the owner's password
+      TRANSLAY_OWNER_PASSWORD: ${TRANSLAY_OWNER_PASSWORD:?set TRANSLAY_OWNER_PASSWORD in .env}
     volumes:
       - ./data:/app/data
-      - modelos:/models
+      - modelos:/models  # language-guard: ok
     deploy:
       resources:
         reservations:
@@ -23,4 +23,4 @@ services:
               capabilities: [gpu]
 
 volumes:
-  modelos:
+  modelos:  # keeps the name it was born with: another one would download every model again

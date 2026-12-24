@@ -1,19 +1,19 @@
-"""Laboratorio del texto en pantalla (vt/screentext.py, vt/textkind.py) con videos reales.
+"""On-screen text lab (vt/screentext.py, vt/textkind.py) with real videos.
 
-  python tools/lab/screentext.py                 baja los tramos que falten y los lee todos
-  python tools/lab/screentext.py --only fire-py  solo esos (por nombre)
-  python tools/lab/screentext.py --sheets 8      además, 8 hojas de revisión por video
+  python tools/lab/screentext.py                 downloads the missing stretches and reads them all
+  python tools/lab/screentext.py --only fire-py  only those (by name)
+  python tools/lab/screentext.py --sheets 8      also, 8 review sheets per video
 
-Escenarios: programación (código, comandos, comentarios), charlas con diapositivas, clases,
-marketing con mucho texto que cambia rápido (tipografía cinética) y explicativos animados.
-Se baja solo un tramo de cada video (720p, H.264) a data/labs/screentext/videos/.
+Scenarios: programming (code, commands, comments), talks with slides, classes, marketing with lots of text that
+changes fast (kinetic typography) and animated explainers.
+Only a stretch of each video is downloaded (720p, H.264) to data/labs/screentext/videos/.
 
-Salida en data/labs/screentext/out/<nombre>/:
-  items.json     cada elemento con su tipo, tiempo, caja y lectura
-  kinds.txt      los renglones agrupados por tipo, para revisar a ojo qué se tradujo y qué no
-  sheet-NN.png   cuadros con las cajas pintadas por tipo (azul texto, verde comentario, rojo código,
-                 naranja comando, violeta enlace) y su número en kinds.txt
-  stats.json     tiempo de CPU frente al tiempo de video, cuadros leídos y reutilizados
+Output in data/labs/screentext/out/<name>/:
+  items.json     each element with its type, time, box and reading
+  kinds.txt      the lines grouped by type, to review by eye what was translated and what was not
+  sheet-NN.png   frames with the boxes painted by type (blue text, green comment, red code,
+                 orange command, violet link) and their number in kinds.txt
+  stats.json     CPU time against video time, frames read and reused
 """
 
 import argparse
@@ -31,36 +31,36 @@ from vt import screentext, textkind  # noqa: E402
 from vt.ocr import OCR  # noqa: E402
 
 LAB = ROOT / "data" / "labs" / "screentext"
-# nombre → (id de YouTube, desde, hasta, escenario)
+# name → (YouTube id, from, to, scenario)
 VIDEOS = {
-    "talk-agents": ("pz74r-4dGfQ", 240, 480, "charla técnica con diapositivas y código"),
-    "fire-py": ("x7X9w_GIm1s", 0, 144, "programación rápida: código y texto (Fireship)"),
-    "fire-docker": ("Gjnup-PuquQ", 0, 127, "comandos y código (Fireship)"),
-    "vscode-py": ("6i3e-j3wSf0", 150, 330, "editor VS Code, curso de Python"),
-    "linux-cmds": ("gd7BXuUQ91w", 60, 240, "terminal: muchos comandos"),
-    "slides-mck": ("HnlWiVs9P5o", 60, 240, "diapositivas de consultoría con mucho texto"),
-    "econ": ("o6UXRZ2XwgU", 300, 480, "clase explicativa de economía"),
-    "mit-lecture": ("_OkTw766oCs", 600, 780, "clase con pizarrón (MIT)"),
-    "funnel": ("jQjOD579jhI", 0, 149, "marketing: embudo explicado"),
-    "kinetic-grow": ("VpTlfD5gqlg", 0, 25, "marketing en tipografía cinética (texto rápido)"),
-    "kinetic-brand": ("TDC7eVrkduY", 0, 37, "marca en tipografía cinética"),
-    "explainer-16": ("k0OmnkE6f4E", 0, 185, "16 estilos de video explicativo (marketing)"),
-    "ted-vitamins": ("ISZLTJH5lYg", 0, 150, "animación educativa (TED-Ed)"),
-    # retos: texto y código mezclados, sintaxis que parece prosa, prosa que parece código
-    "jupyter-md": ("uVLzL5E-YBM", 60, 240, "reto: Jupyter con celdas de Markdown (#, *, listas) y código"),
-    "regex": ("sXQxhojSdZM", 0, 142, "reto: expresiones regulares (símbolos sin palabras)"),
-    "html": ("salY_Sm6mv4", 30, 210, "reto: HTML con texto dentro de etiquetas"),
-    "compose": ("Qw9zlE3t8Ko", 120, 300, "reto: YAML de Docker Compose (clave: valor parece texto)"),
-    "traceback": ("g9O9j34Vxww", 60, 240, "reto: trazas de error (prosa dentro de la terminal)"),
-    "excel": ("xIynD1gFOLo", 60, 240, "reto: fórmulas de Excel y celdas con texto"),
-    "sql": ("kbKty5ZVKMY", 120, 300, "reto: SQL (palabras clave en inglés común)"),
-    "git": ("rE2zRhZdjFU", 120, 300, "reto: git en la terminal (salida con mensajes en prosa)"),
-    "3b1b": ("fNk_zzaMoSs", 60, 240, "reto: matemáticas animadas (fórmulas y palabras sueltas)"),
-    # vuelta 7: noticias, presentaciones, demos de producto
-    "news-gfx": ("1mqz2tOI2tY", 0, 107, "reto: gráficos de noticias (zócalos, cintillo, reloj)"),
-    "slides-dos": ("tEF2vNP3S9A", 0, 180, "clase sobre diapositivas (viñetas, ejemplos buenos y malos)"),
-    "saas-demo": ("NqfVmc8wrlU", 30, 210, "demo de un producto SaaS (interfaz de una app web)"),
-    "bullets-ppt": ("Ksvrn0VqOOY", 60, 240, "reto: armar viñetas en PowerPoint (interfaz de Office y texto)"),
+    "talk-agents": ("pz74r-4dGfQ", 240, 480, "technical talk with slides and code"),
+    "fire-py": ("x7X9w_GIm1s", 0, 144, "fast programming: code and text (Fireship)"),
+    "fire-docker": ("Gjnup-PuquQ", 0, 127, "commands and code (Fireship)"),
+    "vscode-py": ("6i3e-j3wSf0", 150, 330, "VS Code editor, Python course"),
+    "linux-cmds": ("gd7BXuUQ91w", 60, 240, "terminal: many commands"),
+    "slides-mck": ("HnlWiVs9P5o", 60, 240, "consulting slides with lots of text"),
+    "econ": ("o6UXRZ2XwgU", 300, 480, "economics explainer class"),
+    "mit-lecture": ("_OkTw766oCs", 600, 780, "class with a blackboard (MIT)"),
+    "funnel": ("jQjOD579jhI", 0, 149, "marketing: funnel explained"),
+    "kinetic-grow": ("VpTlfD5gqlg", 0, 25, "marketing in kinetic typography (fast text)"),
+    "kinetic-brand": ("TDC7eVrkduY", 0, 37, "brand in kinetic typography"),
+    "explainer-16": ("k0OmnkE6f4E", 0, 185, "16 explainer video styles (marketing)"),
+    "ted-vitamins": ("ISZLTJH5lYg", 0, 150, "educational animation (TED-Ed)"),
+    # challenges: mixed text and code, syntax that looks like prose, prose that looks like code
+    "jupyter-md": ("uVLzL5E-YBM", 60, 240, "challenge: Jupyter with Markdown cells (#, *, lists) and code"),
+    "regex": ("sXQxhojSdZM", 0, 142, "challenge: regular expressions (symbols without words)"),
+    "html": ("salY_Sm6mv4", 30, 210, "challenge: HTML with text inside tags"),
+    "compose": ("Qw9zlE3t8Ko", 120, 300, "challenge: Docker Compose YAML (key: value looks like text)"),
+    "traceback": ("g9O9j34Vxww", 60, 240, "challenge: error traces (prose inside the terminal)"),
+    "excel": ("xIynD1gFOLo", 60, 240, "challenge: Excel formulas and cells with text"),
+    "sql": ("kbKty5ZVKMY", 120, 300, "challenge: SQL (keywords in everyday English)"),
+    "git": ("rE2zRhZdjFU", 120, 300, "challenge: git in the terminal (output with prose messages)"),
+    "3b1b": ("fNk_zzaMoSs", 60, 240, "challenge: animated math (formulas and loose words)"),
+    # round 7: news, presentations, product demos
+    "news-gfx": ("1mqz2tOI2tY", 0, 107, "challenge: news graphics (lower thirds, ticker, clock)"),
+    "slides-dos": ("tEF2vNP3S9A", 0, 180, "class over slides (bullets, good and bad examples)"),
+    "saas-demo": ("NqfVmc8wrlU", 30, 210, "demo of a SaaS product (a web app's interface)"),
+    "bullets-ppt": ("Ksvrn0VqOOY", 60, 240, "challenge: building bullets in PowerPoint (Office interface and text)"),
 }
 COLORS = {"text": (40, 120, 255), "comment": (30, 170, 60), "code": (230, 40, 40), "command": (245, 140, 0),
           "link": (150, 60, 220), "email": (150, 60, 220)}
@@ -81,14 +81,14 @@ def fetch(name: str) -> Path:
 
 
 def sheets(path: Path, items: list[dict], out: Path, n: int):
-    """Cuadros con las cajas de lo que había en pantalla, pintadas por tipo y numeradas."""
+    """Frames with the boxes of what was on screen, painted by type and numbered."""
     import av
     from PIL import Image, ImageDraw
 
     if not items or n <= 0:
         return
     ends = max(it["end"] for it in items)
-    # los momentos con más elementos a la vez, repartidos en el video
+    # the moments with the most elements at once, spread over the video
     marks = sorted({round(it["start"] + min(1.0, (it["end"] - it["start"]) / 2), 1) for it in items})
     step = max(1, len(marks) // n)
     times = marks[::step][:n]
@@ -152,21 +152,21 @@ def run(name: str, ocr, n_sheets: int) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--only", nargs="*", help="nombres de VIDEOS")
-    ap.add_argument("--sheets", type=int, default=6, help="hojas de revisión por video")
-    ap.add_argument("--threads", type=int, default=3, help="hilos del OCR (en la app: un cuarto del equipo)")
+    ap.add_argument("--only", nargs="*", help="names from VIDEOS")
+    ap.add_argument("--sheets", type=int, default=6, help="review sheets per video")
+    ap.add_argument("--threads", type=int, default=3, help="OCR threads (in the app: a quarter of the computer)")
     a = ap.parse_args()
     ocr = OCR(a.threads)
     rows = []
     for name in a.only or VIDEOS:
         try:
             st = run(name, ocr, a.sheets)
-        except Exception as e:  # noqa: BLE001 — un video que falla no frena a los demás
-            print(f"{name}: falló ({e})", flush=True)
+        except Exception as e:  # noqa: BLE001 — one failing video does not stop the others
+            print(f"{name}: failed ({e})", flush=True)
             continue
         rows.append(st)
-        print(f"{name:14} {st['video_s']:6.0f} s de video en {st['wall_s']:5.0f} s ({st['x_realtime']}x) · "
-              f"{st['items']} elementos {st['kinds']}", flush=True)
+        print(f"{name:14} {st['video_s']:6.0f} s of video in {st['wall_s']:5.0f} s ({st['x_realtime']}x) · "
+              f"{st['items']} elements {st['kinds']}", flush=True)
     (LAB / "out" / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

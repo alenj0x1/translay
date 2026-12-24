@@ -1,32 +1,32 @@
 /* =====================================================================
-   El panel del agente como componente (web/js/agentui.js lo llena).
-   agentPanel() arma sus piezas: barra, resumen, conversación, sugerencias y la caja para preguntar.
-   La pestaña del video y las vistas previas (Personalizar, Ajustes › Agente) salen de esta misma
-   función y se llenan con fillAgentPanel(): lo que se ve en la vista previa es el panel de verdad,
-   con datos de ejemplo, no una copia parecida.
+   The agent panel as a component (web/js/agentui.js fills it).
+   agentPanel() builds its parts: bar, summary, conversation, suggestions and the box to ask.
+   The video's tab and the previews (Customize, Settings › Agent) come from this same
+   function and are filled with fillAgentPanel(): what you see in the preview is the real panel,
+   with sample data, not a look-alike copy.
    ===================================================================== */
 
-// lo que hace cualquier panel del agente (la pestaña del video y las vistas previas de Personalizar y Ajustes):
-// el agente del inicio se asoma cada vez que vuelve a verse (al abrir y al subir hasta arriba)…
+// what every agent panel does (the video's tab and the previews in Customize and Settings):
+// the agent at the start peeks out every time it comes back into view (on opening and on scrolling to the top)…
 const agentIntroSeen = new IntersectionObserver((entries) => {
   for (const e of entries) {
     if (e.isIntersecting && e.intersectionRatio >= 0.6) {
       e.target.classList.remove("peek");
-      void e.target.offsetWidth;  // reinicia la animación
+      void e.target.offsetWidth;  // restarts the animation
       e.target.classList.add("peek");
     } else if (!e.isIntersecting) {
-      e.target.classList.remove("peek", "dormant");  // al volver a subir, se asoma de nuevo
+      e.target.classList.remove("peek", "dormant");  // on scrolling up again, it peeks out again
     }
   }
 }, { threshold: [0, 0.6] });
-// …y al tocarlo, da un saltito y le salen dos corazones, con la cara que tenga (dormido, pensando…): en la barra,
-// al inicio y en sus respuestas
+// …and when tapped, it gives a little hop and two hearts come out, with whatever face it has (asleep, thinking…):
+// in the bar, at the start and in its answers
 function agentBoop(e) {
   const star = e.target.closest(".agent-star");
   if (!star) return;
   clearTimeout(star._joy);
   star.classList.remove("joy");
-  void star.getBoundingClientRect();  // reinicia la animación si se toca seguido
+  void star.getBoundingClientRect();  // restarts the animation if tapped repeatedly
   star.classList.add("joy");
   star._joy = setTimeout(() => star.classList.remove("joy"), 1400);
 }
@@ -35,16 +35,16 @@ function agentPanel() {
   const bar = el("div", { class: "ag-bar" });
   const summary = el("div", { class: "summary" });
   const msgs = el("ol", { class: "ag-msgs" });
-  // arriba de todo, el agente: escondido tras un borde, se asoma al abrir el chat y al volver a subir (agentui.js)
+  // at the very top, the agent: hidden behind an edge, it peeks out on opening the chat and on scrolling up again (agentui.js)
   const intro = el("div", { class: "ag-intro" }, el("div", { class: "ag-peek" }), el("strong", { class: "ag-intro-name" }));
   const scroll = el("div", { class: "ag-scroll" }, intro, summary, msgs);
   const suggest = el("div", { class: "ag-suggest" });
-  const input = el("textarea", { class: "area", rows: "1", maxlength: "2000", placeholder: t("Pregunta sobre este video"),
-    "aria-label": t("Pregunta") });
-  // dictar: solo donde el navegador deja grabar (este equipo, o una conexión segura)
-  const mic = el("button", { class: "ic ag-mic", type: "button", "aria-label": t("Dictar"), title: t("Dictar"),
+  const input = el("textarea", { class: "area", rows: "1", maxlength: "2000", placeholder: t("Ask about this video"),
+    "aria-label": t("Question") });
+  // dictation: only where the browser allows recording (this computer, or a secure connection)
+  const mic = el("button", { class: "ic ag-mic", type: "button", "aria-label": t("Dictate"), title: t("Dictate"),
     hidden: !(navigator.mediaDevices?.getUserMedia && window.MediaRecorder) || null }, icon("mic"));
-  const sendBtn = el("button", { class: "ic", type: "submit", "aria-label": t("Preguntar"), title: t("Preguntar (Enter)") }, icon("up"));
+  const sendBtn = el("button", { class: "ic", type: "submit", "aria-label": t("Ask"), title: t("Ask (Enter)") }, icon("up"));
   const form = el("form", { class: "ag-compose" }, input, mic, sendBtn);
   const root = el("div", { class: "agent" }, bar, scroll, suggest, form);
   agentIntroSeen.observe(intro);
@@ -52,7 +52,7 @@ function agentPanel() {
   return { root, bar, scroll, intro, summary, msgs, suggest, form, input, mic, send: sendBtn };
 }
 
-// la pestaña del video: el mismo panel, con los id que usa el resto de la app
+// the video's tab: the same panel, with the ids the rest of the app uses
 (() => {
   const P = agentPanel();
   const ids = { bar: "ag-bar", scroll: "ag-scroll", intro: "ag-intro", summary: "ag-summary", msgs: "ag-msgs", suggest: "ag-suggest",

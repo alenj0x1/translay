@@ -1,58 +1,58 @@
-"""Procesamiento de texto alrededor del traductor.
+"""Text processing around the translator.
 
-Las reglas de antes de traducir son de cada idioma de origen (código de `vt/langs.py`);
-un idioma sin reglas propias se traduce tal cual.
+The pre-translation rules belong to each source language (`vt/langs.py` code);
+a language without its own rules is translated as is.
 
-Antes de traducir:
-  * `split_sentences`: los modelos MT a veces omiten una oración cuando reciben
-    dos juntas ("Are you ready? Because…" → solo la segunda). Se traducen por
-    separado, sin cortar en abreviaturas del idioma ("Mr.", "Sra.").
-  * `preedit`: reescribe modismos a su sentido literal; ningún modelo probado
-    traduce bien "raining cats and dogs" ni "pisou na bola". En portugués también
-    se escribe completo lo coloquial ("pra", "tá", "bora"), que Opus-MT confunde
-    (medido con tools/lab/langs_mt.py).
+Before translating:
+  * `split_sentences`: MT models sometimes omit a sentence when they receive
+    two together ("Are you ready? Because…" → only the second). They are translated
+    separately, without cutting at the language's abbreviations ("Mr.", "Sra.").
+  * `preedit`: rewrites idioms into their literal meaning; no model tested
+    translates "raining cats and dogs" or "pisou na bola" well. In Portuguese, colloquial
+    forms are also written out in full ("pra", "tá", "bora"), which Opus-MT gets wrong
+    (measured with tools/lab/langs_mt.py).
 
-Después:
-  * `match_shape`: las frases de Whisper pueden ser fragmentos (cortadas por
-    pausa o largo). Si el original empieza en minúscula o no termina en punto,
-    la traducción tampoco.
-  * `polish`: espacios y símbolos; en español, además, convenciones latinoamericanas.
+After:
+  * `match_shape`: Whisper's sentences may be fragments (cut by
+    pause or length). If the original starts in lowercase or doesn't end with a period,
+    neither does the translation.
+  * `polish`: spaces and symbols; in Spanish, also Latin American conventions.
 """
 
 import re
 
-# abreviaturas que terminan en punto sin cerrar la oración
+# abbreviations that end with a period without closing the sentence
 ABBR = {
     "en": ("Mr", "Mrs", "Ms", "Dr", "St", "vs", "Jr", "Sr", "[A-Z]"),
     "pt": ("Sr", "Sra", "Srta", "Dr", "Dra", "Prof", "Profa", "vs", "[A-Z]"),
-    # «Sig.ra», «Dott.ssa»: tras el punto no hay espacio, así que ya no cortan
+    # «Sig.ra», «Dott.ssa»: there is no space after the period, so they no longer cut
     "it": ("Sig", "Sigg", "Dott", "Dr", "Prof", "Avv", "Ing", "Arch", "Geom", "Rag", "Gent", "Egr",
            "Spett", "On", "Mons", "pag", "vs", "[A-Z]"),
     "es": ("Sr", "Sra", "Srta", "Dr", "Dra", "Lic", "Ing", "Prof", "Ud", "Uds", "vs", "[A-Z]"),
     "ko": ("Mr", "Dr", "vs", "[A-Z]"),
 }
-# fin de oración, también con la puntuación japonesa (。！？) y sus comillas 「」『』
+# end of sentence, also with Japanese punctuation (。！？) and its quotes 「」『』
 _END = re.compile(r"[.!?…。！？][\"')\]」』）]*$")
 _COMMA = (",", "、", "，")
-# escrituras sin mayúsculas (kana, kanji, hangul): en ellas la inicial no dice nada de la frase
+# scripts without capitals (kana, kanji, hangul): in them the initial says nothing about the sentence
 _UNCASED = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u1100-\u11ff]")
 
 
 def _splitter(abbr, capital: bool = True) -> re.Pattern:
-    """Corte tras [.!?…] y un espacio. capital: la oración siguiente empieza en mayúscula o
-    número (el coreano no tiene mayúsculas: basta el espacio)."""
+    """Cut after [.!?…] and a space. capital: the next sentence starts with a capital or a
+    number (Korean has no capitals: the space is enough)."""
     look = "".join(rf"(?<!\b{a}\.)" for a in abbr)
     head = r"(?=[\"'(\[]?[A-ZÀ-Ý0-9¿¡])" if capital else r"(?=\S)"
     return re.compile(r"(?<=[.!?…])" + look + r"[\"')\]]*\s+" + head)
 
 
 _SPLIT = {lang: _splitter(a, capital=lang != "ko") for lang, a in ABBR.items()}
-# japonés: sin espacios ni mayúsculas. Se corta tras 。！？ (con su comilla de cierre), salvo
-# que siga otro cierre o la cita continúe («「すごい！」と言った»)
+# Japanese: no spaces or capitals. It cuts after 。！？ (with its closing quote), unless
+# another closer follows or the quotation goes on («「すごい！」と言った»)
 _SPLIT["ja"] = re.compile(r"(?:(?<=[。！？!?])|(?<=[。！？!?][」』）)]))(?![。！？!?」』）)…])(?!\s*(?:と|って))\s*")
 _SPLIT_ANY = _splitter(("[A-Z]",))
 
-# modismo → sentido literal, en el idioma de origen, antes de traducir. Ampliable.
+# idiom → literal meaning, in the source language, before translating. Extensible.
 IDIOMS: dict[str, list[tuple[str, str]]] = {}
 IDIOMS["en"] = [
     (r"raining cats and dogs", "raining very heavily"),
@@ -79,7 +79,7 @@ IDIOMS["en"] = [
     (r"let'?s dive in", "let's start"),
     (r"without further ado", "without more delay"),
     (r"smash (that|the) like button", "press the like button"),
-    # giros que Opus-MT traduce literal (detectados con tools/eval_translation.py)
+    # turns of phrase that Opus-MT translates literally (detected with tools/eval_translation.py)
     (r"(totally|completely|definitely|so|absolutely) worth it", "really worth it"),
     (r"pretty much it", "all"),
     (r"let us know", "tell us"),
@@ -95,7 +95,7 @@ IDIOMS["en"] = [
     (r"super legit", "very trustworthy"),
 ]
 IDIOMS["pt"] = [
-    # modismos que Opus-MT traduce literal ("pisó la pelota", "los ojos a la cara")
+    # idioms that Opus-MT translates literally ("pisó la pelota", "los ojos a la cara")  language-guard: ok
     (r"pisou na bola", "errou"),
     (r"pisei na bola", "errei"),
     (r"pisaram na bola", "erraram"),
@@ -119,7 +119,7 @@ IDIOMS["pt"] = [
     (r"do nada", "de repente"),
     (r"de boa", "tranquilo"),
     (r"sem noção", "sem bom senso"),
-    # lo coloquial, escrito completo (Whisper lo transcribe como se dice)
+    # colloquial forms, written out in full (Whisper transcribes them as spoken)
     (r"dá pra", "é possível"),
     (r"bora", "vamos"),
     (r"valeu(?!( muito)? a pena)", "obrigado"),
@@ -136,23 +136,23 @@ IDIOMS["pt"] = [
     (r"né(?=[?,.!])", "certo"),
 ]
 IDIOMS["it"] = [
-    # Opus-MT lo traduce literal: «un ojo de la cabeza» (tools/lab/langs_mt.py)
+    # Opus-MT translates it literally: «un ojo de la cabeza» (tools/lab/langs_mt.py)  language-guard: ok
     (r"(costa|costano|costato|costata|costati|costare|costava) un occhio della testa", r"\1 moltissimo"),
 ]
 IDIOMS["ko"] = [
-    # interjecciones del inglés escritas en coreano que MADLAD traduce por su sonido o su raíz («파이팅» → «¡Lucha!»,
-    # «짠» → «¡Azúcar!», y reescritas en coreano tampoco: «힘내자» → «¡Esfuérzate!»). En su sentido y en inglés,
-    # MADLAD las da bien en los tres destinos («¡Vamos!», «Vamos!», «Let's go!»); medido en un video de TWICE.
+    # English interjections written in Korean that MADLAD translates by their sound or root («파이팅» → «¡Lucha!»,
+    # «짠» → «¡Azúcar!», and rewritten in Korean neither: «힘내자» → «¡Esfuérzate!»). In their meaning and in English,
+    # MADLAD gets them right in all three targets («¡Vamos!», «Vamos!», «Let's go!»); measured on a TWICE video.
     (r"[파화]이팅", "Let's go"),
     (r"짜잔", "Ta-da"),
-    (r"짠(?=\s*[!~.]|\s*$)", "Ta-da"),  # solo como interjección («짠 음식», salado, queda)
+    (r"짠(?=\s*[!~.]|\s*$)", "Ta-da"),  # only as an interjection («짠 음식», salty, stays)
 ]
-# los bordes con letras Unicode: \b no siempre corta bien junto a una tilde ("tá", "né")
+# the boundaries with Unicode letters: \b doesn't always cut well next to an accent mark ("tá", "né")
 _IDIOMS = {lang: [(re.compile(r"(?<!\w)" + p + r"(?!\w)", re.I), r) for p, r in rules]
            for lang, rules in IDIOMS.items()}
 
-# convenciones latinoamericanas sobre salidas típicas de Opus-MT (entrenado con
-# mucho español peninsular)
+# Latin American conventions on typical outputs of Opus-MT (trained on
+# a lot of Peninsular Spanish)
 _LATAM = [
     (re.compile(r"\bvídeo(s?)\b"), r"video\1"),
     (re.compile(r"\bVídeo(s?)\b"), r"Video\1"),
@@ -164,7 +164,7 @@ _LATAM = [
     (re.compile(r"\bahí fuera\b"), "allá afuera"),
     (re.compile(r"\bes equivalente a\b"), "equivale a"),
     (re.compile(r"\bdar(le)? [\"“]?[Mm]e gusta[\"”]?"), r"dar\1 like"),
-    # "vosotros" (España) → "ustedes"
+    # "vosotros" (Spain) → "ustedes"  language-guard: ok
     (re.compile(r"\b(habl|cont|mostr|enseñ|dej|pregunt|explic)aros\b"), r"\1arles"),
     (re.compile(r"\bos (voy|vamos|quiero|recomiendo|dejo|cuento|muestro|enseño)\b"), r"les \1"),
 ]
@@ -193,14 +193,14 @@ def match_shape(src: str, es: str) -> str:
         return es
     head = src.split()[0]
     if _UNCASED.search(src):
-        pass  # japonés, coreano: el original no dice si la frase empieza o continúa
+        pass  # Japanese, Korean: the original doesn't say whether the sentence starts or continues
     elif src[0].islower() and es[0].isupper() and not (len(es) > 1 and es[1].isupper()):
         es = es[0].lower() + es[1:]
     elif src[0].isupper() and es[0].islower() and head not in ("iPhone", "iPad", "eBay"):
         es = es[0].upper() + es[1:]
     if not _END.search(src) and es.endswith(".") and not es.endswith("..."):
         es = es[:-1]
-    # fragmento que continúa la frase anterior: ", which …" → "lo que …"
+    # fragment that continues the previous sentence: ", which …" → "lo que …"  language-guard: ok
     if re.match(r"which\b", src) and re.match(r"que\b", es):
         es = "lo " + es
     if src.endswith(_COMMA) and not es.endswith(","):
@@ -209,8 +209,8 @@ def match_shape(src: str, es: str) -> str:
 
 
 def polish(es: str, lang: str = "es") -> str:
-    """Espacios y símbolos en cualquier destino; las convenciones latinoamericanas, solo en español."""
-    # Opus-MT en→es no tiene la «ü» en su vocabulario: sale «ling ⁇ ístico». En español solo va entre g y e/i
+    """Spaces and symbols in any target; Latin American conventions, only in Spanish."""
+    # Opus-MT en→es doesn't have «ü» in its vocabulary: it gives «ling ⁇ ístico». Spanish only has it in güe/güi
     es = re.sub(r"([gG])\s*⁇\s*([eiéí])", r"\1ü\2", es)
     es = re.sub(r"\s+", " ", es).strip()
     es = re.sub(r"\s+([,.;:!?%])", r"\1", es)

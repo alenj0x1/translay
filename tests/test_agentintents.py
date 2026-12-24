@@ -1,4 +1,4 @@
-"""Acciones del agente (vt/agentintents.py): pedidos que la app resuelve sin el modelo."""
+"""Agent actions (vt/agentintents.py): requests that the app resolves without the model."""
 
 import sys
 from pathlib import Path
@@ -79,7 +79,7 @@ def test_plain_question_goes_to_model(tr):
     assert route("¿qué es la demanda?", tr) is None
 
 
-# ------------------------------------------------------------- en inglés y portugués
+# ------------------------------------------------------------- in English and Portuguese
 def route_in(q, tr, ui):
     return agentintents.route(q, INFO, tr, None, 40, ui=ui)
 

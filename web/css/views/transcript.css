@@ -1,12 +1,12 @@
 /* =====================================================================
-   Panel lateral del reproductor: transcripción (con comentarios),
-   resumen, «Siguientes» y personas
+   Player side panel: transcript (with comments),
+   summary, «Next» and people
    ===================================================================== */
 
 .side { grid-column: 3; grid-row: 2 / 4; display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0;
   border-radius: var(--r-lg); background: var(--surface); overflow: hidden; }
 body.side-off .side { display: none; }
-/* pestañas: con aire (antes muy apretadas), sobre el mismo fondo del panel */
+/* tabs: with air (before very cramped), over the same background as the panel */
 .side-tabs { display: flex; gap: 4px; margin: var(--s3) var(--s3) var(--s2); padding: 4px; border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--fg) 2.5%, transparent); }
 .side-tabs button {
@@ -14,16 +14,16 @@ body.side-off .side { display: none; }
   color: var(--fg-muted); cursor: pointer; font: 600 var(--fs-sm)/1 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .side-tabs button:hover { color: var(--fg); }
-/* la elegida, con el mismo tono que lo activo en la barra lateral («Inicio») */
+/* the chosen one, with the same tone as what is active in the sidebar («Home») */
 .side-tabs button.on { background: var(--surface-2); color: var(--fg); }
 .transcript, .upnext { list-style: none; margin: 0; padding: 0 var(--s2) var(--s3); overflow-y: auto; min-height: 0; }
 
-/* ---------------------------------------------------------- transcripción */
+/* ---------------------------------------------------------- transcript */
 .transcript li { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); border-radius: var(--r-sm); cursor: pointer; }
-/* sin cajas grises: la frase actual se marca con su minuto en el color de énfasis y el texto más brillante */
+/* no gray boxes: the current sentence is marked with its minute in the accent color and the text brighter */
 .transcript li:hover .cell:last-child p { color: var(--fg); }
 .transcript li.active time, .transcript li.el-row.now time { color: var(--accent); }
-/* sin frases todavía: el estado vacío, no una fila */
+/* no sentences yet: the empty state, not a row */
 .transcript li.empty-state { grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin-top: var(--s2); cursor: default; }
 .transcript li.empty-state:hover { background: var(--surface-2); }
 .transcript .cell { display: grid; grid-template-columns: 48px 1fr; gap: var(--s2); padding: 10px var(--s3); }
@@ -32,7 +32,7 @@ body.side-off .side { display: none; }
 .transcript p { margin: 0; font: 500 var(--fs-md)/1.5 var(--font); color: var(--fg-muted); }
 .transcript li.active p { color: var(--fg); }
 .transcript .pending { color: var(--fg-faint) !important; }
-/* tramo aún sin transcribir: una fila punteada entre las frases, que lleva a esa parte */
+/* a stretch not yet transcribed: a dotted row between the sentences, which jumps to that part */
 .transcript li.gap { grid-template-columns: minmax(0, 1fr); margin: var(--s1) 0; border: 1px dashed var(--line-strong, var(--fg-faint)); }
 .transcript li.gap .cell { grid-template-columns: 48px minmax(0, 1fr); }
 .transcript li.gap time { line-height: 1.5; white-space: normal; }
@@ -43,7 +43,7 @@ body.side-off .side { display: none; }
 .transcript li.gap.busy span { display: none; }
 .transcript li.gap .cell { grid-template-columns: 1fr; }
 
-/* en las dos vistas el panel es angosto: inglés pequeño arriba, español debajo (nunca dos columnas) */
+/* in both views the panel is narrow: small English on top, Spanish below (never two columns) */
 .transcript li { grid-template-columns: 1fr; gap: 0; }
 .transcript .cell:first-child p { font-size: var(--fs-sm); color: var(--fg-faint); }
 .transcript li.active .cell:first-child p { color: var(--fg-muted); }
@@ -54,22 +54,22 @@ body.side-off .side { display: none; }
 .transcript time { display: flex; gap: var(--s2); line-height: 1.5; }
 .transcript .spk { display: inline; font-size: var(--fs-xs); }
 
-/* ---------------------------------------------------------- elementos del video (web/js/screentext.js)
-   Código, comandos y enlaces que aparecen escritos, en su momento entre las frases: una caja con la
-   línea fina de las tarjetas, sin fondo de color; el código en letra monoespaciada. */
+/* ---------------------------------------------------------- video elements (web/js/screentext.js)
+   Code, commands and links that appear written, at their moment between the sentences: a box with the
+   cards' thin line, no background color; the code in a monospace font. */
 .transcript li.el-row { display: grid; gap: var(--s1); margin: var(--s1) 0; padding: var(--s2) var(--s3) var(--s3); }
 .transcript .el-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .transcript .el-kind { display: inline-flex; align-items: center; gap: 4px; font: 600 var(--fs-xs)/1.5 var(--font); color: var(--fg-muted); }
 .transcript .el-kind svg { width: 12px; height: 12px; stroke-width: 1.7; }
 .transcript .el-copy { margin-left: auto; width: 24px; height: 24px; opacity: 0; }
 .transcript li.el-row:hover .el-copy, .transcript .el-copy:focus-visible { opacity: 1; }
-/* el código se parte en renglones (el panel es angosto: antes se cortaba a la derecha) */
+/* the code wraps into lines (the panel is narrow: before, it was cut off on the right) */
 .transcript li.el-row pre { margin: 0; max-height: 11.5em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .transcript li.el-row p { font: 500 var(--fs-sm)/1.45 var(--font); color: var(--fg); overflow-wrap: anywhere; }
 .transcript li.el-row .el-es { color: var(--fg); font-family: var(--font); }
 @media (hover: none) { .transcript .el-copy { opacity: 1; } }
 
-/* ------------------------------------------------------------ comentarios */
+/* ------------------------------------------------------------ comments */
 .transcript .cbtn {
   position: absolute; right: var(--s2); top: var(--s2); z-index: 1; display: none; place-items: center;
   width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--fg); cursor: pointer;
@@ -89,7 +89,7 @@ body.side-off .side { display: none; }
 .ceditor .area { background: var(--surface); min-height: 72px; }
 .ceditor .area { overflow: hidden; }
 .ceditor .cacts { display: flex; justify-content: flex-end; gap: 6px; }
-/* editor de frases (segedit.js): la traducción, sus tomas y las acciones, dentro de la fila */
+/* sentence editor (segedit.js): the translation, its takes and the actions, inside the row */
 .seditor { display: grid; gap: var(--s2); margin-top: var(--s2); grid-column: 1 / -1; }
 .seditor .area { min-height: 64px; resize: vertical; }
 .seditor .cacts { display: flex; justify-content: flex-end; gap: 6px; }
@@ -97,7 +97,7 @@ body.side-off .side { display: none; }
 .stakes .take.on { background: var(--accent-soft); }
 .stakes-busy { font: 500 var(--fs-sm)/1.4 var(--font); color: var(--fg-muted); }
 
-/* ---------------------------------------------------------------- resumen */
+/* ---------------------------------------------------------------- summary */
 .summary { overflow-y: auto; min-height: 0; padding: 0 var(--s2) var(--s3); }
 .summary > .empty-state { margin-top: var(--s2); }
 .sum-overview { display: grid; gap: var(--s2); padding: 0 var(--s3) var(--s3); }
@@ -105,14 +105,14 @@ body.side-off .side { display: none; }
 .sum-points { list-style: none; margin: 0; padding: var(--s2) 0 0; border-top: 1px solid var(--line); }
 .sum-points li { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--s2); padding: 10px var(--s3);
   border-radius: var(--r-sm); cursor: pointer; }
-/* igual que la transcripción: sin caja gris, el minuto en el color de énfasis */
+/* same as the transcript: no gray box, the minute in the accent color */
 .sum-points li:hover p { color: var(--fg); }
 .sum-points li.active time { color: var(--accent); }
 .sum-points time { font: 600 var(--fs-xs)/1.9 var(--font); color: var(--fg-faint); font-variant-numeric: tabular-nums; }
 .sum-points p { margin: 0; font: 500 var(--fs-md)/1.5 var(--font); color: var(--fg-muted); }
 .sum-points li.active p { color: var(--fg); }
 
-/* ------------------------------------------------------------- siguientes */
+/* ------------------------------------------------------------- next */
 .upnext li {
   display: grid; grid-template-columns: 20px 104px minmax(0, 1fr); gap: var(--s3); align-items: center;
   padding: var(--s2); border-radius: var(--r-sm); cursor: pointer;
@@ -126,13 +126,13 @@ body.side-off .side { display: none; }
 .upnext li.head { display: block; padding: var(--s2) var(--s2) var(--s1); cursor: default; font: 700 var(--fs-xs)/1.2 var(--font); color: var(--fg-faint); }
 .upnext li.head:hover { background: none; }
 
-/* ---------------------------------------------------------------- personas */
+/* ---------------------------------------------------------------- people */
 .people { overflow-y: auto; min-height: 0; padding: 0 var(--s2) var(--s3); }
 .person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s2) var(--s3); align-items: start; padding: var(--s3); border-radius: var(--r-sm); }
 .person + .person { border-top: 1px solid var(--line); border-radius: 0; }
 .person .chip { margin-top: 8px; }
 
-/* el color de cada persona (tokens --who-N): su nombre en la transcripción y su P1, P2… */
+/* each person's color (--who-N tokens): their name in the transcript and their P1, P2… */
 .who-0 { --who: var(--who-0); } .who-1 { --who: var(--who-1); } .who-2 { --who: var(--who-2); } .who-3 { --who: var(--who-3); } .who-4 { --who: var(--who-4); }
 .transcript .spk[class*="who-"] { color: var(--who); }
 .person .chip.who { background: color-mix(in srgb, var(--who) 18%, transparent); color: var(--who); }
@@ -150,16 +150,16 @@ body.side-off .side { display: none; }
   .transcript .cbtn { display: grid; }
 }
 
-/* video que ya está en español: una sola columna (el texto es el mismo) */
+/* video already in Spanish: a single column (the text is the same) */
 body.native .transcript li { grid-template-columns: 1fr; gap: 0; }
 body.native .transcript .cell:first-child { display: none; }
-/* original y traducción iguales (un video en español marcado con otro idioma): una sola */
+/* original and translation are equal (a video in Spanish marked as another language): just one */
 .transcript li.same { grid-template-columns: 1fr; gap: 0; }
 .transcript li.same .cell:first-child { display: none; }
 .transcript li.same .cell + .cell time { display: flex; }
 
-/* ------------------------------------------------------------ agente (web/js/agentui.js)
-   Conversación arriba (con el resumen como primera tarjeta), sugerencias y el campo abajo, fijos. */
+/* ------------------------------------------------------------ agent (web/js/agentui.js)
+   Conversation on top (with the summary as the first card), suggestions and the field at the bottom, fixed. */
 .agent { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; min-height: 0; }
 .agent[hidden] { display: none; }
 .ag-scroll { overflow-y: auto; min-height: 0; padding: 0 var(--s3) var(--s3); }
@@ -173,7 +173,7 @@ body.native .transcript .cell:first-child { display: none; }
 .sum-card[open] .sum-title svg:last-child { transform: rotate(180deg); }
 .sum-card.busy { display: grid; gap: var(--s2); padding-bottom: var(--s3); }
 .sum-card .sum-note { margin: 0; padding: 0 var(--s3); font: 500 var(--fs-sm)/1.5 var(--font); color: var(--fg-muted); }
-/* el aviso y su acción (Cancelar, Reintentar) en la misma línea, la acción a la derecha */
+/* the notice and its action (Cancel, Try again) on the same line, the action on the right */
 .sum-card .sum-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding-right: var(--s2); }
 .sum-card .sum-row .btn { flex: none; }
 .sum-card .btn { margin: 0 var(--s3); justify-self: start; }
@@ -184,7 +184,7 @@ body.native .transcript .cell:first-child { display: none; }
 .ag-avatar { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%;
   background: color-mix(in srgb, var(--ag, var(--accent)) 18%, transparent); color: var(--ag, var(--accent)); }
 .ag-avatar svg { width: 15px; height: 15px; display: block; }
-/* el personaje (web/js/star.js): sin círculo de fondo y grande, para que se vean sus gestos */
+/* the character (web/js/star.js): no background circle and big, so its gestures can be seen */
 .ag-avatar.star { width: 44px; height: 44px; background: none; border-radius: 0; }
 .ag-avatar.star svg { width: 44px; height: 44px; }
 .ag-bar .ag-avatar.star, .ag-bar .ag-avatar.star svg { width: 36px; height: 36px; }
@@ -196,8 +196,8 @@ body.native .transcript .cell:first-child { display: none; }
 .ag-msg.user p { margin: 0; font: 500 var(--fs-md)/1.5 var(--font); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ag-text { display: grid; gap: var(--s2); font: 500 var(--fs-md)/1.6 var(--font); color: var(--fg); overflow-wrap: anywhere; }
 .ag-text p, .ag-text ul, .ag-text ol { margin: 0; }
-/* la respuesta en su burbuja (como las preguntas, del lado izquierdo): el borde derecho lo marca la caja */
-/* con un tinte del color del agente (Ajustes › Agente), para distinguirla de las preguntas, que van en gris */
+/* the answer in its bubble (like the questions, on the left side): the right edge is set by the box */
+/* with a tint of the agent's color (Settings › Agent), to tell it apart from the questions, which are gray */
 .ag-msg.bot .ag-text { padding: var(--s2) var(--s3); border-radius: 4px var(--r-md) var(--r-md) var(--r-md);
   background: color-mix(in srgb, var(--ag, var(--accent)) 12%, var(--surface)); }
 .ag-msg.bot .ag-code { background: color-mix(in srgb, var(--ag, var(--accent)) 24%, var(--surface)); }
@@ -205,7 +205,7 @@ body.native .transcript .cell:first-child { display: none; }
 .ag-text .ag-h { font-weight: 700; }
 .ag-text .codeblk { max-height: 16em; }
 .ag-code { padding: 1px 5px; border-radius: 4px; background: var(--surface-2); font: 500 .92em/1 var(--mono); }
-/* un minuto que lleva a ese momento: con el color del agente y un ▶ chico, para que se note que se toca */
+/* a minute that jumps to that moment: in the agent's color and a small ▶, so it shows that it can be clicked */
 .ag-ts { display: inline-flex; align-items: center; gap: 4px; height: 20px; margin: 0 1px; padding: 0 7px 0 6px; border: 0;
   border-radius: var(--r-pill); background: color-mix(in srgb, var(--ag, var(--accent)) 22%, transparent);
   color: color-mix(in srgb, var(--ag, var(--accent)) 55%, var(--fg)); font: 700 var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums;
@@ -230,16 +230,16 @@ body.native .transcript .cell:first-child { display: none; }
   font: 600 var(--fs-sm)/1 var(--font); cursor: pointer; white-space: nowrap; }
 .ag-chip:hover { background: var(--surface-2); color: var(--fg); }
 .ag-chip svg { width: 13px; height: 13px; }
-/* sin borde: un fondo con el gris de lo activo, y aire alrededor de los botones */
+/* no border: a background with the gray of what is active, and space around the buttons */
 .ag-compose { display: flex; align-items: flex-end; gap: var(--s2); margin: 0 var(--s3) var(--s3); padding: var(--s2) var(--s2) var(--s2) var(--s4);
   border: 0; border-radius: var(--r-lg); background: var(--surface-2); }
 .ag-compose textarea { flex: 1; min-width: 0; min-height: 34px; max-height: 140px; padding: 7px 0; border: 0; background: transparent;
   resize: none; font: 500 var(--fs-md)/1.45 var(--font); color: var(--fg); outline: none; box-shadow: none; border-radius: 0; }
 .ag-compose textarea:focus { box-shadow: none; }
-.ag-compose:focus-within { background: var(--surface-2); }  /* al escribir, el mismo gris oscuro (nada de un gris más claro) */
+.ag-compose:focus-within { background: var(--surface-2); }  /* while typing, the same dark gray (no lighter gray) */
 .ag-compose .ic { flex: none; background: var(--accent); color: var(--on-accent, #fff); }
 .ag-compose .ic.stop { background: var(--surface-3); color: var(--fg); }
-/* dictar: un botón sin relleno junto a Preguntar; mientras escucha, con el color del agente y un pulso suave */
+/* dictate: a button without fill next to Ask; while listening, in the agent's color with a soft pulse */
 .ag-compose .ag-mic { background: transparent; color: var(--fg-muted); }
 .ag-compose .ag-mic:hover { background: var(--surface-3); color: var(--fg); }
 .ag-compose .ag-mic.on { background: color-mix(in srgb, var(--ag, var(--accent)) 22%, transparent); color: var(--ag, var(--accent));
@@ -249,7 +249,7 @@ body.native .transcript .cell:first-child { display: none; }
 @keyframes ag-listen { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ag, var(--accent)) 18%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ag-compose .ag-mic.on { animation: none; } }
 
-/* Ajustes › Agente */
+/* Settings › Agent */
 .pref-textwrap { display: grid; min-width: 0; width: min(420px, 100%); }
 .pref-textwrap.multi { width: 100%; }
 .pref-text { width: 100%; }
@@ -260,7 +260,7 @@ body.native .transcript .cell:first-child { display: none; }
 .avatar-opt.on { background: var(--sel); color: var(--fg); border-color: transparent; }
 .avatar-opt svg { width: 17px; height: 17px; }
 
-/* barra del agente: quién es, en qué estado está y encender o apagar */
+/* agent bar: who it is, what state it is in and turning it on or off */
 .agent { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 .ag-bar { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: 0 var(--s3) var(--s2); }
 .ag-bar .ag-name { flex: none; }
@@ -275,7 +275,7 @@ body.native .transcript .cell:first-child { display: none; }
 .ag-power svg { width: 13px; height: 13px; }
 .ag-hello { padding: var(--s3); }
 
-/* resumen completo (vt/digest.py) */
+/* full summary (vt/digest.py) */
 .sum-block { display: grid; gap: var(--s2); padding: var(--s3); border-top: 1px solid var(--line); }
 .sum-block h4 { margin: 0; font: 700 var(--fs-xs)/1.4 var(--font); color: var(--fg); }
 .sum-take { margin: 0; padding-left: 1.1em; display: grid; gap: var(--s1); font: 500 var(--fs-md)/1.6 var(--font); color: var(--fg-muted); }
@@ -283,7 +283,7 @@ body.native .transcript .cell:first-child { display: none; }
 .sum-ch-title { display: flex; align-items: baseline; gap: var(--s2); width: 100%; padding: var(--s1) 0; border: 0; background: none;
   color: var(--fg); font: 700 var(--fs-md)/1.4 var(--font); text-align: left; cursor: pointer; }
 .sum-ch-title time { font: 600 var(--fs-xs)/1.4 var(--font); color: var(--fg-faint); font-variant-numeric: tabular-nums; min-width: 40px; }
-/* título y puntos con la misma sangría: el minuto de ambos en la misma columna, y aire entre puntos */
+/* title and points with the same indent: the minute of both in the same column, and space between points */
 .sum-ch-title { padding: var(--s1) var(--s2); }
 .sum-chapter .sum-points { border-top: 0; padding-top: var(--s1); display: grid; gap: var(--s1); }
 .sum-chapter .sum-points li { grid-template-columns: 40px minmax(0, 1fr); padding: var(--s2); }
@@ -294,13 +294,13 @@ body.native .transcript .cell:first-child { display: none; }
 .sum-res .codeblk { max-height: 8em; }
 .sum-res-text { margin: 0; font: 500 var(--fs-sm)/1.5 var(--font); color: var(--fg); overflow-wrap: anywhere; }
 
-/* cómo se ve hablar con el agente (Ajustes › Agente y Personalizar): una pregunta y una respuesta de ejemplo */
+/* what talking with the agent looks like (Settings › Agent and Customize): a sample question and answer */
 .ag-preview { height: 100%; min-height: 0; padding-top: var(--s2); border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface); overflow: hidden; }
-.ag-preview button, .ag-preview .sum-points li, .ag-preview summary { pointer-events: none; }  /* se mira, no se usa */
+.ag-preview button, .ag-preview .sum-points li, .ag-preview summary { pointer-events: none; }  /* to be looked at, not used */
 .ag-preview textarea { pointer-events: none; }
 
-/* Personalizar: opciones a la izquierda, la vista previa a la derecha (arriba en una pantalla angosta) */
+/* Customize: options on the left, the preview on the right (on top on a narrow screen) */
 #agent-dlg { width: min(980px, calc(100vw - 32px)); }
 .agent-dlg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: var(--s5); align-items: start; }
 .agent-dlg-preview { position: sticky; top: 0; display: grid; height: min(560px, 62vh); }
@@ -309,12 +309,12 @@ body.native .transcript .cell:first-child { display: none; }
   .agent-dlg-preview { order: -1; height: 34vh; }
 }
 
-/* lo que el agente sabe hacer (antes de la primera pregunta): chips que preguntan o dejan la pregunta empezada */
+/* what the agent can do (before the first question): chips that ask or leave the question started */
 .ag-hello .ag-can { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .ag-hello .ag-can .ag-chip { height: var(--h-sm); }
 .ag-hello .ag-guest { max-width: 30ch; margin: 0 auto; font: 500 var(--fs-sm)/1.55 var(--font); color: var(--fg-muted); text-align: center; }
 
-/* hora y copiar de cada mensaje: aparecen al pasar el mouse */
+/* time and copy of each message: they appear on mouse over */
 .ag-tools { display: inline-flex; align-items: center; gap: var(--s1); margin-left: auto; opacity: 0; transition: opacity .15s; }
 .ag-msg:hover .ag-tools, .ag-msg:focus-within .ag-tools { opacity: 1; }
 .ag-tools time { font: 500 var(--fs-xs)/1 var(--font); color: var(--fg-faint); font-variant-numeric: tabular-nums; }
@@ -326,16 +326,16 @@ body.native .transcript .cell:first-child { display: none; }
 .ag-msg.user .ag-tools { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin: 0 var(--s2) 0 0; }
 .ag-msg.bot .ag-who { width: 100%; }
 
-/* pasos mientras trabaja */
+/* steps while it works */
 .ag-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font: 500 var(--fs-sm)/1.3 var(--font); }
 .ag-steps li { display: flex; align-items: center; gap: var(--s2); color: var(--fg-muted); }
 .ag-steps li.now { color: var(--fg); }
 .ag-steps svg { width: 13px; height: 13px; color: var(--ok); }
-/* la marca (check o puntitos) ocupa siempre el mismo ancho, centrada: los textos de los pasos quedan alineados */
+/* the mark (check or dots) always takes the same width, centered: the step texts stay aligned */
 .ag-steps li > svg, .ag-steps li > .ag-dots { flex: none; width: 21px; justify-content: center; }
 .ag-steps li > svg { padding: 0 4px; box-sizing: border-box; }
 
-/* tarjetas de las acciones */
+/* action cards */
 .ag-card { display: grid; gap: var(--s2); margin-top: var(--s2); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r-md);
   background: var(--surface); }
 .ag-card-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; font-size: var(--fs-sm); }
@@ -349,13 +349,13 @@ body.native .transcript .cell:first-child { display: none; }
   text-align: left; cursor: pointer; font: 500 var(--fs-sm)/1.45 var(--font); }
 .ag-card-times { display: flex; flex-wrap: wrap; gap: var(--s1); }
 
-/* en cola: la pregunta espera su turno (se puede quitar) */
+/* queued: the question waits its turn (it can be removed) */
 .ag-msg.user.queued { opacity: .6; }
 .ag-queued { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font: 600 var(--fs-xs)/1 var(--font); color: var(--fg-muted); }
 .ag-queued svg { width: 12px; height: 12px; }
 .ag-queued .ag-copy { width: 20px; height: 20px; }
 
-/* completado: la marca al pie de cada respuesta; la recién terminada aparece con un pequeño salto */
+/* completed: the mark at the foot of each answer; the one just finished appears with a small jump */
 .ag-meta { display: flex; align-items: center; gap: 6px; }
 .ag-ok { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--ag, var(--accent)); }
 .ag-ok svg { width: 14px; height: 14px; display: block; stroke-width: 2.4; }
@@ -365,17 +365,17 @@ body.native .transcript .cell:first-child { display: none; }
 @keyframes ag-fade { from { opacity: 0; transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .ag-meta.fresh, .ag-meta.fresh svg { animation: none; } }
 
-/* el momento mencionado, sobre la caja de preguntar (clic derecho en la barra de avance) */
+/* the mentioned moment, above the question box (right click on the progress bar) */
 .ag-compose { flex-wrap: wrap; }
 .ag-mention { flex: 1 1 100%; display: flex; align-items: center; gap: var(--s2); padding: 4px 0 2px; }
 .ag-mention small { font: 500 var(--fs-xs)/1 var(--font); color: var(--fg-muted); }
 .ag-mention .ag-copy { margin-left: auto; width: 22px; height: 22px; }
 .ag-msg.user .ag-ts { vertical-align: 0; }
 
-/* respuesta detenida: la marca de detener en gris, en vez del check */
+/* stopped answer: the stop mark in gray, instead of the check */
 .ag-meta.stopped .ag-ok { color: var(--fg-muted); }
 
-/* «Continuar» junto a la marca de detenida: un botón de texto chico, con el color del agente */
+/* «Continue» next to the stopped mark: a small text button, in the agent's color */
 .ag-continue { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--s2); padding: 2px 8px; border: 0; border-radius: 999px;
   background: var(--surface-2); color: var(--ag, var(--accent)); font: 600 var(--fs-xs)/1.4 var(--font); cursor: pointer; }
 .ag-continue:hover { background: var(--surface-3); }

@@ -1,58 +1,79 @@
-"""Eventos de la app, para los webhooks (vt/webhooks.py) y quien quiera escucharlos.
+"""App events, for the webhooks (vt/webhooks.py) and anyone who wants to listen to them.
 
     from . import events
-    events.emit("video.procesado", "ciencia", video="yt_…", title="…")
+    events.emit("video.processed", "science", video="yt_…", title="…")
 
-Cada evento lleva el id de su biblioteca (o None si es general: la cola, YouTube).
+Each event carries the id of its library (or None if it is general: the queue, YouTube).
 """
 
 import threading
 
-# nombre → descripción (la vista arma la lista de eventos para elegir a partir de esto)
+from . import i18n
+
+# name → description (the interface builds the list of events to choose from out of this)
 CATALOG = {
-    "video.agregado": "Videos agregados a una biblioteca",
-    "video.descargado": "Video descargado",
-    "video.procesado": "Video traducido y doblado",
-    "video.error": "Video con error",
-    "video.movido": "Videos movidos a otra biblioteca",
-    "video.eliminado": "Videos eliminados",
-    "coleccion.creada": "Colección o playlist creada",
-    "coleccion.cambio": "Colección cambiada (videos o nombre)",
-    "coleccion.eliminada": "Colección eliminada",
-    "biblioteca.creada": "Biblioteca creada",
-    "biblioteca.cambio": "Biblioteca cambiada (nombre, acceso)",
-    "biblioteca.eliminada": "Biblioteca eliminada",
-    "cola.cambio": "Cambios en la cola (resumen, cada pocos segundos)",
-    "cola.pausa": "Cola detenida (procesamiento y descargas) o reanudada",
-    "cola.terminada": "Cola terminada",
-    "descarga.progreso": "Avance de las descargas (cada pocos segundos)",
-    "exportacion.lista": "Exportación lista (para descargar, o ya en su carpeta: path)",
-    "exportacion.error": "Exportación con error",
-    "resumen.listo": "Resumen de un video listo (cuántos puntos y con qué modelo)",
-    "resumen.error": "No se pudo resumir un video",
-    "texto.listo": "Texto en pantalla de un video leído (cuántos elementos y cuántos se tradujeron)",
-    "glosario.cambio": "Glosario cambiado",
-    "comentario.cambio": "Comentarios de una frase",
-    "youtube.bloqueo": "YouTube pidió verificación (descargas en pausa)",
+    "video.added": "Videos added to a library",
+    "video.downloaded": "Video downloaded",
+    "video.processed": "Video translated and dubbed",
+    "video.error": "Video with an error",
+    "video.moved": "Videos moved to another library",
+    "video.deleted": "Videos deleted",
+    "collection.created": "Collection or playlist created",
+    "collection.changed": "Collection changed (videos or name)",
+    "collection.deleted": "Collection deleted",
+    "library.created": "Library created",
+    "library.changed": "Library changed (name, access)",
+    "library.deleted": "Library deleted",
+    "queue.changed": "Changes in the queue (summary, every few seconds)",
+    "queue.paused": "Queue stopped (processing and downloads) or resumed",
+    "queue.finished": "Queue finished",
+    "download.progress": "Download progress (every few seconds)",
+    "export.ready": "Export ready (to download, or already in its folder: path)",
+    "export.error": "Export with an error",
+    "summary.ready": "A video's summary is ready (how many points and with which model)",
+    "summary.error": "A video couldn't be summarized",
+    "screen_text.ready": "A video's on-screen text was read (how many items and how many were translated)",
+    "glossary.changed": "Glossary changed",
+    "comment.changed": "Comments on a sentence",
+    "youtube.blocked": "YouTube asked for verification (downloads paused)",
 }
-# los muy frecuentes se agrupan: se manda el último cada COALESCE_S segundos
-COALESCE = {"cola.cambio", "descarga.progreso"}
+# the very frequent ones are coalesced: the last one is sent every COALESCE_S seconds
+COALESCE = {"queue.changed", "download.progress"}
 COALESCE_S = 5
+
+# Webhooks created before 1.20 receive the names they were born with, so what is already connected doesn't break
+# (vt/webhooks.py · names)
+OLD_NAMES = {
+    "video.added": "video.agregado", "video.downloaded": "video.descargado", "video.processed": "video.procesado",
+    "video.moved": "video.movido", "video.deleted": "video.eliminado", "collection.created": "coleccion.creada",
+    "collection.changed": "coleccion.cambio", "collection.deleted": "coleccion.eliminada",
+    "library.created": "biblioteca.creada", "library.changed": "biblioteca.cambio",
+    "library.deleted": "biblioteca.eliminada", "queue.changed": "cola.cambio", "queue.paused": "cola.pausa",
+    "queue.finished": "cola.terminada", "download.progress": "descarga.progreso", "export.ready": "exportacion.lista",
+    "export.error": "exportacion.error", "summary.ready": "resumen.listo", "summary.error": "resumen.error",
+    "screen_text.ready": "texto.listo", "glossary.changed": "glosario.cambio", "comment.changed": "comentario.cambio",
+    "youtube.blocked": "youtube.bloqueo", "test": "prueba",  # language-guard: ok
+}
 
 _sinks: list = []
 _lock = threading.Lock()
 
 
+def catalog() -> dict[str, str]:
+    """The events with their description in the app's language."""
+    return {k: i18n.t(v) for k, v in CATALOG.items()}
+
+
 def subscribe(fn):
-    """fn(nombre, biblioteca, datos)"""
+    """fn(name, library, data)"""
     with _lock:
         _sinks.append(fn)
 
 
 def emit(event: str, vault: str | None = None, /, **data):
-    """Solo posicionales: así los datos pueden llevar cualquier clave (p. ej. name=…)."""
+    """Positional only: that way the data can carry any key (e.g. name=…)."""
     for fn in list(_sinks):
         try:
             fn(event, vault, data)
-        except Exception as e:  # un oyente que falla no corta a quien emite
-            print(f"[eventos] {event}: {e}", flush=True)
+        except Exception as e:  # a listener that fails doesn't cut off the emitter
+            print(f"[events] {event}: {e}", flush=True)

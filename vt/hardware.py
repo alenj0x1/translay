@@ -1,22 +1,22 @@
-"""Qué equipo tiene Translay para trabajar: GPU, VRAM, RAM y CPU.
+"""What hardware Translay has to work with: GPU, VRAM, RAM and CPU.
 
-Sin dependencias nuevas: en Windows usa la API del sistema (ctypes) y `nvidia-smi`
-(viene con el driver de NVIDIA); en Linux, /proc y los límites del contenedor
-(cgroups, p. ej. en Docker). Lo que el sistema le da a este proceso cuenta más
-que lo que tiene la máquina: afinidad de CPU, tope de memoria del contenedor o
-del Job Object de Windows.
+No new dependencies: on Windows it uses the system API (ctypes) and `nvidia-smi`
+(comes with the NVIDIA driver); on Linux, /proc and the container limits
+(cgroups, e.g. in Docker). What the system gives this process counts for more
+than what the machine has: CPU affinity, memory cap of the container or
+of the Windows Job Object.
 
-TRANSLAY_EMULATE (JSON) reemplaza lo detectado por el equipo de un lab
-(tools/lab), p. ej. {"vram_mb": 4096, "ram_mb": 8192, "threads": 6} o
-{"gpu": false}; así las recomendaciones se prueban como en ese equipo.
+TRANSLAY_EMULATE (JSON) replaces what is detected with the hardware of a lab
+(tools/lab), e.g. {"vram_mb": 4096, "ram_mb": 8192, "threads": 6} or
+{"gpu": false}; that way the recommendations are tested as on that machine.
 
-Memoria unificada (NVIDIA DGX Spark / GB10 y similares): la GPU no tiene VRAM
-propia, usa la RAM del sistema, y `nvidia-smi` informa la memoria como «[N/A]».
-Si además el modo de direccionamiento es ATS o HMM, la GPU se marca `unified` y
-su memoria es la RAM que este proceso puede usar. TRANSLAY_UNIFIED_MEMORY=1 o 0
-fuerza la detección en un sentido u otro.
+Unified memory (NVIDIA DGX Spark / GB10 and similar): the GPU has no VRAM of its
+own, it uses the system RAM, and `nvidia-smi` reports the memory as «[N/A]».
+If the addressing mode is also ATS or HMM, the GPU is marked `unified` and
+its memory is the RAM this process can use. TRANSLAY_UNIFIED_MEMORY=1 or 0
+forces the detection one way or the other.
 
-    python -m vt.hardware          # lo detectado, en JSON
+    python -m vt.hardware          # what was detected, as JSON
 """
 
 import ctypes
@@ -33,7 +33,7 @@ _cache: dict = {"t": 0.0, "gpu": None}
 
 # ------------------------------------------------------------------ GPU
 def _nvidia_smi() -> list[dict]:
-    """GPUs NVIDIA según el driver (nombre, memoria en MB, driver, capacidad de cómputo)."""
+    """NVIDIA GPUs according to the driver (name, memory in MB, driver, compute capability)."""
     exe = shutil.which("nvidia-smi")
     if not exe:
         return []
@@ -59,8 +59,8 @@ _modes: dict[int, str | None] = {}
 
 
 def _addressing_mode(index: int) -> str | None:
-    """Modo de direccionamiento de la GPU («ATS», «HMM» o «None»), consultado aparte: un driver
-    viejo que no conoce el campo no puede romper la consulta principal. No cambia: se pregunta una vez."""
+    """GPU addressing mode («ATS», «HMM» or «None»), queried separately: an old driver
+    that doesn't know the field must not break the main query. It doesn't change: asked once."""
     if index not in _modes:
         exe = shutil.which("nvidia-smi")
         mode = None
@@ -77,7 +77,7 @@ def _addressing_mode(index: int) -> str | None:
 
 
 def unified_memory(g: dict | None) -> bool:
-    """La GPU comparte la RAM del sistema (sin VRAM propia que informar)."""
+    """The GPU shares the system RAM (no VRAM of its own to report)."""
     if not g:
         return False
     forced = os.environ.get("TRANSLAY_UNIFIED_MEMORY", "").strip()
@@ -87,7 +87,7 @@ def unified_memory(g: dict | None) -> bool:
 
 
 def gpus(max_age: float = 5.0) -> list[dict]:
-    """Las GPUs (con caché corta: nvidia-smi tarda ~0.2 s)."""
+    """The GPUs (with a short cache: nvidia-smi takes ~0.2 s)."""
     if _cache["gpu"] is None or time.time() - _cache["t"] > max_age:
         _cache["gpu"] = _nvidia_smi()
         _cache["t"] = time.time()
@@ -95,27 +95,27 @@ def gpus(max_age: float = 5.0) -> list[dict]:
 
 
 def gpu_at_start(tries: int = 3, wait: float = 3.0, sleep=time.sleep) -> tuple[dict, str]:
-    """El equipo al arrancar, con la GPU confirmada: si el driver está ocupado (nvidia-smi tarda o falla, CUDA no
-    responde) la primera vez, se vuelve a preguntar antes de arrancar todo sin GPU y sin voz. Devuelve el equipo y,
-    si hay nvidia-smi pero ninguna GPU se pudo usar, por qué (para el registro)."""
+    """The hardware at startup, with the GPU confirmed: if the driver is busy (nvidia-smi is slow or fails, CUDA
+    doesn't respond) the first time, it asks again before starting everything without GPU and without voice. Returns
+    the hardware and, if there is nvidia-smi but no GPU could be used, why (for the log)."""
     why = ""
     for i in range(tries):
         hw = detect()
         if hw.get("gpu") and cuda_usable():
             return hw, ""
-        if not shutil.which("nvidia-smi"):  # sin driver NVIDIA: no hay nada que esperar
+        if not shutil.which("nvidia-smi"):  # without the NVIDIA driver: there is nothing to wait for
             return hw, ""
-        why = "nvidia-smi no respondió" if not hw.get("gpu") else "CUDA no está disponible"
+        why = "nvidia-smi did not answer" if not hw.get("gpu") else "CUDA is not available"
         if i < tries - 1:
             sleep(wait)
-            _cache["gpu"] = None  # la próxima vez se pregunta de nuevo
+            _cache["gpu"] = None  # asked again next time
     return hw, why
 
 
 def cuda_usable() -> bool:
-    """CTranslate2 puede usar CUDA (driver y bibliotecas presentes)."""
+    """CTranslate2 can use CUDA (driver and libraries present)."""
     try:
-        from . import gpu  # noqa: F401  (registra las DLL de CUDA en Windows)
+        from . import gpu  # noqa: F401  (registers the CUDA DLLs on Windows)
         gpu.enable_cuda_dlls()
         import ctranslate2
 
@@ -140,7 +140,7 @@ def _ram_windows() -> dict:
 
 
 def _job_limit_mb() -> int | None:
-    """Tope de memoria del Job Object de Windows en que corre este proceso (labs, límites)."""
+    """Memory cap of the Windows Job Object this process runs in (labs, limits)."""
     try:
         k32 = ctypes.windll.kernel32
 
@@ -160,7 +160,7 @@ def _job_limit_mb() -> int | None:
                         ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
         info = EXT()
-        # NULL = el job del proceso actual (JobObjectExtendedLimitInformation = 9)
+        # NULL = the job of the current process (JobObjectExtendedLimitInformation = 9)
         if not k32.QueryInformationJobObject(None, 9, ctypes.byref(info), ctypes.sizeof(info), None):
             return None
         flags = info.Basic.LimitFlags
@@ -234,10 +234,10 @@ def _cpu_name() -> str:
 
 
 def _usable_threads() -> int:
-    """Hilos que este proceso puede usar (afinidad de los labs y de los límites)."""
+    """Threads this process can use (affinity of the labs and of the limits)."""
     if hasattr(os, "sched_getaffinity"):
         return len(os.sched_getaffinity(0))
-    if sys.platform == "win32":  # (os.process_cpu_count no mira la afinidad en Windows)
+    if sys.platform == "win32":  # (os.process_cpu_count doesn't look at affinity on Windows)
         try:
             from ctypes import wintypes
 
@@ -265,9 +265,9 @@ def cpu() -> dict:
     return {"name": _cpu_name(), "threads": threads, "cores": cores or threads, "usable_threads": _usable_threads()}
 
 
-# ------------------------------------------------------------------ todo junto
+# ---------------------------------------------------------------- all together
 def detect() -> dict:
-    """El equipo como lo ve Translay. «gpu» es None si no hay GPU NVIDIA usable."""
+    """The hardware as Translay sees it. «gpu» is None if there is no usable NVIDIA GPU."""
     g = gpus()
     info = {
         "os": f"{platform.system()} {platform.release()}",
@@ -278,7 +278,7 @@ def detect() -> dict:
         "emulated": None,
     }
     if unified_memory(info["gpu"]):
-        # la memoria de la GPU es la RAM que este proceso puede usar (tope del contenedor incluido)
+        # the GPU memory is the RAM this process can use (container cap included)
         r = info["ram"]
         total = r.get("limit_mb") or r.get("total_mb")
         free = r.get("available_mb")
@@ -299,7 +299,7 @@ def detect() -> dict:
         if e.get("gpu") is False:
             info["gpu"] = None
         elif info["gpu"] and e.get("vram_mb"):
-            # la GPU del lab: su VRAM total; lo libre sale de nvidia-smi (el lastre ya ocupa el resto)
+            # the lab's GPU: its total VRAM; what is free comes from nvidia-smi (the ballast already takes up the rest)
             info["gpu"] = dict(info["gpu"], name=e.get("gpu_name", info["gpu"]["name"]), vram_total_mb=int(e["vram_mb"]))
         if e.get("ram_mb"):
             info["ram"] = dict(info["ram"], total_mb=int(e["ram_mb"]), limit_mb=int(e["ram_mb"]))

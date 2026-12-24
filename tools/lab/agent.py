@@ -1,22 +1,22 @@
-"""Laboratorio del agente (vt/agent.py + vt/llm.py): qué modelo y qué motor para cada equipo.
+"""Agent lab (vt/agent.py + vt/llm.py): which model and which engine for each computer.
 
-  python tools/lab/agent.py --profile gpu-vulkan                       todos los modelos, todas las preguntas
+  python tools/lab/agent.py --profile gpu-vulkan                       all the models, all the questions
   python tools/lab/agent.py --profile cpu-4t --models qwen3-1.7b lfm2.5-1.2b
-  python tools/lab/agent.py --report                                   tabla con lo medido
+  python tools/lab/agent.py --report                                   table of what has been measured
 
-Perfiles (simulan equipos en este, con los mismos binarios que la app):
-  cpu-4t      solo CPU, 4 hilos: una laptop modesta; el video por fragmentos (2.500 tokens)
-  cpu-6t      solo CPU, 6 hilos: un escritorio sin GPU; fragmentos (5.000 tokens)
-  igpu        gráfica integrada (Intel UHD 730) por Vulkan; el video entero hasta 10.000 tokens
-  gpu-vulkan  NVIDIA por Vulkan (el build liviano, 38 MB); entero hasta 24.000 tokens
-  gpu-cuda    NVIDIA por CUDA (700 MB): ¿vale la pena frente a Vulkan?
+Profiles (they simulate computers on this one, with the same binaries as the app):
+  cpu-4t      CPU only, 4 threads: a modest laptop; the video in fragments (2,500 tokens)
+  cpu-6t      CPU only, 6 threads: a desktop without a GPU; fragments (5,000 tokens)
+  igpu        integrated graphics (Intel UHD 730) through Vulkan; the whole video up to 10,000 tokens
+  gpu-vulkan  NVIDIA through Vulkan (the light build, 38 MB); whole up to 24,000 tokens
+  gpu-cuda    NVIDIA through CUDA (700 MB): is it worth it compared with Vulkan?
 
-Preguntas: tools/lab/agent_questions.json (con el momento que debe citar y palabras clave; las «trampa»
-preguntan algo que el video no dice). Material: data/labs/agent/videos/ (tools/lab/agent_fixtures.py).
+Questions: tools/lab/agent_questions.json (with the moment it must cite and keywords; the «trap» ones ask about
+something the video does not say). Material: data/labs/agent/videos/ (tools/lab/agent_fixtures.py).
 
-Por respuesta: tiempo hasta la primera palabra (ttft), tokens del prompt y cuántos venían de la caché,
-velocidad de generación, RAM máxima del servidor, y calidad: claves (0–1), cita del momento correcto,
-español, honestidad en las trampas. Resultados en data/labs/agent/out/<perfil>.jsonl.
+Per answer: time to the first word (ttft), prompt tokens and how many came from the cache, generation speed, the
+server's peak RAM, and quality: keywords (0–1), citation of the right moment, Spanish, honesty on the traps.
+Results in data/labs/agent/out/<profile>.jsonl.
 """
 
 import argparse
@@ -72,7 +72,7 @@ def grade(q: dict, text: str) -> dict:
     low = text.lower()
     groups = q.get("keys", [])
 
-    def hit(k: str) -> bool:  # las claves cortas («no», «py», «p») como palabra entera
+    def hit(k: str) -> bool:  # short keywords («no», «py», «p») as a whole word
         k = k.lower().strip()
         return bool(re.search(rf"(?<![\w]){re.escape(k)}(?![\w])", low)) if len(k) <= 3 else k in low
     keys = sum(any(hit(k) for k in g) for g in groups) / len(groups) if groups else 1.0
@@ -92,8 +92,8 @@ _THINK = re.compile(r"<think>.*?</think>\s*", re.S)
 
 
 def gpu_busy() -> int:
-    """% de uso de la NVIDIA ahora (otra carga en la GPU arruina la medición: la primera tanda midió
-    200 tokens/s en vez de 5.200 porque Whisper transcribía al mismo tiempo)."""
+    """NVIDIA usage % right now (other load on the GPU ruins the measurement: the first batch measured
+    200 tokens/s instead of 5,200 because Whisper was transcribing at the same time)."""
     import subprocess
 
     try:
@@ -118,12 +118,12 @@ def vram_used() -> int:
 def run(profile: str, models: list[str], only_videos: list[str] | None = None, max_tokens: int = 350):
     p = PROFILES[profile]
     if p["ngl"] and p.get("device") != "Vulkan1":
-        for _ in range(12):  # hasta un minuto esperando que la GPU se libere
+        for _ in range(12):  # wait up to a minute for the GPU to be free
             if gpu_busy() < 20:
                 break
             time.sleep(5)
         else:
-            raise SystemExit("la GPU está ocupada por otro programa: la medición no sería válida")
+            raise SystemExit("the GPU is busy with another program: the measurement would not be valid")
     exe = llm.ensure(p["build"], LAB)
     qs = json.loads(QUESTIONS.read_text(encoding="utf-8"))
     vids = sorted({q["video"] for q in qs if (VIDEOS / f"{q['video']}.json").exists()})
@@ -136,7 +136,7 @@ def run(profile: str, models: list[str], only_videos: list[str] | None = None, m
         try:
             path = llm.model_file(key)
         except Exception as e:  # noqa: BLE001
-            print(f"{key}: no se pudo bajar ({e})", flush=True)
+            print(f"{key}: could not download ({e})", flush=True)
             continue
         srv = llm.Server(exe, path, ctx=p["ctx"], threads=p.get("threads", 0), gpu_layers=p["ngl"],
                          device=p.get("device"), log=OUT / f"{profile}-{key}.log")
@@ -144,17 +144,17 @@ def run(profile: str, models: list[str], only_videos: list[str] | None = None, m
         try:
             srv.start()
         except Exception as e:  # noqa: BLE001
-            print(f"{key}: no cargó ({e})", flush=True)
+            print(f"{key}: did not load ({e})", flush=True)
             out.write(json.dumps({"profile": profile, "model": key, "error": str(e)}) + "\n")
             continue
-        # calentamiento: Vulkan compila sus shaders la primera vez (no es parte de lo que se mide)
+        # warm-up: Vulkan compiles its shaders the first time (not part of what is measured)
         warm = time.perf_counter()
         try:
             srv.chat([{"role": "user", "content": "Hola"}], max_tokens=4, chat_template_kwargs={"enable_thinking": False})
         except Exception:  # noqa: BLE001
             pass
         vram = max(0, vram_used() - vram0) if p["ngl"] and p.get("device") != "Vulkan1" else 0
-        print(f"== {profile} · {m.name}: cargó en {srv.load_s:.1f} s, calentó en {time.perf_counter() - warm:.1f} s"
+        print(f"== {profile} · {m.name}: loaded in {srv.load_s:.1f} s, warmed up in {time.perf_counter() - warm:.1f} s"
               + (f", VRAM {vram} MB" if vram else ""), flush=True)
         try:
             for v in vids:
@@ -184,7 +184,7 @@ def run(profile: str, models: list[str], only_videos: list[str] | None = None, m
 def report():
     import statistics as st
 
-    regrade()  # con las citas propias de la app (vt/agent.cite), que es lo que ve la persona
+    regrade()  # with the app's own citations (vt/agent.cite), which is what the person sees
     rows = []
     for f in sorted(OUT.glob("*.jsonl")):
         rows += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
@@ -192,8 +192,8 @@ def report():
     by: dict = {}
     for r in rows:
         by.setdefault((r["profile"], r["model"]), []).append(r)
-    print(f"{'perfil':11} {'modelo':16} {'n':>3} {'calidad':>7} {'cita':>5} {'trampas':>7} {'ttft p50':>8} {'ttft p95':>8} "
-          f"{'gen t/s':>7} {'RAM pico':>8}")
+    print(f"{'profile':11} {'model':16} {'n':>3} {'quality':>7} {'cite':>5} {'traps':>7} {'ttft p50':>8} {'ttft p95':>8} "
+          f"{'gen t/s':>7} {'peak RAM':>8}")
     for (p, m), rs in sorted(by.items(), key=lambda kv: (kv[0][0], -st.mean(r["score"] for r in kv[1]))):
         tt = sorted(r["ttft_s"] or r["total_s"] for r in rs)
         traps = [r for r in rs if r["stamp_ok"] is None and r["keys"] is not None]
@@ -219,7 +219,7 @@ def main():
 
 
 def regrade(files: list[Path] | None = None):
-    """Vuelve a calificar las respuestas guardadas: tal cual y con las citas propias (vt/agent.cite)."""
+    """Re-scores the saved answers: as they are and with the app's own citations (vt/agent.cite)."""
     qs = {(q["video"], q["q"]): q for q in json.loads(QUESTIONS.read_text(encoding="utf-8"))}
     vids: dict = {}
     for f in files or sorted(OUT.glob("*.jsonl")):

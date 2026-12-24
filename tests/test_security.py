@@ -1,4 +1,4 @@
-"""Arreglos de la revisión de seguridad: lo que un pedido malicioso o un corte no debe lograr.
+"""Fixes from the security review: what a malicious request or a cut must not achieve.
 
     python -m pytest tests/test_security.py
 """
@@ -25,13 +25,13 @@ def test_json_keeps_a_backup_and_survives_a_broken_file():
         write_json(f, {"v": 1})
         write_json(f, {"v": 2})
         assert read_json(f) == {"v": 2}
-        f.write_text("{roto", encoding="utf-8")  # un corte a mitad de algo que no pasó por write_json
-        assert read_json(f) == {"v": 1}  # la copia anterior
+        f.write_text("{roto", encoding="utf-8")  # a cut in the middle of something that didn't go through write_json
+        assert read_json(f) == {"v": 1}  # the previous copy
         assert not list(Path(d).glob("*.tmp"))
 
 
 def test_login_always_issues_a_new_token():
-    """Un token plantado antes de entrar (fijación de sesión) no queda con permisos."""
+    """A token planted before signing in (session fixation) isn't left with permissions."""
     with tempfile.TemporaryDirectory() as d:
         vs = Vaults(Path(d) / "data")
         auth = Auth(Path(d) / "auth.json", vs)
@@ -87,7 +87,7 @@ def test_websocket_rejects_bad_frames():
     run = lambda data: asyncio.run(recv(data))  # noqa: E731
     assert run(_frame(0x1, b"hola")) == "hola"
     assert run(_frame(0x1, b"ho", fin=False) + _frame(0x0, b"la")) == "hola"
-    assert run(_frame(0x1, b"hola", masked=False)) is None  # sin máscara
-    assert run(_frame(0x0, b"suelta")) is None  # continuación sin mensaje
-    assert run(_frame(0x9, b"x" * 200)) is None  # control demasiado largo
-    assert run(_frame(0x3, b"?")) is None  # código desconocido
+    assert run(_frame(0x1, b"hola", masked=False)) is None  # no mask
+    assert run(_frame(0x0, b"suelta")) is None  # continuation without a message
+    assert run(_frame(0x9, b"x" * 200)) is None  # control too long
+    assert run(_frame(0x3, b"?")) is None  # unknown code

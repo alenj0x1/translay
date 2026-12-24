@@ -1,4 +1,4 @@
-"""Papelera (vt/trash.py): nada se borra al momento; todo vuelve como estaba.
+"""Trash (vt/trash.py): nothing is deleted right away; everything comes back as it was.
 
     python -m pytest tests/test_trash.py
 """
@@ -16,7 +16,7 @@ from vt.vaults import Vaults  # noqa: E402
 
 
 def _video(vault, vid):
-    """Un video con sus archivos: transcripción, voces, audio doblado y descarga."""
+    """A video with its files: transcript, voices, dubbed audio and download."""
     vault.library.data["videos"][vid] = {"id": vid, "title": f"Video {vid}", "source": "youtube", "added": 1}
     r = vault.root
     (r / "transcripts").mkdir(exist_ok=True)
@@ -39,15 +39,15 @@ def test_videos_and_clear_go_to_trash_and_come_back():
         v.library.save()
         tr = Trash(v.root)
 
-        # vaciar: los archivos se mueven (no se borran) y la biblioteca queda vacía
+        # emptying: the files are moved (not deleted) and the library is left empty
         e = tr.videos(v, list(v.library.data["videos"]), cleared=True)
         v.library.clear()
-        assert e["kind"] == "biblioteca-vaciada" and e["count"] == 2
+        assert e["kind"] == "library-cleared" and e["count"] == 2
         assert not (v.root / "youtube" / "aaaaaaaaaaa.m4a").exists()
         assert v.library.data == {"videos": {}, "collections": []}
         assert [x["id"] for x in tr.entries()] == [e["id"]]
 
-        # restaurar: videos, colecciones con sus videos y archivos, como estaban
+        # restoring: videos, collections with their videos and files, as they were
         back = tr.restore_videos(v, e["id"])
         assert sorted(back) == ["yt_aaaaaaaaaaa", "yt_bbbbbbbbbbb"]
         assert (v.root / "youtube" / "aaaaaaaaaaa.m4a").read_bytes() == b"m4a"
@@ -56,7 +56,7 @@ def test_videos_and_clear_go_to_trash_and_come_back():
         assert v.library.data["collections"][0]["items"] == ["yt_aaaaaaaaaaa"]
         assert tr.entries() == []
 
-        # borrar un video: vuelve también a la colección en que estaba
+        # deleting a video: it also returns to the collection it was in
         e = tr.videos(v, ["yt_aaaaaaaaaaa"])
         v.library.remove_many(["yt_aaaaaaaaaaa"])
         assert v.library.data["collections"][0]["items"] == []
@@ -75,7 +75,7 @@ def test_deleted_vault_is_restorable():
         assert vs.get(v.id) is None and not (root / "library.json").exists()
         main_trash = Trash(vs.main.root, main=True)
         (entry,) = main_trash.entries()
-        assert entry["kind"] == "biblioteca" and entry["count"] == 1
+        assert entry["kind"] == "library" and entry["count"] == 1
         e = main_trash.restore_vault_files(entry["id"])
         back = vs.open_folder(e["root"])
         assert back.name == "Ciencia" and "yt_ccccccccccc" in back.library.data["videos"]
@@ -96,12 +96,12 @@ def test_purge_old_and_all():
         assert tr.purge(older_than_days=30) == 1 and tr.entries() == []
         _video(v, "yt_eeeeeeeeeee")
         tr.videos(v, ["yt_eeeeeeeeeee"])
-        assert tr.purge() == 0 and tr.purge(tid="") == 0 and len(tr.entries()) == 1  # sin decir qué, nada
+        assert tr.purge() == 0 and tr.purge(tid="") == 0 and len(tr.entries()) == 1  # without saying what, nothing
         assert tr.purge(everything=True) == 1 and tr.entries() == []
 
 
 def test_restore_never_overwrites_a_new_copy():
-    """Si el video se volvió a importar, restaurar no lo pisa y la entrada queda (hallazgo de la revisión)."""
+    """If the video was imported again, restoring doesn't overwrite it and the entry stays (review finding)."""
     with tempfile.TemporaryDirectory() as d:
         vs = Vaults(Path(d) / "data")
         v = vs.create("Uno")
@@ -109,17 +109,17 @@ def test_restore_never_overwrites_a_new_copy():
         tr = Trash(v.root)
         e = tr.videos(v, ["yt_fffffffffff"])
         v.library.remove_many(["yt_fffffffffff"])
-        _video(v, "yt_fffffffffff")  # importado de nuevo
+        _video(v, "yt_fffffffffff")  # imported again
         try:
             tr.restore_videos(v, e["id"], vs)
             raise AssertionError("debió avisar")
         except ValueError:
             pass
-        assert [x["id"] for x in tr.entries()] == [e["id"]]  # la copia vieja sigue en la papelera
+        assert [x["id"] for x in tr.entries()] == [e["id"]]  # the old copy is still in the trash
 
 
 def test_restored_vault_does_not_clobber_a_new_one():
-    """Eliminar «Ciencia», crear otra «Ciencia» y restaurar la vieja: las dos sobreviven."""
+    """Delete «Ciencia», create another «Ciencia» and restore the old one: both survive."""
     with tempfile.TemporaryDirectory() as d:
         vs = Vaults(Path(d) / "data")
         old = vs.create("Ciencia")
@@ -127,7 +127,7 @@ def test_restored_vault_does_not_clobber_a_new_one():
         old.library.save()
         vs.remove(old.id, delete_files=True)
         new = vs.create("Ciencia", str(old.root))
-        assert new.id != old.id  # una clave de API de la vieja no abre la nueva
+        assert new.id != old.id  # an API key of the old one doesn't open the new one
         _video(new, "yt_hhhhhhhhhhh")
         new.library.save()
         (entry,) = Trash(vs.main.root, main=True).entries()

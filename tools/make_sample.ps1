@@ -1,8 +1,7 @@
-# Genera un video de prueba con voz sintética en inglés sobre un fondo con reloj.
+# Makes a test video with synthetic English speech over a background with a clock.
 #   powershell -File tools/make_sample.ps1                          → samples/demo.mp4
 #   powershell -File tools/make_sample.ps1 -Script tools/samples/dialogue.txt -Out samples/dialogue.mp4
-# Guion: una línea por intervención "Voz|texto" (Voz = parte del nombre, p. ej. Zira, George);
-# las líneas vacías agregan una pausa.
+# Script: one line per turn, "Voice|text" (Voice = part of its name, e.g. Zira, George); empty lines add a pause.
 param(
   [string]$Script = "$PSScriptRoot\samples\demo.txt",
   [string]$Out = "$PSScriptRoot\..\samples\demo.mp4"

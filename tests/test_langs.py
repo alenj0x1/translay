@@ -1,4 +1,4 @@
-"""Idiomas: registro, traductor por idioma, reglas de texto, detección y «solo transcribir»."""
+"""Languages: registry, per-language translator, text rules, detection and "transcribe only"."""
 
 import json
 import sys
@@ -30,10 +30,10 @@ def test_routes_per_language():
     assert route("en") == "opus-big" and route("en", "base") == "opus-base"
     assert route("pt") == "opus-itc" and supports("opus-itc", "pt", "es")
     assert not supports("opus-big", "pt", "es")
-    # sin ruta medida en el lab: el de respaldo, aunque otro modelo lo soporte
+    # no route measured in the lab: the fallback one, even if another model supports it
     assert route("fr") == FALLBACK and route("de") == FALLBACK and supports(FALLBACK, "de", "es")
     t = Translators("big", force="opus-base")
-    assert t.name_for("en") == "opus-base" and t.name_for("pt") == "opus-itc"  # el forzado solo donde traduce
+    assert t.name_for("en") == "opus-base" and t.name_for("pt") == "opus-itc"  # the forced one only where it translates
     assert Translators(force="none").name_for("pt") == "none"
 
 
@@ -43,7 +43,7 @@ def test_portuguese_text_rules():
     assert preedit("Hoje eu vou mostrar pra vocês.", "pt") == "Hoje eu vou mostrar para vocês."
     assert preedit("Custou os olhos da cara, mas valeu muito a pena.", "pt") == "Custou muito caro, mas valeu muito a pena."
     assert preedit("Valeu, galera!", "pt") == "Obrigado, pessoal!"
-    assert preedit("Let's call it a day.", "pt") == "Let's call it a day."  # las reglas inglesas no se cruzan
+    assert preedit("Let's call it a day.", "pt") == "Let's call it a day."  # the English rules don't cross over
     assert split_sentences("O Sr. Silva chegou. Ele saiu.", "pt") == ["O Sr. Silva chegou.", "Ele saiu."]
     assert split_sentences("Chegou. Às vezes não.", "pt") == ["Chegou.", "Às vezes não."]
     assert polish("Hoy os voy a enseñar el vídeo") == "Hoy les voy a enseñar el video"
@@ -57,7 +57,7 @@ def test_italian():
         "Il Sig. Rossi è arrivato.", "Il Dott. Bianchi no."]
     assert preedit("Costa un occhio della testa, ma ne vale la pena.", "it") == "Costa moltissimo, ma ne vale la pena."
     assert split_sentences("È arrivato. È andato via.", "it") == ["È arrivato.", "È andato via."]
-    # créditos de subtítulos que Whisper inventa sobre silencio, normalizados como en el streaming
+    # subtitle credits that Whisper invents over silence, normalized as in streaming
     from vt.streaming import HALLUCINATIONS, _norm
     for said in ("Sottotitoli creati dalla comunità Amara.org", "Sottotitoli a cura di QTSS",
                  "Sottotitoli e revisione a cura di QTSS"):
@@ -67,25 +67,25 @@ def test_italian():
 
 def test_japanese_text_rules():
     assert langs.is_source("ja") and langs.name("ja") == "japonés" and langs.name("ja", "en") == "Japanese"
-    # sin espacios ni mayúsculas: se corta tras 。！？, con la comilla de cierre, sin cortar una cita que sigue
+    # no spaces or capitals: it splits after 。！？, with the closing quote, without splitting a quote that goes on
     assert split_sentences("こんにちは。今日はサーバーを設定します！準備はいいですか？はい", "ja") == [
         "こんにちは。", "今日はサーバーを設定します！", "準備はいいですか？", "はい"]
     assert split_sentences("彼は「すごい！」と言った。次に行きます。", "ja") == ["彼は「すごい！」と言った。", "次に行きます。"]
     assert split_sentences("「本当？」「うん。」それでいい。", "ja") == ["「本当？」", "「うん。」", "それでいい。"]
     assert split_sentences("バージョン3.5です。", "ja") == ["バージョン3.5です。"]
-    # la traducción conserva su punto cuando el original japonés termina en 。
+    # the translation keeps its period when the Japanese original ends in 。
     assert match_shape("今日はサーバーを設定します。", "Hoy configuro el servidor.") == "Hoy configuro el servidor."
     assert match_shape("「すごい！」", "¡Increíble!") == "¡Increíble!"
-    # un fragmento (sin 。) no lo lleva; uno que termina en 、 sigue con coma
+    # a fragment (without 。) doesn't get one; one ending in 、 continues with a comma
     assert match_shape("今日はサーバーを", "Hoy el servidor.") == "Hoy el servidor"
     assert match_shape("まず、", "Primero.") == "Primero,"
-    # sin mayúsculas en el original: la de la traducción no se toca
+    # no capitals in the original: the translation's aren't touched
     assert match_shape("iPhoneは高いです。", "El iPhone es caro.") == "El iPhone es caro."
 
 
 def test_korean_text_rules():
     assert langs.is_source("ko") and langs.name("ko") == "coreano" and langs.name("ko", "pt") == "coreano"
-    # el hangul no tiene mayúsculas: basta el punto y el espacio
+    # hangul has no capitals: the period and the space are enough
     assert split_sentences("안녕하세요. 오늘은 서버를 설정합니다! 준비됐나요? 네", "ko") == [
         "안녕하세요.", "오늘은 서버를 설정합니다!", "준비됐나요?", "네"]
     assert split_sentences("Mr. Kim이 왔어요. 버전 3.5예요.", "ko") == ["Mr. Kim이 왔어요.", "버전 3.5예요."]
@@ -99,21 +99,21 @@ def test_japanese_and_korean_routes_download_on_demand():
     for src in ("ja", "ko"):
         for tgt in ("es", "pt", "en"):
             assert route(src, tgt=tgt) == "madlad-3b" and route(src, "base", tgt=tgt) == "madlad-3b"
-    # MADLAD (~3 GB) no se baja con el perfil, sino con el primer video en japonés o coreano
+    # MADLAD (~3 GB) isn't downloaded with the profile, but with the first video in Japanese or Korean
     madlad = MODELS["madlad-3b"][1]
-    for profile in ("calidad", "ligero", "texto"):
+    for profile in ("quality", "light", "subtitles"):
         assert madlad not in modelset.repos(profile) and modelset.on_demand(profile) == [madlad]
 
 
 def test_summary_counts_japanese_without_spaces():
     from vt.summarize import words
-    assert words("one two three four five") == 7  # inglés: como antes
-    assert words("今日はサーバーを設定します。") == 14  # sin espacios: un token por carácter (y el 。), no «1 palabra»
+    assert words("one two three four five") == 7  # English: as before
+    assert words("今日はサーバーを設定します。") == 14  # no spaces: one token per character (and the 。), not "1 word"
     assert words("오늘은 서버를 설정합니다") == 11
 
 
 def test_cased_languages_keep_their_rules():
-    """Las reglas de japonés y coreano no cambian las de inglés, español y portugués."""
+    """The Japanese and Korean rules don't change the English, Spanish and Portuguese ones."""
     assert split_sentences("Hello there. how are you? Fine.", "en") == ["Hello there. how are you?", "Fine."]
     assert split_sentences("Hola. ¿Cómo están? Bien.", "es") == ["Hola.", "¿Cómo están?", "Bien."]
     assert split_sentences("O Sr. Silva chegou. ele saiu.", "pt") == ["O Sr. Silva chegou. ele saiu."]
@@ -123,7 +123,7 @@ def test_cased_languages_keep_their_rules():
 
 
 class ScriptASR:
-    """Devuelve las palabras de un guion (inicio, fin, texto) cuyo audio ya está en el búfer."""
+    """Returns the words of a script (start, end, text) whose audio is already in the buffer."""
 
     def __init__(self, script):
         self.script, self.st = script, None
@@ -143,20 +143,20 @@ def _segments(lang, script, speech_s):
 
 
 def test_streaming_japanese_pause_closes_with_its_period():
-    # faster-whisper parte el japonés en trozos de caracteres, sin espacios
+    # faster-whisper splits Japanese into chunks of characters, without spaces
     pieces = ["今日", "は", "サーバー", "を", "設定", "します"]
     script = [(0.2 + 0.3 * i, 0.45 + 0.3 * i, w) for i, w in enumerate(pieces)]
-    assert _segments("ja", script, 2.1) == ["今日はサーバーを設定します。"]  # 。, no «.»
+    assert _segments("ja", script, 2.1) == ["今日はサーバーを設定します。"]  # 。, not "."
     done = script[:-1] + [(script[-1][0], script[-1][1], "します。")]
-    assert _segments("ja", done, 2.1) == ["今日はサーバーを設定します。"]  # ya cerrada: sin otro punto
-    # seis trozos y menos de 5 caracteres: no es una oración (como «3 palabras» en inglés)
+    assert _segments("ja", done, 2.1) == ["今日はサーバーを設定します。"]  # already closed: no other period
+    # six chunks and fewer than 5 characters: it isn't a sentence (like "3 words" in English)
     short = [(0.2, 0.4, "は"), (0.4, 0.6, "い"), (0.6, 0.8, "、"), (0.8, 1.0, "そう")]
     assert _segments("ja", short, 1.1) == ["はい、そう"]
 
 
 def test_japanese_and_korean_hallucinations_are_dropped():
-    """Lo que Whisper escribió sobre audio sin voz (tools/lab/langs_silence.py), con la clave como en
-    el streaming: el japonés llega en trozos y se une sin espacios."""
+    """What Whisper wrote over audio without voice (tools/lab/langs_silence.py), with the key as in
+    streaming: Japanese arrives in chunks and is joined without spaces."""
     from vt.streaming import HALLUCINATIONS
 
     def emitted(lang, pieces, prob):
@@ -167,14 +167,14 @@ def test_japanese_and_korean_hallucinations_are_dropped():
 
     ja = ["ご", "視聴", "ありがとう", "ございました", "。"]
     assert emitted("ja", ja, 0.6) == []
-    assert emitted("ja", ja, 0.95) == ["ご視聴ありがとうございました。"]  # dicho con seguridad: se queda
+    assert emitted("ja", ja, 0.95) == ["ご視聴ありがとうございました。"]  # said with confidence: it stays
     assert emitted("ko", [" 다음", " 영상에서", " 만나요."], 0.6) == []
     assert "시청해 주셔서 감사합니다" in HALLUCINATIONS["ko"] and "ご視聴ありがとうございました" in HALLUCINATIONS["ja"]
-    # créditos con variantes y bucles (escrito sobre la música de un video de TWICE)
+    # credits with variants and loops (written over the music of a TWICE video)
     loop = [" 한글자막", " 제공", " 및", " 자막", " 제공", " 및", " 자막", " 제공", " 및"]
     assert emitted("ko", loop, 0.6) == []
     assert emitted("ko", [" 한글자막", " 제공:", " 누군가"], 0.6) == []
-    assert emitted("en", [" I", " said", " no,", " no,", " no"], 0.6) != []  # una palabra repetida es habla
+    assert emitted("en", [" I", " said", " no,", " no,", " no"], 0.6) != []  # a repeated word is speech
     assert emitted("ko", [" 안녕하세요,", " 여러분들."], 0.6) != []
 
 
@@ -183,11 +183,11 @@ def test_streaming_korean_and_english_pause_close_with_a_dot():
     assert _segments("ko", ko, 1.8) == ["오늘은 서버를 설정합니다."]
     en = [(0.2, 0.6, " hello"), (0.7, 1.1, " my"), (1.2, 1.7, " friend")]
     assert _segments("en", en, 1.8) == ["Hello my friend."]
-    assert _segments("en", en[:2], 1.2) == ["Hello my"]  # dos palabras: sin punto, como antes
+    assert _segments("en", en[:2], 1.2) == ["Hello my"]  # two words: no period, as before
 
 
 class LangASR:
-    """Detecta `lang` y transcribe una palabra por segundo de voz."""
+    """Detects `lang` and transcribes one word per second of voice."""
 
     def __init__(self, lang="pt", prob=0.98):
         self.lang, self.prob, self.detects = lang, prob, 0
@@ -197,7 +197,7 @@ class LangASR:
         return self.lang, self.prob
 
     def transcribe(self, audio, prompt=None, language=None):
-        assert language == self.lang  # una vez detectado, se reconoce en ese idioma
+        assert language == self.lang  # once detected, it is recognized in that language
         n = int(len(audio) / SR)
         return [Word(i + 0.1, i + 0.6, " olá." if i == n - 1 else " olá", 0.99) for i in range(n)]
 
@@ -223,29 +223,30 @@ def test_streaming_detects_language_first():
     det = [e for e in ev if isinstance(e, Detected)]
     assert len(det) == 1 and det[0].lang == "pt" and st.language == "pt" and asr.detects == 1
     first_seg = next(i for i, e in enumerate(ev) if isinstance(e, Segment))
-    assert ev.index(det[0]) < first_seg  # el idioma llega antes que la primera frase
+    assert ev.index(det[0]) < first_seg  # the language arrives before the first sentence
 
 
 def test_streaming_waits_for_confidence():
     asr = LangASR("pt", prob=0.6)
     st = StreamingTranscriber(asr, language="")
     run(st, np.concatenate([tone(4), np.zeros(SR, np.float32)]))
-    assert asr.detects > 1 and st.language == "pt"  # con poca confianza esperó más voz; al final decidió
+    assert asr.detects > 1 and st.language == "pt"  # with low confidence it waited for more voice; in the end it decided
 
 
 def test_streaming_never_guesses_a_doubtful_language():
-    """Ruido o una sala de espera: Whisper dice «inglés» con poca confianza. En vivo no se decide
-    (todo se reconocería traducido): ni el tramo queda cubierto; lo decide la cola con el archivo."""
+    """Noise or a waiting room: Whisper says "English" with low confidence. Live, nothing is decided
+    (everything would be recognized already translated): not even the stretch is left covered; the queue decides it
+    with the file."""
     asr = LangASR("en", prob=0.3)
     st = StreamingTranscriber(asr, language="")
-    speech = np.concatenate([np.concatenate([tone(1.5), np.zeros(SR // 4, np.float32)]) for _ in range(23)])  # ~40 s de «voz»
+    speech = np.concatenate([np.concatenate([tone(1.5), np.zeros(SR // 4, np.float32)]) for _ in range(23)])  # ~40 s of "voice"
     ev = run(st, np.concatenate([speech, np.zeros(SR, np.float32)]))
     assert st.language == "" and not [e for e in ev if isinstance(e, Detected)]
-    assert st.final_t <= st.start_t and st.duration < 30  # el búfer no crece sin fin
+    assert st.final_t <= st.start_t and st.duration < 30  # the buffer doesn't grow endlessly
 
 
 def test_queue_confirms_a_live_detection(tmp_path):
-    """Lo detectado en vivo se confirma con el archivo completo; si era otro idioma se rehace."""
+    """What was detected live is confirmed with the complete file; if it was another language it is redone."""
     from vt.streaming import speech_samples, vote_language
 
     tr = Store(tmp_path).open("cap_aaaaaaaaaaaa")
@@ -254,12 +255,12 @@ def test_queue_confirms_a_live_detection(tmp_path):
     assert tr.redetect("es") and tr.lang == "es" and not tr.segments and not tr.covered and not tr.lang_unconfirmed
     ok = Store(tmp_path).open("cap_bbbbbbbbbbbb")
     ok.set_detected("en", own="es", live=True, prob=0.9)
-    assert not ok.redetect("en") and not ok.lang_unconfirmed  # confirmado: no se vuelve a revisar
+    assert not ok.redetect("en") and not ok.lang_unconfirmed  # confirmed: it isn't checked again
     chosen = Store(tmp_path).open("cap_cccccccccccc")
     chosen.set_detected("en", own="es", live=True, prob=0.6)
     chosen.set_lang("pt")
-    assert not chosen.lang_unconfirmed  # lo eligió la persona
-    # votación: el inicio (música) dice inglés, el resto español
+    assert not chosen.lang_unconfirmed  # the person chose it
+    # voting: the start (music) says English, the rest Spanish
     assert vote_language([{"en": 0.5, "es": 0.3}, {"es": 0.95}, {"es": 0.9, "en": 0.05}])[0] == "es"
     assert len(speech_samples(np.concatenate([tone(60), tone(60), tone(60)]))) == 3
 
@@ -270,24 +271,24 @@ def test_mode_and_detection(tmp_path):
     assert tr.set_detected("pt", own="es") and tr.lang == "pt" and tr.translates and not tr.detecting
     tr.add_segment(0, 1, "Olá a todos", "Hola a todos", "opus-itc")
     assert tr.set_mode("transcribe") and tr.transcribe_only
-    assert tr.segments[0]["translation"] == "Hola a todos"  # cambiar de modo no borra nada
+    assert tr.segments[0]["translation"] == "Hola a todos"  # changing mode deletes nothing
     assert tr.stale("opus-itc") == []
     tr.set_mode("translate")
     tr.add_segment(2, 3, "Tchau", None, None)
     assert [s["text"] for s in tr.stale("opus-itc")] == ["Tchau"]
 
     own = Store(tmp_path).open("yt_bbbbbbbbbbb")
-    own.set_detected("pt", own="pt")  # el idioma propio: solo se transcribe
+    own.set_detected("pt", own="pt")  # one's own language: only transcribed
     assert own.mode == "transcribe" and own.transcribe_only
     other = Store(tmp_path).open("yt_ccccccccccc")
     other.set_mode("translate")
-    other.set_detected("pt", own="pt")  # la persona eligió traducir: se respeta
+    other.set_detected("pt", own="pt")  # the person chose to translate: respected
     assert other.translates
 
     unknown = Store(tmp_path).open("yt_ddddddddddd")
-    unknown.set_detected("zh", own="es")  # un idioma que aún no se traduce: solo se transcribe
+    unknown.set_detected("zh", own="es")  # a language that isn't translated yet: only transcribed
     assert unknown.lang == "zh" and unknown.transcribe_only
-    assert not unknown.set_lang("zh")  # a mano solo se eligen los del registro
+    assert not unknown.set_lang("zh")  # by hand only those in the registry can be chosen
 
 
 def test_legacy_transcripts_keep_working(tmp_path):
@@ -296,7 +297,7 @@ def test_legacy_transcripts_keep_working(tmp_path):
                                               "tr_model": "opus-big"}], "covered": [[0, 1]], "next_id": 1}))
     tr = Store(tmp_path).open("yt_eeeeeeeeeee")
     assert tr.lang == "en" and tr.translates and not tr.detecting
-    assert not tr.set_lang("en") and tr.segments  # volver a importar en inglés no borra nada
+    assert not tr.set_lang("en") and tr.segments  # reimporting in English deletes nothing
 
 
 def test_prefs_migrate_original_subtitles(tmp_path):
@@ -305,12 +306,12 @@ def test_prefs_migrate_original_subtitles(tmp_path):
     prefs = Prefs(p)
     assert prefs.values["sub_orig"] is False and prefs.values["transcribe_lang"] == ""
     assert prefs.set("transcribe_lang", "pt") and not prefs.set("transcribe_lang", "xx")
-    assert prefs.values["language"] == "es" and prefs.target == "es"  # de antes de los idiomas: español
+    assert prefs.values["language"] == "es" and prefs.target == "es"  # from before the languages: Spanish
 
 
 def test_language_choice_and_target(tmp_path, monkeypatch):
     monkeypatch.setattr("vt.langs.system", lambda: "pt")
-    prefs = Prefs(tmp_path / "prefs.json")  # instalación nueva: el idioma del sistema
+    prefs = Prefs(tmp_path / "prefs.json")  # new installation: the system language
     assert prefs.ui_lang == "pt" and prefs.target == "pt"
     seen = []
     prefs.listeners.append(lambda k, v: seen.append((k, v)))
@@ -357,7 +358,7 @@ def test_routes_cover_every_pair():
                 assert (a, b) in ROUTES, (a, b)
                 for tier in ("big", "base"):
                     name = route(a, tier, b)
-                    # el de respaldo solo donde el lab lo eligió (japonés, coreano)
+                    # the fallback one only where the lab chose it (Japanese, Korean)
                     assert name == ROUTES[(a, b)][tier] and supports(name, a, b)
                     assert name != FALLBACK or a in langs.ON_DEMAND
 
@@ -366,23 +367,23 @@ def test_detection_does_not_override_or_guess(tmp_path):
     tr = Store(tmp_path).open("yt_fffffffffff")
     assert tr.set_detected("en", own="es")
     tr.add_segment(0, 1, "Hello", "Hola", "opus-big")
-    assert not tr.set_detected("pt", own="es") and tr.lang == "en"  # otra detección no cambia lo decidido
+    assert not tr.set_detected("pt", own="es") and tr.lang == "en"  # another detection doesn't change what was decided
 
     asr = LangASR("pt")
     st = StreamingTranscriber(asr, language="")
-    run(st, np.concatenate([tone(0.6), np.zeros(SR, np.float32)]))  # casi sin voz y se cierra
-    assert st.language == "" and asr.detects == 0 and st.final_t == 0  # no adivina ni da el tramo por cubierto
+    run(st, np.concatenate([tone(0.6), np.zeros(SR, np.float32)]))  # almost no voice and it closes
+    assert st.language == "" and asr.detects == 0 and st.final_t == 0  # doesn't guess or mark the stretch as covered
 
 
 def test_transcribe_only_app_mode(tmp_path):
-    """Ajustes › Uso › «Transcribir y resumir»: nada se traduce ni se dobla, lo nuevo queda para solo
-    transcribir (al volver a traducir no se pone a traducir de golpe) y lo ya elegido se conserva."""
+    """Settings › Usage › "Transcribe and summarize": nothing is translated or dubbed, what is new is left to be only
+    transcribed (when translating again it doesn't suddenly start translating) and what was already chosen is kept."""
     from vt import store as store_mod
 
     prefs = Prefs(tmp_path / "prefs.json")
-    assert prefs.translating and prefs.set("app_mode", "transcribir") and not prefs.translating
+    assert prefs.translating and prefs.set("app_mode", "transcribe") and not prefs.translating
     keys = {p["key"]: p for p in prefs.public()["schema"]}
-    assert keys["audio"]["only"] == "traducir" and keys["sub_orig"]["alt"]["label"] == "Subtítulos"
+    assert keys["audio"]["only"] == "translate" and keys["sub_orig"]["alt"]["label"] == "Subtítulos"
     assert "add_button" not in keys
     old = store_mod.TRANSLATION
     try:
@@ -390,18 +391,19 @@ def test_transcribe_only_app_mode(tmp_path):
         chosen = Store(tmp_path).open("yt_ggggggggggg")
         chosen.set_mode("translate")
         chosen.set_detected("en", own="es")
-        assert not chosen.translates and chosen.mode == "translate"  # lo elegido queda para cuando se vuelva
+        assert not chosen.translates and chosen.mode == "translate"  # what was chosen stays for when it comes back
         new = Store(tmp_path).open("yt_hhhhhhhhhhh")
         new.set_detected("en", own="es")
         assert new.mode == "transcribe" and not new.translates
-        prefs.set("app_mode", "traducir")
+        prefs.set("app_mode", "translate")
         assert chosen.translates and not new.translates
     finally:
         store_mod.TRANSLATION = old
 
 
 def test_manual_translation_is_never_stale(tmp_path):
-    """Una frase corregida a mano en el editor de frases no se vuelve a traducir (ni por otro modelo ni por el glosario)."""
+    """A sentence fixed by hand in the sentence editor isn't translated again (neither by another model nor by the
+    glossary)."""
     from vt.store import Store
 
     tr = Store(tmp_path).open("abc12345", "a.mp4")
@@ -415,7 +417,8 @@ def test_manual_translation_is_never_stale(tmp_path):
 
 
 def test_korean_interjections_go_in_their_meaning():
-    """«파이팅» y «짠» llegan a MADLAD en su sentido (lo traduce «¡Lucha!» y «¡Azúcar!»); «짠» de «salado» queda."""
+    """«파이팅» and «짠» reach MADLAD in their sense (it translates it as «¡Lucha!» and «¡Azúcar!»); the «짠» of
+    "salty" stays."""
     from vt.textproc import preedit
 
     assert preedit("파이팅! 파이팅!", "ko") == "Let's go! Let's go!"
@@ -425,7 +428,7 @@ def test_korean_interjections_go_in_their_meaning():
 
 
 def test_glossary_terms_with_korean_and_japanese_particles(tmp_path):
-    """Las partículas van pegadas al nombre: «투둥이의», «트와이스를», «東京で» también son el término."""
+    """The particles are attached to the name: «투둥이의», «트와이스를», «東京で» are also the term."""
     from vt.glossary import Glossary
 
     g = Glossary(tmp_path / "g.json")
@@ -434,11 +437,12 @@ def test_glossary_terms_with_korean_and_japanese_particles(tmp_path):
     assert g.protect("투둥이의 숲") == ("ZQXJ1의 숲", ["Tdoong"])
     assert g.protect("트와이스를 좋아해요.")[0] == "ZQXJ1를 좋아해요."
     assert g.protect("今日は東京で会った")[0] == "今日はZQXJ1で会った"
-    assert g.protect("a notebook")[0] == "a notebook"  # en inglés sigue haciendo falta el borde
+    assert g.protect("a notebook")[0] == "a notebook"  # in English the boundary is still needed
 
 
 def test_glossary_marker_split_by_the_translator(tmp_path):
-    """MADLAD a veces parte el marcador («ZQX J2»): igual se repone el término (en TWICE quedó escrito y doblado)."""
+    """MADLAD sometimes splits the marker («ZQX J2»): the term is restored anyway (on TWICE it ended up written and
+    dubbed)."""
     from vt.glossary import Glossary
 
     assert Glossary.restore("plantando árboles y ZQX J2.", ["x", "acciones"]) == "plantando árboles y acciones."
@@ -446,17 +450,17 @@ def test_glossary_marker_split_by_the_translator(tmp_path):
 
 
 def test_prompt_guard_replaces_unpunctuated_context_and_adds_the_title():
-    """Whisper imita el prompt: un contexto sin puntuación se cambia por frases de ejemplo puntuadas
-    (tools/lab/asr_punct.py), y el título del video va delante para los nombres propios."""
+    """Whisper imitates the prompt: a context without punctuation is replaced by punctuated example sentences
+    (tools/lab/asr_punct.py), and the video title goes in front for the proper nouns."""
     from vt.streaming import PRIMER, Config
 
     st = StreamingTranscriber(None, language="en")
     st.context = "you just want to build the stuff that lets you deliver the agent maybe control it if you care"
     assert st._prompt() == PRIMER["en"]
     st.context = "We built Spark. Then, years later, we started Databricks; it grew. Agents are next, I think."
-    assert st._prompt() == st.context  # bien puntuado: se queda tal cual
+    assert st._prompt() == st.context  # well punctuated: kept as is
     st.context = "short"
-    assert st._prompt() == "short"  # muy poco para juzgar
+    assert st._prompt() == "short"  # too little to judge
 
     titled = StreamingTranscriber(None, language="en", hint="The Agent Cloud:\n Databricks' Bet")
     assert titled._prompt() == "The Agent Cloud: Databricks' Bet."
@@ -476,13 +480,13 @@ def test_invented_speaker_labels_are_not_part_of_what_was_said():
         segs = st._emit([Word(i * 0.3, i * 0.3 + 0.3, " " + w) for i, w in enumerate(text.split())])
         return (segs[0].text, segs[0].start, st.context) if segs else None
 
-    # lo que se dijo empieza donde empezaba la etiqueta, y el prompt siguiente ya no la trae
+    # what was said starts where the label started, and the next prompt no longer carries it
     assert said("MATTHEW RENOVSKY- Thanks for having us.") == ("Thanks for having us.", 0.0, "Thanks for having us.")
     assert said("RENOVSKY- Yeah, thanks so much.")[0] == "Yeah, thanks so much."
     assert said("JOHN SMITH: Welcome back.")[0] == "Welcome back."
     assert said(">> So, what is next?")[0] == "So, what is next?"
     assert said("MATTHEW RENOVSKY-") is None
-    # siglas y avisos que sí se dicen
+    # acronyms and notices that are actually said
     for text in ("NASA and IBM- Both agreed.", "NOTE: this is slow.", "JSON- No, YAML.", "We- We do these tutorials.",
                  "GPT-4 is out.", "OK, UTF- 8 it is.", "API design matters: always."):
         assert said(text)[0] == text

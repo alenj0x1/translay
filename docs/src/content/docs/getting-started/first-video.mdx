@@ -6,21 +6,21 @@ sidebar:
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
-import Captura from "../../../components/Captura.astro";
+import Screenshot from "../../../components/Screenshot.astro";
 
 <Steps>
 
 1. **Open Translay.** With the server running (`python run.py`), the browser opens by itself at `http://127.0.0.1:8765`. If it doesn't, go to that address. When it connects, the home page shows the box to add your first video.
 
-2. **Check the language.** Translay translates and dubs into the app's language: Spanish, English or Portuguese, your system's by default (the first-run welcome asks for it first). You change it in Settings › Uso › **Idioma** (Language); to dub into a language other than the interface's, choose it in **Traducir a** (Translate to). A video already spoken in that language is only transcribed. This example dubs into Spanish.
+2. **Check the language.** Translay translates and dubs into the app's language: Spanish, English or Portuguese, your system's by default (the first-run welcome asks for it first). You change it in Settings › Usage › **Language**; to dub into a language other than the interface's, choose it in **Translate to**. A video already spoken in that language is only transcribed. This example dubs into Spanish.
 
-3. **Paste a link.** With an empty library, «Traduce tu primer video» (Translate your first video) appears: paste a YouTube video link into the field and tap «Agregar» (Add). Later you will do it with the «Agregar» button in the header, or by pasting the link anywhere on the page.
+3. **Paste a link.** With an empty library, **Translate your first video** appears: paste a YouTube video link into the field and tap **Add**. Later you will do it with the **Add** button in the header, or by pasting the link anywhere on the page.
 
-4. **Watch it enter the queue.** The video appears on the home page, dimmed and with its status: «En cola · sin descargar» (Queued · not downloaded), then the download percentage, and then «Procesando» (Processing). The queue keeps working even if you close the tab.
+4. **Watch it enter the queue.** The video appears on the home page, dimmed and with its status: "Queued · not downloaded", then the download percentage, and then "Processing". The queue keeps working even if you close the tab.
 
-5. **Open it.** Tap the thumbnail or «Ver» (Watch). If it is still downloading, it opens by itself when it finishes. When you open it, it moves to the front of the queue and is processed from where you are watching.
+5. **Open it.** Tap the thumbnail or **View**. If it is still downloading, it opens by itself when it finishes. When you open it, it moves to the front of the queue and is processed from where you are watching.
 
-6. **Wait until it's ready.** Over the video, «Preparando NN %» (Preparing NN%) shows how much is left before you can listen without interruptions. The first time, or after a while without use, it first says «Cargando modelos» (Loading models). When it reaches «Listo para reproducir» (Ready to play), the video starts by itself.
+6. **Wait until it's ready.** Over the video, "Preparing NN %" shows how much is left before you can listen without interruptions. The first time, or after a while without use, it first says "Loading models". When it reaches "Ready to play", the video starts by itself.
 
 7. **Listen to it in your language.** It plays with each person's voice in the chosen language and the original in the background. The language buttons (**ES / EN** for an English video dubbed into Spanish) switch between the dub and the original, and the transcript on the side shows each sentence in both languages; clicking a sentence jumps to that moment.
 
@@ -30,7 +30,7 @@ import Captura from "../../../components/Captura.astro";
 If you jump to a part that doesn't have the dubbed voice yet, the video pauses and resumes by itself when it is ready. Everything processed is saved: next time the video opens instantly.
 </Aside>
 
-<Captura name="reproductor" alt="A NASA Science video dubbed into Spanish, with its transcript" />
+<Screenshot name="player" alt="A NASA Science video dubbed into Spanish, with its transcript" />
 
 ## Where to go next
 

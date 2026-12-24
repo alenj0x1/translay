@@ -33,12 +33,12 @@ from vt import speakers  # noqa: E402
 from vt.speakers import SR, SpeakerEmbedder, SpeakerTracker, embed_long  # noqa: E402
 
 DATA = Path.home() / "Videos" / "Translay"
-# otro micrófono, simulado sobre el audio original: (filtro de ffmpeg, ruido rosa a tantos dB por debajo de la voz)
-#   phone  teléfono o auricular (banda 300-3400 Hz)
-#   room   sala: eco corto, sin agudos y 6 dB más bajo
-#   far    micrófono lejano en un evento: eco largo, sin agudos y ruido de fondo a 10 dB
-#   noisy  el mismo micrófono con ruido de fondo a 5 dB
-#   hall   un salón grande: eco más largo, solo hasta 3 kHz y ruido a 3 dB
+# another microphone, simulated on the original audio: (ffmpeg filter, pink noise at so many dB below the voice)
+#   phone  phone or headset (300-3400 Hz band)
+#   room   room: short echo, no highs and 6 dB lower
+#   far    distant microphone at an event: long echo, no highs and background noise at 10 dB
+#   noisy  the same microphone with background noise at 5 dB
+#   hall   a big hall: longer echo, only up to 3 kHz and noise at 3 dB
 CHANNELS = {"phone": ("highpass=f=300,lowpass=f=3400", None),
             "room": ("aecho=0.8:0.7:35|55:0.35|0.25,lowpass=f=5000,volume=-6dB", None),
             "far": ("aecho=0.8:0.8:60|110|170:0.5|0.4|0.3,lowpass=f=4000", 10.0),
@@ -47,7 +47,7 @@ CHANNELS = {"phone": ("highpass=f=300,lowpass=f=3400", None),
 
 
 def pink(n: int, rng) -> np.ndarray:
-    """Ruido rosa (1/f) por FFT."""
+    """Pink noise (1/f) by FFT."""
     f = np.fft.rfft(rng.normal(size=n))
     f /= np.sqrt(np.maximum(np.arange(len(f)), 1))
     x = np.fft.irfft(f, n)
@@ -70,15 +70,15 @@ def decode(path: Path, af: str | None = None) -> np.ndarray:
 
 
 def parse_channel(spec: str) -> tuple[str, float, int | None]:
-    """«phone@0.5:1» → (filtro, desde qué fracción del video, solo esa persona de la referencia o todas)."""
+    """«phone@0.5:1» → (filter, from what fraction of the video, only that reference person or all)."""
     name, _, rest = spec.partition("@")
     frac, _, who = (rest or "0.5").partition(":")
     return name, float(frac), (int(who) if who else None)
 
 
 def truth_labels(spec: dict, segs: list[dict]) -> np.ndarray:
-    """Persona real de cada frase. spec["runs"]: [[id de la primera frase, persona], ...] en orden de tiempo; una
-    frase toma la persona del último tramo que empezó antes o en ella. -1 = sin etiqueta (no cuenta)."""
+    """Real person of each sentence. spec["runs"]: [[id of the first sentence, person], ...] in time order; a
+    sentence takes the person of the last run that started before or at it. -1 = unlabeled (does not count)."""
     runs = sorted(((int(a), p) for a, p in spec["runs"]), key=lambda r: r[0])
     order = {s["id"]: k for k, s in enumerate(segs)}
     starts = [(order[a], p) for a, p in runs if a in order]
@@ -90,26 +90,27 @@ def truth_labels(spec: dict, segs: list[dict]) -> np.ndarray:
 
 def score(pred: np.ndarray, truth: np.ndarray, dur: np.ndarray, crowd: set[int] = frozenset(),
           min_share: float = 0.1) -> dict:
-    """Personas halladas, divididas y mezcladas, y la parte del tiempo de voz con la persona correcta.
+    """People found, split and mixed, and the share of speech time with the right person.
 
-    Una persona está dividida si más de un grupo la tiene como mayoría; un grupo está mezclado si otra persona tiene
-    al menos min_share de su tiempo (unas frases sueltas mal puestas no lo mezclan). crowd: etiquetas que juntan a varias personas sin
-    identificar (el público que pregunta): no cuentan como persona ni como dividida, pero sí si se mezclan con otra."""
+    A person is split if more than one group has them as its majority; a group is mixed if another person has at
+    least min_share of its time (a few stray sentences in the wrong place do not mix it). crowd: labels that lump
+    together several unidentified people (the audience asking questions): they do not count as a person or as split,
+    but they do if they get mixed with another."""
     ok = (truth >= 0) & (pred >= 0)
     p, t, d = pred[ok], truth[ok], dur[ok]
     P, T = sorted(set(p)), sorted(set(t))
     M = np.array([[d[(p == a) & (t == b)].sum() for b in T] for a in P])
-    # dividida: más de un grupo cuya mayoría es esa persona (aunque el de más sea chico: es una persona de más)
+    # split: more than one group whose majority is that person (even if the extra one is small: it is one person too many)
     major = [int(np.argmax(M[i])) for i in range(len(P))]
     over = sum(max(major.count(j) - 1, 0) for j in range(len(T)) if T[j] not in crowd)
     under = sum(int((M[i, :] >= min_share * M[i, :].sum()).sum() > 1) for i in range(len(P)))
-    # mejor emparejamiento uno a uno (pocos grupos: voraz por tiempo compartido)
+    # best one-to-one matching (few groups: greedy by shared time)
     used_a, used_b, right = set(), set(), 0.0
     for i, j in sorted(np.ndindex(M.shape), key=lambda ij: -M[ij]):
         if i not in used_a and j not in used_b:
             used_a.add(i), used_b.add(j)
             right += M[i, j]
-    # los grupos que son solo público no son personas halladas de más
+    # groups that are only audience are not extra people found
     crowd_only = sum(1 for i in range(len(P)) if all(T[j] in crowd or M[i, j] < min_share * M[i].sum()
                                                        for j in range(len(T))))
     return {"found": len(P) - crowd_only, "real": len([x for x in T if x not in crowd]), "over": over, "under": under, "right": round(right / d.sum(), 4)}
@@ -117,9 +118,9 @@ def score(pred: np.ndarray, truth: np.ndarray, dur: np.ndarray, crowd: set[int] 
 
 def report(name: str, lab, dur, sc: dict | None = None):
     ks = sorted(set(lab[lab >= 0]))
-    tail = f"  -> {sc['found']}/{sc['real']} personas, divididas {sc['over']}, mezcladas {sc['under']}, " \
-           f"tiempo bien {sc['right'] * 100:.1f}%" if sc else ""
-    print(f"  {name:15s} {len(ks)} grupos, " + ", ".join(f"{k}={dur[lab == k].sum():.0f}s/{(lab == k).sum()}"
+    tail = f"  -> {sc['found']}/{sc['real']} people, split {sc['over']}, mixed {sc['under']}, " \
+           f"time right {sc['right'] * 100:.1f}%" if sc else ""
+    print(f"  {name:15s} {len(ks)} groups, " + ", ".join(f"{k}={dur[lab == k].sum():.0f}s/{(lab == k).sum()}"
                                                        for k in ks) + tail)
 
 
@@ -127,7 +128,7 @@ def show(segs, lab, E, dur, n=8):
     for k in sorted(set(lab[lab >= 0])):
         idx = [i for i in range(len(segs)) if lab[i] == k]
         span = f"{segs[idx[0]]['start']:.0f}-{segs[idx[-1]]['end']:.0f}s"
-        print(f"    -- grupo {k}: {len(idx)} frases, {dur[idx].sum():.0f}s, de {span}")
+        print(f"    -- group {k}: {len(idx)} sentences, {dur[idx].sum():.0f}s, from {span}")
         pick = sorted(set(idx[:n // 2] + idx[len(idx) // 2:len(idx) // 2 + n // 4] + idx[-n // 4:]))
         for i in pick:
             print(f"       #{segs[i]['id']:<4} {segs[i]['start']:7.1f} {segs[i]['text'][:100]}")
@@ -144,11 +145,11 @@ def pairs(segs, lab, E, dur):
             ca, cb = E[lab == a].mean(0), E[lab == b].mean(0)
             sim = float(ca @ cb / (np.linalg.norm(ca) * np.linalg.norm(cb) + 1e-9))
             mix = speakers.mixed(lab[ok], t[ok], dur[ok], a, b)
-            print(f"    {a}-{b}: parecido {sim:.2f}, mezcla en el tiempo {mix:.2f}")
+            print(f"    {a}-{b}: similarity {sim:.2f}, mixing in time {mix:.2f}")
 
 
 def old_rules(E: np.ndarray, dur: np.ndarray, th: float) -> np.ndarray:
-    """El agrupamiento de la pasada final hasta 1.17: sin unir satélites ni tramos separados."""
+    """The final pass's grouping up to 1.17: without joining satellites or separate stretches."""
     keep = speakers.SATELLITE_SIM, speakers.SAME_ALWAYS
     speakers.SATELLITE_SIM = speakers.SAME_ALWAYS = 9.0
     try:
@@ -158,7 +159,8 @@ def old_rules(E: np.ndarray, dur: np.ndarray, th: float) -> np.ndarray:
 
 
 def voiceprints(emb_box: list, out: Path, vid: str, segs, media: Path, channel: str | None, tl, dur, t0):
-    """Huellas de cada frase (en caché); con channel, las de las frases que pasan por el otro micrófono."""
+    """Voiceprints of each sentence (cached); with channel, those of the sentences that go through the other
+    microphone."""
     cache = out / f"{vid}.npz"
     E = np.load(cache)["E"] if cache.exists() else None
     if E is None or len(E) != len(segs):
@@ -169,7 +171,7 @@ def voiceprints(emb_box: list, out: Path, vid: str, segs, media: Path, channel: 
         np.savez(cache, E=E)
     if not channel:
         return E
-    name, frac, who = parse_channel(channel)  # desde cierto momento, una persona (o todas) suena por otro micrófono
+    name, frac, who = parse_channel(channel)  # from a certain moment on, one person (or all of them) sounds through another microphone
     moved = (t0 >= frac * segs[-1]["end"]) & ((tl == who) if who is not None and tl is not None else True)
     ccache = out / f"{vid}.{channel.replace(':', '-')}.npz"
     if ccache.exists():
@@ -185,8 +187,8 @@ def voiceprints(emb_box: list, out: Path, vid: str, segs, media: Path, channel: 
             e = embed_long(emb_box[0], with_noise(seg, snr, rng) if snr is not None else seg)
             E[k] = e if e is not None else 0
         np.savez(ccache, E=E)
-    print(f"  canal {name} desde {frac:.0%} del video para {'todas' if who is None else f'la persona {who}'}: "
-          f"{moved.sum()} frases, {dur[moved].sum():.0f}s")
+    print(f"  channel {name} from {frac:.0%} of the video for {'everyone' if who is None else f'person {who}'}: "
+          f"{moved.sum()} sentences, {dur[moved].sum():.0f}s")
     return E
 
 
@@ -231,7 +233,7 @@ def main():
             res = {}
             if tl is not None:
                 res["truth"] = tl.tolist()
-                report("referencia", tl, dur)
+                report("reference", tl, dur)
             t = SpeakerTracker()
             on = np.array([t.assign(e, d)[0] if o else -1 for e, o, d in zip(E, ok, dur)])
             on = np.array([t.resolve(v) if v >= 0 else -1 for v in on])
@@ -247,7 +249,7 @@ def main():
                 report(name, lab, dur, sc(lab))
                 if a.show == th:
                     show(segs, lab, E, dur)
-                if a.pairs:  # los grupos antes de unir satélites y tramos separados: por qué se unen o no
+                if a.pairs:  # the groups before joining satellites and separate stretches: why they are joined or not
                     pairs(segs, lab, E, dur)
             lab = np.full(len(segs), -1)
             lab[ok] = speakers.recluster(Ek, dk, starts=t0[ok])
@@ -259,9 +261,9 @@ def main():
     for name, rows in total.items():
         rows = [r for r in rows if r]
         if rows:
-            print(f"TOTAL {name:8s} personas exactas {sum(r['found'] == r['real'] for r in rows)}/{len(rows)}, "
-                  f"divididas {sum(r['over'] for r in rows)}, mezcladas {sum(r['under'] for r in rows)}, "
-                  f"tiempo bien {np.mean([r['right'] for r in rows]) * 100:.1f}%")
+            print(f"TOTAL {name:8s} exact people {sum(r['found'] == r['real'] for r in rows)}/{len(rows)}, "
+                  f"split {sum(r['over'] for r in rows)}, mixed {sum(r['under'] for r in rows)}, "
+                  f"time right {np.mean([r['right'] for r in rows]) * 100:.1f}%")
 
 
 if __name__ == "__main__":

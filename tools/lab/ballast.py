@@ -1,11 +1,10 @@
-"""Lastre de VRAM: ocupa memoria real de la GPU para que solo quede libre la de un lab.
+"""VRAM ballast: occupies real GPU memory so that only a lab's share is left free.
 
-Usa la API del driver de CUDA (nvcuda.dll / libcuda.so) con ctypes: no necesita
-torch ni nada instalado. Reserva en bloques de 256 MB, los escribe (para que el
-driver los tenga de verdad en la GPU) y los vuelve a tocar cada pocos segundos
-para que no se desalojen. Se libera solo al terminar el proceso.
+Uses the CUDA driver API (nvcuda.dll / libcuda.so) with ctypes: it needs neither torch nor anything installed. It
+reserves 256 MB blocks, writes them (so that the driver really has them on the GPU) and touches them again every few
+seconds so they are not evicted. It is released only when the process ends.
 
-    python tools/lab/ballast.py 4096      # ocupa 4 GB; escribe «listo <MB>» y espera
+    python tools/lab/ballast.py 4096      # occupies 4 GB; prints «ready <MB>» and waits
 """
 
 import ctypes
@@ -22,7 +21,7 @@ def load_cuda():
             return ctypes.CDLL(n)
         except OSError:
             continue
-    raise SystemExit("sin driver de CUDA")
+    raise SystemExit("no CUDA driver")
 
 
 def main():
@@ -40,14 +39,14 @@ def main():
         size = min(BLOCK, left)
         p = ctypes.c_uint64()
         if cu.cuMemAlloc_v2(ctypes.byref(p), ctypes.c_size_t(size)) != 0:
-            break  # no hay más: se queda con lo que logró
+            break  # there is no more: it keeps what it got
         cu.cuMemsetD8_v2(p, 0x5A, ctypes.c_size_t(size))
         ptrs.append((p, size))
         left -= size
     cu.cuCtxSynchronize()
     got = sum(s for _, s in ptrs) >> 20
-    print(f"listo {got}", flush=True)
-    # mantener el lastre residente hasta que el lab cierre stdin
+    print(f"ready {got}", flush=True)
+    # keep the ballast resident until the lab closes stdin
     import threading
 
     stop = threading.Event()

@@ -1,4 +1,4 @@
-"""Qué frase doblada suena en cada momento (web/js/dubaudio.js › nextDub), con la función de verdad en Node.
+"""Which dubbed sentence plays at each moment (web/js/dubaudio.js › nextDub), with the real function in Node.
 
     python -m pytest tests/test_player_voice.py
 """
@@ -15,7 +15,7 @@ JS = (Path(__file__).resolve().parent.parent / "web/js/dubaudio.js").read_text(e
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(not NODE, reason="sin Node")
 
-# reproduce de principio a fin como la página: una vuelta cada 80 ms mientras no suena nada
+# plays from start to end like the page: one pass every 80 ms while nothing is playing
 PLAY = """
 const run = (segs, speed) => {
   const said = [], last = segs.at(-1);
@@ -54,7 +54,7 @@ def test_a_quick_exchange_is_said_whole_in_order_and_once(speed):
 
 
 def test_the_end_of_a_faster_sentence_is_not_said_again():
-    # la segunda va atrasada, así que se dice a 1,08× y termina antes de lo que dura su archivo
+    # the second one is running late, so it is said at 1.08× and ends before its file's duration
     assert [x[0] for x in play([(0, 5.3), (5, 10.0), (30, 1.0)])] == [0, 1, 2]
 
 
@@ -78,7 +78,7 @@ def test_a_delay_too_long_returns_to_the_video():
 
 def test_a_sentence_replaced_while_it_sounds_is_not_said_again():
     segs = [{"id": 1, "start": 0, "dub": {"dur": 3}}, {"id": 9, "start": 2, "dub": {"dur": 4}},
-            {"id": 3, "start": 4, "dub": {"dur": 2}}]  # la 2 sonaba y ahora es la 9
+            {"id": 3, "start": 4, "dub": {"dur": 2}}]  # 2 was playing and now it is 9
     n = node(f"nextDub({json.dumps(segs)}, 4.6, {{id: 2, start: 2, at: 4.6}}, () => true)")
     assert n["seg"]["id"] == 3
     assert node(f"nextDub({json.dumps(segs)}, 7, {{id: 8, start: 5, at: 7}}, () => true)") is None

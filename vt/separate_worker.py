@@ -1,17 +1,17 @@
-"""Separa el audio de un video en diálogo y fondo (música + efectos). Corre en el entorno del motor de voz (torch);
-lo lanza vt/separation.py, uno a la vez.
+"""Separates a video's audio into dialogue and background (music + effects). Runs in the voice engine's environment (torch);
+vt/separation.py launches it, one at a time.
 
-    python separate_worker.py --weights <97d170e1-dbb4db15.th> --input <video o audio> --out <fondo.wav> [--cpu]
+    python separate_worker.py --weights <97d170e1-dbb4db15.th> --input <video or audio> --out <background.wav> [--cpu]
 
-Modelo: CDX23, HT-Demucs entrenado en Divide and Remaster (diálogo, efectos, música), MIT
-(github.com/ZFTurbo/MVSEP-CDX23-Cinematic-Sound-Demixing). Medido en tools/lab/dub_quality.py: deja la voz
-original 17 a 41 dB más baja que bajar el volumen del original y conserva el fondo casi entero, a 0,08 del tiempo
-real en una RTX 4060 (575 MB de memoria de la GPU).
+Model: CDX23, HT-Demucs trained on Divide and Remaster (dialogue, effects, music), MIT
+(github.com/ZFTurbo/MVSEP-CDX23-Cinematic-Sound-Demixing). Measured in tools/lab/dub_quality.py: it leaves the original
+voice 17 to 41 dB lower than lowering the original's volume and keeps the background almost whole, at 0.08 of real
+time on an RTX 4060 (575 MB of GPU memory).
 
-Todo va por tramos de 60 s con 2 s de cruce, de punta a punta: el audio se lee de ffmpeg de a un tramo y cada tramo
-terminado se escribe al ffmpeg de salida, así la memoria queda acotada aunque el video dure horas. Los pesos se leen
-en el modo seguro de torch, permitiendo solo las dos clases que trae el archivo. Imprime una línea JSON por tramo
-({"progress": segundos}) y al final {"done": true, "seconds": s, "device": "cuda"|"cpu"}.
+Everything goes in 60 s stretches with a 2 s crossfade, end to end: the audio is read from ffmpeg one stretch at a time
+and each finished stretch is written to the output ffmpeg, so memory stays bounded even if the video lasts hours. The
+weights are read in torch's safe mode, allowing only the two classes the file brings. Prints one JSON line per stretch
+({"progress": seconds}) and at the end {"done": true, "seconds": s, "device": "cuda"|"cpu"}.
 """
 
 import argparse
@@ -24,7 +24,7 @@ from fractions import Fraction
 import numpy as np
 import torch
 
-from clean import FF_IN  # vt/clean.py: este archivo corre solo, desde su carpeta
+from clean import FF_IN  # vt/clean.py: this file runs alone, from its folder
 
 SR = 44100
 CHUNK_S = 60
@@ -44,7 +44,7 @@ def main():
 
     device = "cpu" if a.cpu or not torch.cuda.is_available() else "cuda"
     if device == "cpu":
-        torch.set_num_threads(max(1, (torch.get_num_threads() or 2) // 2))  # la mitad: la app sigue respondiendo
+        torch.set_num_threads(max(1, (torch.get_num_threads() or 2) // 2))  # half: the app stays responsive
     with torch.serialization.safe_globals([HTDemucs, Fraction]):
         model = load_model(a.weights).to(device).eval()
     dec = subprocess.Popen(["ffmpeg", "-v", "error", *FF_IN, "-i", a.input, "-vn", "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"],
@@ -52,8 +52,8 @@ def main():
     enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "f32le", "-ac", "2", "-ar", str(SR), "-i", "-", a.out],
                            stdin=subprocess.PIPE)
     step, cross = CHUNK_S * SR, CROSS_S * SR
-    carry = np.zeros((2, 0), np.float32)  # los últimos 2 s de entrada del tramo anterior (contexto del cruce)
-    tail = None  # el fondo de esos 2 s según el tramo anterior: se mezcla con el del siguiente
+    carry = np.zeros((2, 0), np.float32)  # the last 2 s of input of the previous stretch (crossfade context)
+    tail = None  # the background of those 2 s according to the previous stretch: mixed with the next one's
     done_s, t0 = 0.0, time.perf_counter()
 
     def write(x):
@@ -69,13 +69,13 @@ def main():
             with torch.no_grad():
                 est = apply_model(model, torch.from_numpy(np.ascontiguousarray(inp))[None].to(device), shifts=1,
                                   overlap=0.5)[0].cpu().numpy()
-            bg = est[0] + est[1]  # salida: música, efectos, diálogo
+            bg = est[0] + est[1]  # output: music, effects, dialogue
             k = carry.shape[1]
-            if tail is not None and k:  # cruce lineal con lo que dejó el tramo anterior
+            if tail is not None and k:  # linear crossfade with what the previous stretch left
                 w = np.linspace(0, 1, k, dtype=np.float32)
                 bg[:, :k] = tail * (1 - w) + bg[:, :k] * w
             keep = min(cross, inp.shape[1])
-            write(bg[:, : inp.shape[1] - keep])  # lo terminado; los últimos 2 s esperan al tramo siguiente
+            write(bg[:, : inp.shape[1] - keep])  # what is finished; the last 2 s wait for the next stretch
             tail, carry = bg[:, inp.shape[1] - keep:], inp[:, inp.shape[1] - keep:]
             done_s += x.shape[1] / SR
             print(json.dumps({"progress": round(done_s, 1)}), flush=True)
@@ -86,7 +86,7 @@ def main():
         enc.wait()
         dec.wait()
     if enc.returncode or dec.returncode:
-        sys.exit("ffmpeg falló al leer o escribir el audio")
+        sys.exit("ffmpeg failed to read or write the audio")
     print(json.dumps({"done": True, "seconds": round(time.perf_counter() - t0, 1), "device": device}), flush=True)
 
 

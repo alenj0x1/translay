@@ -1,15 +1,15 @@
-"""Motor de reconocimiento de voz (ASR).
+"""Speech recognition engine (ASR).
 
-Envuelve Whisper (pesos convertidos a CTranslate2) detrás de una interfaz
-mínima: audio float32 16 kHz → lista de palabras con tiempos. El streaming,
-la segmentación y la sincronía con el video viven en `vt.streaming`.
+Wraps Whisper (weights converted to CTranslate2) behind a minimal
+interface: float32 16 kHz audio → list of words with timestamps. Streaming,
+segmentation and sync with the video live in `vt.streaming`.
 """
 
 from dataclasses import dataclass
 
 import numpy as np
 
-from . import modelusage
+from . import i18n, modelusage
 from .gpu import enable_cuda_dlls
 
 MODELS = {
@@ -26,7 +26,7 @@ MODELS = {
 class Word:
     start: float
     end: float
-    text: str  # incluye espacio inicial y puntuación, tal como lo emite Whisper
+    text: str  # includes the leading space and punctuation, exactly as Whisper emits it
     prob: float = 1.0
 
     def shifted(self, dt: float) -> "Word":
@@ -46,7 +46,7 @@ class WhisperASR:
         self.model = WhisperModel(MODELS.get(model, model), device=device,
                                   compute_type=compute_type)
 
-    # reposo: los pesos pasan a la RAM y vuelven en ~1 s (ver vt/resources.py)
+    # idle: the weights move to RAM and come back in ~1 s (see vt/resources.py)
     def load(self):
         if not self.model.model.model_is_loaded:
             self.model.model.load_model()
@@ -59,26 +59,26 @@ class WhisperASR:
         self.transcribe(np.zeros(16000, np.float32))
 
     def detect(self, audio: np.ndarray) -> tuple[str, float]:
-        """Idioma que se habla (código de Whisper) y su probabilidad, con hasta 30 s de audio.
-        Medido en tools/lab/langs_asr.py: ~250 ms con large-v3-turbo."""
+        """Spoken language (Whisper code) and its probability, using up to 30 s of audio.
+        Measured in tools/lab/langs_asr.py: ~250 ms with large-v3-turbo."""
         if self.name.endswith(".en"):
             return "en", 1.0
         code, prob, _ = self.model.detect_language(audio)
         return code, float(prob)
 
     def detect_probs(self, audio: np.ndarray) -> dict[str, float]:
-        """Probabilidad de cada idioma (código de Whisper) en hasta 30 s de audio."""
+        """Probability of each language (Whisper code) in up to 30 s of audio."""
         if self.name.endswith(".en"):
             return {"en": 1.0}
         _, _, probs = self.model.detect_language(audio)
         return {code: float(p) for code, p in probs}
 
     def transcribe(self, audio: np.ndarray, prompt: str | None = None, language: str | None = None) -> list[Word]:
-        """language: el del video (por defecto, el del motor)."""
+        """language: the video's (by default, the engine's)."""
         modelusage.mark(MODELS.get(self.name, self.name))
         language = language or self.language
         if language != "en" and self.name.endswith(".en"):
-            raise ValueError(f"el modelo {self.name} solo reconoce inglés: usa otro perfil de rendimiento")
+            raise ValueError(i18n.t("the {name} model only recognizes English: use another performance profile", name=self.name))
         segments, _ = self.model.transcribe(
             audio,
             language=language,
@@ -91,7 +91,7 @@ class WhisperASR:
         )
         words: list[Word] = []
         for s in segments:
-            # descartes típicos de alucinación
+            # typical hallucination discards
             if s.no_speech_prob > 0.6 and s.avg_logprob < -1.0:
                 continue
             if s.compression_ratio > 2.4:

@@ -1,9 +1,9 @@
 "use strict";
-// El audio del video hacia el servidor, el audio procesado por delante, cuándo conviene
-// reproducir, la sincronía entre los videos, la voz doblada sobre el original y el selector de idioma.
-// Comparte el ámbito global con app.js (se carga justo después).
+// The video's audio to the server, the audio processed ahead, when it is a good time to
+// play, the sync between the videos, the dubbed voice over the original and the language selector.
+// Shares the global scope with app.js (loaded right after it).
 
-/* ------------------------------------------------------------ audio → servidor */
+/* ------------------------------------------------------------ audio → server */
 async function ensureAudio() {
   if (state.audio) {
     if (state.audio.ctx.state === "suspended") await state.audio.ctx.resume();
@@ -11,23 +11,23 @@ async function ensureAudio() {
   }
   const ctx = new AudioContext({ latencyHint: "interactive" });
   const src = ctx.createMediaElementSource(vEn);
-  // original → (ganancia) → parlantes; la captura para el ASR va antes de la ganancia
+  // original → (gain) → speakers; the ASR capture goes before the gain
   const orig = ctx.createGain();
   const dub = ctx.createGain();
-  const master = ctx.createGain();  // volumen y silencio de los controles
+  const master = ctx.createGain();  // volume and mute of the controls
   orig.gain.value = origLevel();
   master.gain.value = player.muted ? 0 : player.volume;
   master.connect(ctx.destination);
   src.connect(orig).connect(master);
   dub.connect(master);
-  state.audio = { ctx, orig, dub, master };  // completo antes de esperar nada: la voz ya puede sonar
-  // la captura (reconocer en vivo lo que suena) necesita https o este equipo; sin ella,
-  // lo hace la cola del servidor
+  state.audio = { ctx, orig, dub, master };  // complete before waiting for anything: the voice can already play
+  // capture (recognizing live what is playing) needs https or this computer; without it,
+  // the server's queue does it
   if (!ctx.audioWorklet) return;
   try {
     await ctx.audioWorklet.addModule("js/capture-worklet.js");
   } catch (e) {
-    console.warn("sin captura de audio", e);
+    console.warn("no audio capture", e);
     return;
   }
   const node = new AudioWorkletNode(ctx, "capture", {
@@ -50,7 +50,7 @@ function onPcm(pcm) {
   if (state.ahead || !state.ready || !state.videoId || vEn.paused || vEn.seeking) return;
   const t = Math.max(0, vEn.currentTime - pcm.length / SR);
   if (isCovered(vEn.currentTime)) {
-    // tramo ya transcrito: se muestra lo guardado y no se gasta GPU
+    // stretch already transcribed: what was saved is shown and no GPU is spent
     if (state.sending) send({ type: "stop", t });
     state.sending = false;
     return;
@@ -62,14 +62,14 @@ function onPcm(pcm) {
   state.ws.send(buf);
 }
 
-/* ------------------------------------------------------------ audio adelantado */
-// El audio del archivo se decodifica en el navegador (ya re-muestreado a 16 kHz)
-// y se envía por delante de la reproducción, al ritmo que el servidor procesa
-// (un bloque por cada confirmación). Así subtítulos, traducción y voz en español
-// están listos cuando el video llega a cada frase: todo suena sincronizado.
-// Si el archivo no se puede decodificar, queda la captura en vivo como respaldo.
-const AHEAD_OF_DUB = 25;  // segundos máximos de reconocimiento por delante de lo doblado
-const AHEAD_CHUNK = 3.0;  // segundos por bloque (más grande = menos inferencias por segundo de video)
+/* ------------------------------------------------------------ audio ahead */
+// The file's audio is decoded in the browser (already resampled to 16 kHz)
+// and sent ahead of playback, at the pace the server processes
+// (one block per confirmation). That way captions, translation and Spanish voice
+// are ready when the video reaches each sentence: everything plays in sync.
+// If the file can't be decoded, live capture remains as a fallback.
+const AHEAD_OF_DUB = 25;  // maximum seconds of recognition ahead of what is dubbed
+const AHEAD_CHUNK = 3.0;  // seconds per block (larger = fewer inferences per second of video)
 const feeder = { pcm: null, pos: 0, run: 0, spanStart: 0, inSpan: false, ack: null };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,7 +93,7 @@ async function prepareAhead(src) {
     state.ahead = true;
     feedLoop(run);
   } catch (e) {
-    state.ahead = false;  // respaldo: captura mientras se reproduce
+    state.ahead = false;  // fallback: capture while playing
   }
 }
 
@@ -109,14 +109,14 @@ async function feedLoop(run) {
     if (!state.ready || !state.videoId || state.ws?.readyState !== WebSocket.OPEN) { await sleep(300); continue; }
     const total = feeder.pcm.length / SR;
     const span = state.covered.find(([a, b]) => feeder.pos >= a - 0.05 && feeder.pos < b - 0.25);
-    if (span) {  // ya procesado: se salta
+    if (span) {  // already processed: skipped
       if (feeder.inSpan) send({ type: "stop" });
       feeder.inSpan = false;
       feeder.pos = feeder.spanStart = span[1];
       continue;
     }
-    // no alejarse demasiado de lo ya doblado: reconocimiento y voz comparten la GPU,
-    // y lo urgente es doblar lo que se va a escuchar primero
+    // don't get too far ahead of what is already dubbed: recognition and voice share the GPU,
+    // and the urgent thing is to dub what is going to be heard first
     const lead = wantsVoice() ? AHEAD_OF_DUB : 120;
     if (feeder.pos > Math.max(vEn.currentTime, dubFrontier()) + lead) { await sleep(400); continue; }
     if (feeder.pos >= total - 0.05) {
@@ -141,13 +141,13 @@ async function feedLoop(run) {
 }
 
 function processedSpan(t) {
-  // tramo procesado continuo que contiene t (null si t aún no se procesó)
+  // continuous processed stretch containing t (null if t hasn't been processed yet)
   return state.covered.find(([a, b]) => t >= a - 0.5 && t < b) || null;
 }
 
 function frontier(done) {
-  // hasta dónde, desde el punto de reproducción, todo está listo según `done`;
-  // nunca más allá del tramo procesado continuo (los huecos no están listos)
+  // up to where, from the playback point, everything is ready according to `done`;
+  // never beyond the continuous processed stretch (gaps aren't ready)
   const t = vEn.currentTime;
   const span = processedSpan(t);
   if (!span) return t;
@@ -160,13 +160,13 @@ function frontier(done) {
 }
 const dubFrontier = () => frontier((s) => s.dub || !s.translation);
 
-// el servidor dobla primero lo que se va a escuchar
+// the server dubs first what is going to be heard
 setInterval(() => { if (state.videoId) send({ type: "pos", t: vEn.currentTime }); }, 1000);
 
 function feederSeek(t) {
-  if (state.serverSide) { send({ type: "pos", t }); return; }  // la cola salta con el video
+  if (state.serverSide) { send({ type: "pos", t }); return; }  // the queue jumps with the video
   if (!state.ahead || isCovered(t)) return;
-  // dentro del tramo que se está enviando no hace falta reiniciar
+  // within the stretch being sent there is no need to restart
   if (t >= feeder.spanStart - 0.5 && t <= feeder.pos + 0.5) return;
   if (feeder.inSpan) send({ type: "seek", t });
   feeder.inSpan = false;
@@ -174,12 +174,12 @@ function feederSeek(t) {
 }
 
 
-/* ------------------------------------------------------------ buen momento para reproducir */
-// Compara lo ya doblado por delante del punto de reproducción con la velocidad
-// real del procesamiento. La velocidad se mide en SEGUNDOS DE VOZ doblados por
-// segundo: una intro sin voz se procesa casi al instante y, medida en segundos de
-// video, daba un "listo" falso que se desincronizaba al empezar a hablar. Para lo
-// que viene se asume una densidad de voz pesimista (al menos 70 %).
+/* ------------------------------------------------------------ good time to play */
+// Compares what is already dubbed ahead of the playback point with the real
+// processing speed. Speed is measured in SECONDS OF VOICE dubbed per
+// second: an intro without voice is processed almost instantly and, measured in seconds of
+// video, gave a false "ready" that fell out of sync once speech started. For what
+// is coming, a pessimistic voice density is assumed (at least 70 %).
 const readiness = { hist: [], ok: false, need: null };
 
 function isReadyAt(t) {
@@ -189,14 +189,14 @@ function isReadyAt(t) {
 }
 
 function readyFrontier() {
-  // sin voz basta la traducción
+  // without voice the translation is enough
   return wantsVoice() ? dubFrontier() : frontier((s) => !!s.translation);
 }
 
 const segDone = (s) => (wantsVoice() ? !!s.dub : !!s.translation);
 
 function speechDensity() {
-  // fracción de voz en lo ya procesado de este video (mínimo 0.7: por delante puede haber más)
+  // fraction of voice in what has been processed of this video (minimum 0.7: there may be more ahead)
   const cov = state.covered.reduce((a, [x, y]) => a + (y - x), 0);
   const speech = state.segments.reduce((a, s) => a + (s.end - s.start), 0);
   return cov > 30 ? Math.min(1, Math.max(0.7, speech / cov)) : 1;
@@ -206,8 +206,8 @@ setInterval(() => {
   const box = $("#ready");
   if (!state.videoId || !vEn.duration) { box.hidden = true; return; }
   if (!state.translates && state.lang) {
-    // en su idioma (p. ej. ya en español) no hay voz que esperar: se reproduce siempre; lo que aún no
-    // se transcribió se marca en la transcripción y se transcribe mientras se escucha
+    // in its language (e.g. already in Spanish) there is no voice to wait for: it always plays; what hasn't
+    // been transcribed yet is marked in the transcript and is transcribed while listening
     box.hidden = true;
     readiness.ok = true;
     if (state.autoWait && vEn.paused && vEn.readyState >= 2) {
@@ -221,7 +221,7 @@ setInterval(() => {
   const end = vEn.duration;
   const f = readyFrontier();
   const now = performance.now() / 1000;
-  // voz lista acumulada del video (crece solo cuando se dobla voz, no con silencios)
+  // accumulated ready voice of the video (grows only when voice is dubbed, not with silences)
   const voiced = state.segments.reduce((a, s) => a + (segDone(s) ? s.end - s.start : 0), 0);
   readiness.hist.push([now, voiced]);
   while (readiness.hist.length > 2 && now - readiness.hist[0][0] > 30) readiness.hist.shift();
@@ -232,56 +232,56 @@ setInterval(() => {
     const my = h.reduce((a, [, y]) => a + y, 0) / h.length;
     const sxy = h.reduce((a, [x, y]) => a + (x - mx) * (y - my), 0);
     const sxx = h.reduce((a, [x]) => a + (x - mx) ** 2, 0);
-    rate = Math.max(0, sxy / (sxx || 1)) / speechDensity();  // segundos de video por segundo
+    rate = Math.max(0, sxy / (sxx || 1)) / speechDensity();  // seconds of video per second
   }
   const left = end - pos;
   const MIN_LEAD = 12;
-  // más lento que el video: el margen cubre lo que se perdería en los próximos minutos
+  // slower than the video: the margin covers what would be lost in the next few minutes
   let need = 20;
   if (rate !== null) need = rate >= 1 ? MIN_LEAD : MIN_LEAD + Math.min(left, 300) * (1 - rate);
   readiness.need = readiness.need == null ? need : readiness.need * 0.8 + need * 0.2;
   need = Math.max(MIN_LEAD, Math.min(readiness.need, left));
   const lead = f - pos;
-  // histéresis: una vez listo, solo vuelve a "preparando" si el margen cae bastante
-  // sin velocidad medida (primeros 8 s) basta con 30 s listos por delante: alcanza para
-  // medirla reproduciendo, y si luego falta margen se pausa sola
+  // hysteresis: once ready, it only goes back to "preparing" if the margin drops quite a bit
+  // without a measured speed (first 8 s), 30 s ready ahead is enough: it suffices to
+  // measure it while playing, and if margin then runs short it pauses by itself
   const SAFE_LEAD = 30;
   const ok = f >= end - 1 || lead >= (rate === null ? Math.min(SAFE_LEAD, left)
     : readiness.ok ? need * 0.6 : need);
   readiness.ok = ok;
-  // esperar lo listo: arrancar (reproducción automática) o reanudar (pausa por falta de voz)
-  // esperar solo tiene sentido si la voz va a llegar: a un invitado que solo ve, el servidor no le procesa nada
-  // (ni la cola ni el audio en vivo), así que esperarla lo dejaba en pausa para siempre. Escucha el original
-  // donde falta voz y la doblada donde ya está.
+  // wait for what's ready: start (autoplay) or resume (pause for lack of voice)
+  // waiting only makes sense if the voice is going to arrive: the server processes nothing for a view-only guest
+  // (neither the queue nor live audio), so waiting left them paused forever. They hear the original
+  // where voice is missing and the dubbed one where it already is.
   const canWait = canImport();
   const waitPref = prefs.wait_ready !== false && canWait;
   if (state.autoWait && vEn.paused && (ok || (!waitPref && vEn.readyState >= 3))) {
     state.autoWait = false;
     vEn.play().catch(() => {});
   } else if (!ok && waitPref && state.dubMode && !vEn.paused && !state.forcePlay && !state.sending) {
-    // se reproduce algo aún sin voz en español (un salto o el doblaje se quedó atrás):
-    // pausa y sigue sola al estar listo, así no hay cortes
+    // something still without Spanish voice is playing (a jump, or the dubbing fell behind):
+    // pauses and resumes by itself when ready, so there are no stops
     state.autoWait = true;
     vEn.pause();
   }
   box.dataset.state = ok ? "ok" : "wait";
-  // al salir del reposo, los modelos tardan en cargar (la voz, hasta ~20 s): se dice
+  // coming out of standby, the models take a while to load (the voice, up to ~20 s): it says so
   const readyPct = Math.min(99, Math.round(lead / need * 100));
-  box.querySelector("span").textContent = ok ? t("Listo para reproducir")
-    : !canWait ? t("Esta parte aún no tiene voz doblada")
-    : state.power === "cargando" ? t("Cargando modelos")
-    : state.autoWait ? t("Se reanuda al estar listo {pct} %", { pct: readyPct }) : t("Preparando {pct} %", { pct: readyPct });
+  box.querySelector("span").textContent = ok ? t("Ready to play")
+    : !canWait ? t("This part has no dubbed voice yet")
+    : state.power === "loading" ? t("Loading models")
+    : state.autoWait ? t("Resumes when ready {pct} %", { pct: readyPct }) : t("Preparing {pct} %", { pct: readyPct });
   box.querySelector("em").style.width = `${Math.min(100, lead / need * 100)}%`;
-  // visible en pausa (para saber cuándo dar play) y mientras se reproduce solo si
-  // el doblaje se queda corto; la preferencia puede ocultarlo del todo
-  box.hidden = prefs.ready_chip === "nunca" || (ok && !vEn.paused && prefs.ready_chip !== "siempre");
+  // visible when paused (to know when to press play) and while playing only if
+  // the dubbing is falling short; the preference can hide it entirely
+  box.hidden = prefs.ready_chip === "never" || (ok && !vEn.paused && prefs.ready_chip !== "always");
 }, 500);
 
-/* ------------------------------------------------------------ sincronía de videos */
+/* ------------------------------------------------------------ video sync */
 vEn.addEventListener("play", async () => {
   if (!state.audio) {
-    // la captura tarda unos ms en montarse: se pausa, se monta y se reanuda en el
-    // mismo punto para no perder las primeras palabras
+    // the capture takes a few ms to set up: pause, set it up and resume at the
+    // same point so as not to lose the first words
     const t = vEn.currentTime;
     vEn.pause();
     await ensureAudio();
@@ -295,15 +295,15 @@ vEn.addEventListener("play", async () => {
 });
 vEn.addEventListener("pause", () => {
   vEs.pause();
-  // congela también la voz doblada en su punto (al terminar el video, que acabe la frase)
+  // also freezes the dubbed voice at its point (when the video ends, let the sentence finish)
   if (!vEn.ended) state.audio?.ctx.suspend();
 });
 vEn.addEventListener("ended", () => {
   endLive("end");
-  playNextInContext();  // playlist o varios abiertos: sigue el próximo
+  playNextInContext();  // playlist or several open: the next one follows
 });
 vEn.addEventListener("seeking", () => {
-  state.forcePlay = false;  // tras un salto vuelve a esperar lo listo
+  state.forcePlay = false;  // after a jump it waits for what's ready again
   if (!vEn.paused) readiness.ok = isReadyAt(vEn.currentTime);
   vEs.currentTime = vEn.currentTime;
   stopDub();
@@ -312,7 +312,7 @@ vEn.addEventListener("seeking", () => {
 });
 vEn.addEventListener("ratechange", () => {
   vEs.playbackRate = vEn.playbackRate;
-  // la frase en curso se retoma a la nueva velocidad desde donde iba, aunque vaya atrasada
+  // the current sentence resumes at the new speed from where it was, even if it is running late
   const c = player.cur;
   const { ended } = player;
   stopDub();
@@ -335,24 +335,24 @@ function endLive(kind) {
 }
 
 
-/* ------------------------------------------------------------ voz en español */
-// En vivo: cada frase doblada suena apenas está lista, una tras otra (como un
-// intérprete). Al repetir: cada frase suena exactamente en su momento.
-const DUCK_LEVELS = { silencio: 0, bajo: 0.14, medio: 0.3 };
-const duck = () => DUCK_LEVELS[prefs.duck] ?? 0.14;  // volumen del original bajo la voz en español
+/* ------------------------------------------------------------ Spanish voice */
+// Live: each dubbed sentence plays as soon as it is ready, one after another (like an
+// interpreter). On replay: each sentence plays exactly at its moment.
+const DUCK_LEVELS = { silence: 0, low: 0.14, medium: 0.3 };
+const duck = () => DUCK_LEVELS[prefs.duck] ?? 0.14;  // volume of the original under the Spanish voice
 
-/* ------------------------------------------------------------ fondo sin la voz original */
-// Con el fondo separado del video (vt/separation.py: música y efectos sin la voz original), mientras se escucha
-// doblado suena ese fondo, sincronizado con el video, y el original queda en silencio: ya no se oye el idioma
-// original debajo de la voz doblada. Sin fondo (aún no se separó, o «Fondo sin la voz original» apagado), como
-// siempre: el original bajado.
+/* ------------------------------------------------------------ background without the original voice */
+// With the background separated from the video (vt/separation.py: music and effects without the original voice),
+// while listening to the dub that background plays, in sync with the video, and the original stays muted: the original
+// language is no longer heard under the dubbed voice. Without a background (not separated yet, or "Background without
+// the original voice" off), as always: the original turned down.
 const bgEl = new Audio();
 bgEl.preload = "auto";
 bgEl.preservesPitch = true;
 let bgNode = null;
 const bgUrl = () => (prefs.bg_separate !== false && state.videoId && lib.videos?.[state.videoId]?.bg) || "";
-// sin voz doblada en alguna frase (otro idioma de destino aún sin doblar, una voz rehaciéndose) el original no
-// puede callarse: se oiría solo música donde falta la voz. Entonces, como antes, el original bajado.
+// without a dubbed voice for some sentence (another target language not dubbed yet, a voice being redone) the
+// original can't go silent: only music would be heard where the voice is missing. Then, as before, the original turned down.
 const allDubbed = () => state.segments.every((s) => !s.translation || !!s.dub);
 const bgActive = () => !!(state.dubMode && bgUrl() && bgEl.readyState >= 2 && allDubbed());
 function origLevel() {
@@ -366,7 +366,7 @@ function bgSync() {
   } else if (bgEl.getAttribute("src") !== url) {
     bgEl.src = url;
   }
-  if (state.audio && !bgNode && url) {  // por el mismo volumen y silencio que el resto (master)
+  if (state.audio && !bgNode && url) {  // through the same volume and mute as the rest (master)
     bgNode = state.audio.ctx.createMediaElementSource(bgEl);
     state.audio.bgGain = state.audio.ctx.createGain();
     bgNode.connect(state.audio.bgGain).connect(state.audio.master);
@@ -379,26 +379,26 @@ function bgSync() {
     return;
   }
   if (bgEl.playbackRate !== vEn.playbackRate) bgEl.playbackRate = vEn.playbackRate;
-  if (Math.abs(bgEl.currentTime - vEn.currentTime) > 0.12) bgEl.currentTime = vEn.currentTime;  // deriva o salto
+  if (Math.abs(bgEl.currentTime - vEn.currentTime) > 0.12) bgEl.currentTime = vEn.currentTime;  // drift or jump
   if (bgEl.paused) bgEl.play().catch(() => {});
 }
 for (const ev of ["play", "pause", "seeked", "ratechange", "loadedmetadata"]) vEn.addEventListener(ev, bgSync);
 bgEl.addEventListener("canplay", bgSync);
 setInterval(bgSync, 500);
-const dubBuf = new Map();    // id de frase → AudioBuffer
+const dubBuf = new Map();    // sentence id → AudioBuffer
 const player = { cur: null, queue: [], volume: 1, muted: false, ended: null, resume: null };
-const SLIP_S = 5;  // hasta cuánto atraso una frase empieza entera tras la anterior; más allá se vuelve al video
-const CATCH_UP = 1.08;  // y a qué velocidad, hasta alcanzarlo (la misma del video exportado, vt/exporter.py)
+const SLIP_S = 5;  // up to how much lateness a sentence starts whole after the previous one; beyond that it goes back to the video
+const CATCH_UP = 1.08;  // and at what speed, until it catches up (the same as in the exported video, vt/exporter.py)
 
 let decodeCtx = null;
-// a lo sumo 3 descargas de voz a la vez: el video y sus rangos siempre tienen conexión libre
+// at most 3 voice downloads at once: the video and its ranges always have a free connection
 const dubSlots = { busy: 0, wait: [] };
 async function dubFetch(url) {
   while (dubSlots.busy >= 3) await new Promise((r) => dubSlots.wait.push(r));
   dubSlots.busy++;
   try {
     const res = await fetch(url);
-    if (!res.ok) throw Object.assign(new Error(`voz ${res.status}`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(`voice ${res.status}`), { status: res.status });
     return await res.arrayBuffer();
   }
   finally { dubSlots.busy--; dubSlots.wait.shift()?.(); }
@@ -409,15 +409,15 @@ async function loadDub(seg) {
   const url = seg.dub.url || (state.prefix || "") + "/audio/" + seg.dub.file;
   const had = dubBuf.get(seg.id);
   if (had?.url === url && !(had.retryAt && Date.now() >= had.retryAt)) return;
-  dubBuf.set(seg.id, { url, buf: null });  // en curso
+  dubBuf.set(seg.id, { url, buf: null });  // in progress
   try {
     const data = await dubFetch(url);
-    // los AudioBuffer sirven en cualquier contexto: se decodifica aunque aún no haya reproducción
+    // AudioBuffers work in any context: it is decoded even if there is no playback yet
     const ctx = state.audio?.ctx || (decodeCtx ||= new OfflineAudioContext(1, 1, 48000));
     dubBuf.set(seg.id, { url, buf: await ctx.decodeAudioData(data) });
   } catch (e) {
-    // si el archivo no existe (404) no se vuelve a pedir; si falló la red, se reintenta en unos segundos (antes se
-    // reintentaba en cada vuelta: miles de pedidos por un archivo que faltaba)
+    // if the file doesn't exist (404) it isn't requested again; if the network failed, it is retried in a few seconds
+    // (before it was retried on every round: thousands of requests for a missing file)
     if (e.status === 404 || e.status === 410) dubBuf.set(seg.id, { url, buf: null, missing: true });
     else dubBuf.set(seg.id, { url, buf: null, retryAt: Date.now() + 5000 });
   }
@@ -425,7 +425,7 @@ async function loadDub(seg) {
 
 function stopDub() {
   if (player.cur) {
-    try { player.cur.src.stop(); } catch (e) { /* ya terminó */ }
+    try { player.cur.src.stop(); } catch (e) { /* already ended */ }
   }
   player.cur = null;
   player.queue = [];
@@ -435,7 +435,7 @@ function stopDub() {
 function playDub(seg, offset = 0, rate = 1) {
   const item = dubBuf.get(seg.id);
   if (!item?.buf || !state.audio) return;
-  // otra velocidad (el video, o alcanzarlo): sin cambiar el tono
+  // another speed (the video's, or catching up): without changing the pitch
   if (vEn.playbackRate !== 1 || rate !== 1) return playDubStretched(seg, item, offset, rate);
   const src = state.audio.ctx.createBufferSource();
   src.buffer = item.buf;
@@ -452,7 +452,7 @@ function playDub(seg, offset = 0, rate = 1) {
   };
 }
 
-// otra velocidad: la voz va por un <audio> que acelera sin cambiar el tono (preservesPitch)
+// another speed: the voice goes through an <audio> that speeds up without changing the pitch (preservesPitch)
 function playDubStretched(seg, item, offset, rate) {
   const a = new Audio(item.url);
   a.preservesPitch = true;
@@ -460,7 +460,7 @@ function playDubStretched(seg, item, offset, rate) {
   a.currentTime = offset;
   const node = state.audio.ctx.createMediaElementSource(a);
   node.connect(state.audio.dub);
-  // al terminar o cortarse, el elemento y su nodo se sueltan (si no, se acumulan frase a frase)
+  // when it ends or is cut off, the element and its node are released (otherwise they pile up sentence by sentence)
   const release = () => { a.pause(); node.disconnect(); a.removeAttribute("src"); a.load(); };
   const handle = { stop: release };
   player.cur = { src: handle, id: seg.id, offset, rate, at: vEn.currentTime };
@@ -484,19 +484,19 @@ function liveEnqueue(seg) {
 function liveNext() {
   const seg = player.queue.shift();
   if (!seg) return;
-  // si se acumula retraso, se acelera un poco para alcanzar al video
+  // if delay builds up, it speeds up a little to catch up with the video
   const lag = player.queue.reduce((a, s) => a + (s.dub?.dur || 0), 0);
   playDub(seg, 0, lag > 3 ? 1.12 : 1);
 }
 
-// Qué frase toca en el segundo `t`, desde qué punto de su voz y a qué velocidad. `ended`: la última que terminó y
-// cuándo. Si la anterior se pasó de su tiempo, la siguiente se dice entera y algo más rápida hasta alcanzar al video,
-// como un doblador que se atrasa: en un intercambio rápido, saltar al punto del video se comía réplicas cortas
-// enteras. Lo ya dicho no se repite: a CATCH_UP una frase termina antes de su duración y volvía a sonar su final.
+// Which sentence is due at second `t`, from which point of its voice and at what speed. `ended`: the last one that
+// ended and when. If the previous one ran over its time, the next one is said whole and somewhat faster until it
+// catches up with the video, like a dubbing actor running late: in a quick exchange, jumping to the video's point swallowed
+// short replies whole. What was already said isn't repeated: at CATCH_UP a sentence ends before its duration and its end played again.
 function nextDub(segs, t, ended, ready) {
   const chained = !!ended && Math.abs(ended.at - t) < 0.3;
   let i = 0;
-  if (ended) {  // si esa frase ya no existe (se rehizo mientras sonaba), se sigue desde donde empezaba
+  if (ended) {  // if that sentence no longer exists (it was redone while playing), it continues from where it started
     const last = segs.findLastIndex((s) => s.id === ended.id);
     i = last >= 0 ? last + 1 : segs.findIndex((s) => s.start > ended.start);
     if (i < 0) return null;
@@ -515,18 +515,18 @@ function nextDub(segs, t, ended, ready) {
 
 setInterval(() => {
   const t = vEn.currentTime;
-  // precarga de las voces de los próximos 15 s
+  // preload of the voices for the next 15 s
   for (const s of state.segments) {
     if (s.start > t + 15) break;
     const b = dubBuf.get(s.id);
     if (s.dub && s.end > t - 1 && (!b || (b.retryAt && Date.now() >= b.retryAt))) loadDub(s);
   }
-  // al terminar el video se dicen las frases que venían atrasadas; en pausa, nada
+  // when the video ends, the sentences that were running late are said; when paused, nothing
   if (!state.dubMode || !state.audio || (vEn.paused && !(vEn.ended && player.ended)) || state.sending || player.cur) return;
   const ready = (s) => !!dubBuf.get(s.id)?.buf;
   const back = player.resume;
   player.resume = null;
-  if (back && Math.abs(back.at - t) < 0.3) {  // cambió la velocidad: la frase sigue donde iba
+  if (back && Math.abs(back.at - t) < 0.3) {  // the speed changed: the sentence continues where it was
     const s = state.segments.find((x) => x.id === back.id);
     if (s && ready(s) && back.offset < s.dub.dur - 0.15) return playDub(s, back.offset, back.rate);
   }
@@ -542,8 +542,8 @@ function setMode(dub) {
   bgSync();
   if (!dub) stopDub();
 }
-// idioma del video abierto. Si solo se transcribe: se escucha el original, con un solo
-// subtítulo (en su idioma) y una columna
+// language of the open video. If it is only transcribed: the original is heard, with a single
+// caption (in its language) and one column
 function applyLang(lang, translates) {
   state.lang = lang || "";
   state.translates = translates ?? translatesV({ lang });
@@ -551,11 +551,11 @@ function applyLang(lang, translates) {
   $("#pane-en .tag").textContent = state.lang ? t("{code} · original", { code }) : t("Original");
   document.body.classList.toggle("native", !state.translates);
   setMode(state.translates && prefs.audio !== "original");
-  // dividida mostraría el mismo video dos veces: siempre ampliada (sin cambiar la preferencia)
-  setLayout(!state.translates || prefs.layout !== "dividida", false);
+  // split would show the same video twice: always enlarged (without changing the preference)
+  setLayout(!state.translates || prefs.layout !== "split", false);
 }
-// el idioma que se escucha: el original o cualquiera de los de destino. Uno en el que el video todavía no está se
-// elige igual (pasa a ser «Traducir a») y se procesa ahí mismo: la traducción y la voz llegan mientras se mira
+// the language that is heard: the original or any of the target ones. One the video isn't in yet can still be
+// chosen (it becomes "Translate to") and is processed right there: translation and voice arrive while watching
 const PICK_LANGS = ["es", "en", "pt"];
 const capLang = (code) => { const n = langName(code); return n.charAt(0).toUpperCase() + n.slice(1); };
 function renderLangPick() {
@@ -565,20 +565,20 @@ function renderLangPick() {
 }
 function openLangPick() {
   const menu = $("#c-lang-menu"), btn = $("#c-lang-btn");
-  // en la misma barra, uno al lado del otro: el que aún no está se marca tenue y lo dice al pasar el mouse
+  // in the same bar, side by side: the one not there yet is shown faint and says so on mouse hover
   const item = (label, note, on, act) => el("button", { type: "button", role: "option", class: (on ? "on" : "") + (note && note !== t("Original") ? " later" : ""),
     "aria-selected": String(on), title: note || null, on: { click: () => { closeLangPick(); act(); } } }, label,
-    // el que todavía hay que procesar lleva su marca: así se sabe antes de elegirlo
+    // the one still to be processed carries its mark: that way it is known before choosing it
     note && note !== t("Original") ? el("span", { class: "c-lang-todo", "aria-hidden": "true" }, icon("reload")) : null);
   const items = [item(state.lang ? capLang(state.lang) : t("Original"), t("Original"), !state.dubMode, () => setMode(false))];
   for (const code of PICK_LANGS) {
     if (code === state.lang) continue;
     const current = code === TARGET && state.translates;
-    items.push(item(capLang(code), current ? "" : t("Se prepara al elegirlo"), current && state.dubMode, () => {
+    items.push(item(capLang(code), current ? "" : t("Prepared when you pick it"), current && state.dubMode, () => {
       if (current) { setMode(true); return; }
-      // otro idioma: el servidor vuelve a abrir el video en él y lo que falte se traduce y dobla (case "target")
+      // another language: the server reopens the video in it and whatever is missing gets translated and dubbed (case "target")
       setPref("target_lang", code);
-      toast(t("Preparando el video en {lang}", { lang: langName(code) }), "ok");
+      toast(t("Preparing the video in {lang}", { lang: langName(code) }), "ok");
     }));
   }
   menu.replaceChildren(...items);

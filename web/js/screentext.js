@@ -1,17 +1,17 @@
 /* =====================================================================
-   Texto en pantalla (vt/screentext.py): lo escrito en el video (títulos, letreros, diapositivas,
-   comentarios del código), traducido y puesto encima en el mismo lugar, con el color del fondo y
-   del texto originales. El código, los comandos y los enlaces llegan sin traducción: no se tapan.
+   On-screen text (vt/screentext.py): what is written in the video (titles, signs, slides,
+   code comments), translated and placed on top in the same spot, with the original background and
+   text colors. Code, commands and links arrive without a translation: they aren't covered.
 
-   Una capa en cada pantalla (la del original en la vista ampliada, la del español en la dividida),
-   ubicada sobre la imagen real del video (sin las franjas negras de object-fit: contain).
+   One layer on each screen (the original's in the expanded view, the Spanish one in the split view),
+   placed over the actual image of the video (without the black bars of object-fit: contain).
    ===================================================================== */
 
-const screenText = { items: [], shown: new Map() };  // id → elementos dibujados (uno por capa)
+const screenText = { items: [], shown: new Map() };  // id → drawn elements (one per layer)
 const stLayers = () => document.querySelectorAll(".st-layer");
 
 function screenTextLoad(data) {
-  // todo lo leído (también el código, los comandos y los enlaces, que no se traducen): para tocarlo sobre el video
+  // everything read (also code, commands and links, which aren't translated): to tap it on the video
   screenText.all = (data?.items || []).filter((it) => it.box && it.kind !== "noise" && it.kind !== "ui");
   screenText.items = (data?.items || []).filter((it) => it.translation);
   screenText.items.sort((a, b) => a.start - b.start);
@@ -31,12 +31,12 @@ function screenTextAdd(m) {
   renderScreenText();
 }
 
-/* ------------------------------------------------------------ elementos del video en la transcripción
-   Lo que conviene tener a mano de lo escrito en pantalla (vt/videocontext.py): código, comandos,
-   enlaces, correos, cuentas y comentarios del código, en su lugar entre las frases. */
-const ELEMENT_LABEL = { code: t("Código"), command: t("Comando"), link: t("Enlace"), email: t("Correo"), handle: t("Cuenta"),
-  comment: t("Comentario del código") };
-i18nTrack(ELEMENT_LABEL);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+/* ------------------------------------------------------------ elements of the video in the transcript
+   What is handy to have from what is written on screen (vt/videocontext.py): code, commands,
+   links, emails, accounts and code comments, in their place among the sentences. */
+const ELEMENT_LABEL = { code: t("Code"), command: t("Command"), link: t("Link"), email: t("Email"), handle: t("Account"),
+  comment: t("Code comment") };
+i18nTrack(ELEMENT_LABEL);  // when the language changes, its texts change too (i18n.js)
 const ELEMENT_ICON = { code: "code", command: "terminal", link: "link", email: "link", handle: "user", comment: "comment" };
 
 function setElements(list) {
@@ -50,12 +50,12 @@ function setElements(list) {
 function elementItem(e) {
   const li = el("li", { class: `el-row k-${e.kind}`, "data-start": e.start, "data-end": e.end ?? e.start + 4, "data-el": e.id });
   const block = e.kind === "code" || e.kind === "command";
-  // código, comandos y comentarios con los colores del tema de Ajustes (web/js/codetheme.js)
+  // code, commands and comments with the colors of the Settings theme (web/js/codetheme.js)
   const colored = block || e.kind === "comment";
   const body = colored ? el("pre", { class: "codeblk" }) : el("p", {}, e.text);
-  // un comentario lleva su traducción en el mismo bloque, debajo: se lee como el código del video
+  // a comment carries its translation in the same block, below: it reads like the video's code
   if (colored) body.append(highlight(e.kind === "comment" && e.translation ? `${e.text}\n${e.translation}` : e.text));
-  const copy = el("button", { type: "button", class: "ic sm el-copy", title: t("Copiar"), "aria-label": t("Copiar") }, icon("copy"));
+  const copy = el("button", { type: "button", class: "ic sm el-copy", title: t("Copy"), "aria-label": t("Copy") }, icon("copy"));
   li.append(el("div", { class: "el-head" },
     el("time", {}, fmt(e.start)), el("span", { class: "el-kind" }, icon(ELEMENT_ICON[e.kind] || "code"), ELEMENT_LABEL[e.kind] || ""), copy),
   body);
@@ -71,10 +71,10 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   ev.stopPropagation();
   const e = (state.elements || []).find((x) => String(x.id) === b.closest("li").dataset.el);
-  if (e) copyText(e.text, ELEMENT_LABEL[e.kind] || "Texto");
+  if (e) copyText(e.text, ELEMENT_LABEL[e.kind] || t("Text"));
 }, true);
 
-// la imagen dentro del elemento <video> (object-fit: contain deja franjas a los lados o arriba)
+// the image inside the <video> element (object-fit: contain leaves bars at the sides or on top)
 function videoRect(v) {
   const W = v.clientWidth, H = v.clientHeight;
   const vw = v.videoWidth, vh = v.videoHeight;
@@ -84,7 +84,7 @@ function videoRect(v) {
   return { left: (W - w) / 2, top: (H - h) / 2, width: w, height: h };
 }
 
-// el texto entra en su caja: se achica hasta que cabe (no se sale ni se corta)
+// the text fits its box: it shrinks until it fits (it doesn't overflow or get cut)
 function fitText(el) {
   let size = parseFloat(el.style.fontSize);
   for (let i = 0; i < 12 && size > 7 && (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); i++) {
@@ -95,14 +95,14 @@ function fitText(el) {
 
 function placeItem(el, it, rect) {
   const [x, y, w, h] = it.box;
-  // un poco más grande que el original: tapa también el borde suavizado de las letras
+  // a bit bigger than the original: it also covers the antialiased edge of the letters
   const pad = Math.max(2, rect.height * 0.004);
   let left = rect.left + x * rect.width - pad, width = w * rect.width + 2 * pad;
   el.style.top = rect.top + y * rect.height - pad + "px";
   el.style.height = h * rect.height + 2 * pad + "px";
   el.style.fontSize = (h * rect.height / (it.lines || 1)) * 0.74 + "px";
   if ((it.lines || 1) === 1) {
-    // en español suele ser más largo: la caja crece (hasta 1,6 veces, sin salir del video) antes que achicar la letra
+    // Spanish tends to be longer: the box grows (up to 1.6 times, without leaving the video) before shrinking the text
     el.style.left = left + "px";
     el.style.width = width + "px";
     el.style.whiteSpace = "nowrap";
@@ -153,18 +153,18 @@ function renderScreenText() {
         el = document.createElement("div");
         el.className = "st-item" + (it.kind === "comment" ? " st-code" : "") + (it.align === "left" ? " st-left" : "");
         el.textContent = it.translation;
-        el.title = it.text;  // al pasar el mouse: lo que decía en el original
+        el.title = it.text;  // on mouse hover: what it said in the original
         el.style.background = it.bg;
         el.style.color = it.fg;
         el._item = it;
         layer.append(el);
         els.push(el);
       }
-      if (el.dataset.at !== key) {  // se recalcula solo si cambió el tamaño del video
+      if (el.dataset.at !== key) {  // recomputed only if the video size changed
         el.dataset.at = key;
         el.querySelector(".sh-bar")?.remove();
         placeItem(el, it, rect);
-        el.append(hitBar(it));  // después de medir: la barrita va afuera, encima
+        el.append(hitBar(it));  // after measuring: the little bar goes outside, above
       }
     }
   }
@@ -173,46 +173,46 @@ function renderScreenText() {
 vEn.addEventListener("timeupdate", renderScreenText);
 vEn.addEventListener("seeked", renderScreenText);
 vEn.addEventListener("loadedmetadata", renderScreenText);
-// el tamaño del video cambia (ventana, vista ampliada/dividida, pantalla completa, miniatura)
+// the video size changes (window, expanded/split view, full screen, thumbnail)
 new ResizeObserver(() => renderScreenText()).observe($("#v-en"));
 new ResizeObserver(() => renderScreenText()).observe($("#v-es"));
 
-/* ------------------------------------------------------------ tocar lo escrito en el video
-   Sobre cada texto que se ve (código, comando, enlace, comentario o texto traducido) hay una zona: al pasar
-   el mouse o al hacer clic aparece una barrita con «Copiar» y «Preguntar a Lumi»; el clic derecho tiene lo
-   mismo (web/js/contextmenu.js › screenHitMenu). El clic sobre la zona no pausa el video. */
-const HIT_LABEL = { ...ELEMENT_LABEL, text: t("Texto") };
-i18nTrack(HIT_LABEL);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+/* ------------------------------------------------------------ tapping what is written on the video
+   Over each visible text (code, command, link, comment or translated text) there is a zone: on mouse
+   hover or click a little bar appears with “Copy” and “Ask Lumi”; the right click has the
+   same (web/js/contextmenu.js › screenHitMenu). Clicking the zone doesn't pause the video. */
+const HIT_LABEL = { ...ELEMENT_LABEL, text: t("Text") };
+i18nTrack(HIT_LABEL);  // when the language changes, its texts change too (i18n.js)
 
 function hitText(it) {
-  // lo que se copia: el código tal cual; un texto traducido, en español
+  // what gets copied: code as is; a translated text, in Spanish
   return it.kind === "text" && it.translation ? it.translation : it.text;
 }
 
 function askAgentAbout(it) {
   if (typeof setSide === "function") setSide(true);
   $('#side-tabs [data-tab="summary"]')?.click();
-  const what = (HIT_LABEL[it.kind] || t("Texto")).toLowerCase();
+  const what = (HIT_LABEL[it.kind] || t("Text")).toLowerCase();
   const f = $("#ag-input");
-  f.value = `${t("Sobre este {what} que aparece en {time}:", { what, time: fmt(it.start) })}\n${it.text}\n\n`;
+  f.value = `${t("About this {what} shown at {time}:", { what, time: fmt(it.start) })}\n${it.text}\n\n`;
   if (typeof fitAgentInput === "function") fitAgentInput();
   f.focus();
   f.setSelectionRange(f.value.length, f.value.length);
 }
 
-// las acciones: una píldora pegada debajo del texto con Copiar y Preguntar (la estrella del agente tal como la armó la
-// persona), separadas por una línea fina y sin ningún botón resaltado (elegido 2026-11-14); arriba si abajo no cabe
+// the actions: a pill stuck below the text with Copy and Ask (the agent's star as the person
+// built it), separated by a thin line and with no button highlighted (chosen 2026-11-14); above if it doesn't fit below
 function hitBar(it) {
-  const label = HIT_LABEL[it.kind] || t("Texto");
+  const label = HIT_LABEL[it.kind] || t("Text");
   const act = (title, kid, text, onClick) => el("button", { type: "button", title,
     on: { click: (e) => { e.stopPropagation(); onClick(); } } }, kid, text);
   const sep = () => el("i", { class: "sh-sep", "aria-hidden": "true" });
   const star = typeof starSvg === "function" ? starSvg(agentLook()) : icon("agent");
   return el("div", { class: "sh-bar" },
-    act(t("Copiar {what}", { what: label.toLowerCase() }), icon("copy"), t("Copiar"), () => copyText(hitText(it), label)),
-    ...(it.kind === "link" ? [sep(), act(t("Abrir el enlace"), icon("external"), t("Abrir"),
+    act(t("Copy {what}", { what: label.toLowerCase() }), icon("copy"), t("Copy"), () => copyText(hitText(it), label)),
+    ...(it.kind === "link" ? [sep(), act(t("Open the link"), icon("external"), t("Open"),
       () => window.open(/^https?:/i.test(it.text) ? it.text : `https://${it.text}`, "_blank", "noopener"))] : []),
-    ...(canImport() ? [sep(), act(t("Preguntarle al agente sobre esto"), star, t("Preguntar"), () => askAgentAbout(it))] : []));
+    ...(canImport() ? [sep(), act(t("Ask the agent about this"), star, t("Ask"), () => askAgentAbout(it))] : []));
 }
 
 function renderHits() {
@@ -243,8 +243,8 @@ function renderHits() {
   }
 }
 
-/* el recuadro que se desliza: uno por video; al pasar el mouse de un texto a otro se mueve y cambia de tamaño
-   (como un foco que va de uno a otro); al salir de todos se desvanece. Aparece en su lugar, sin venir de lejos. */
+/* the sliding frame: one per video; moving the mouse from one text to another, it moves and changes size
+   (like a spotlight going from one to another); on leaving all of them it fades. It appears in place, not from afar. */
 let glideHide = 0;
 function glideTo(target) {
   const screen = target.closest(".screen") || target.parentElement?.parentElement;
@@ -256,7 +256,7 @@ function glideTo(target) {
   const pad = 4;
   const pos = { left: r.left - sr.left - pad, top: r.top - sr.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
   const fresh = !g.classList.contains("on");
-  if (fresh) g.classList.add("still");  // primera vez: aparece ahí mismo
+  if (fresh) g.classList.add("still");  // first time: it appears right there
   for (const [k, v] of Object.entries(pos)) g.style[k] = `${v}px`;
   if (fresh) { g.getBoundingClientRect(); g.classList.remove("still"); }
   g.classList.add("on");
@@ -265,8 +265,8 @@ function glideOff() {
   clearTimeout(glideHide);
   glideHide = setTimeout(() => document.querySelectorAll(".sh-glide.on").forEach((g) => g.classList.remove("on")), 90);
 }
-// la píldora aparece donde está el mouse (justo debajo del puntero, o arriba si abajo no cabe), siempre dentro del
-// video; al entrar a un texto queda ahí, así se puede llegar a ella sin que se mueva
+// the pill appears where the mouse is (just below the pointer, or above if it doesn't fit below), always inside the
+// video; on entering a text it stays there, so you can reach it without it moving
 function placeBar(t, x, y) {
   const bar = t.querySelector(":scope > .sh-bar");
   const screen = t.closest(".screen");
@@ -284,7 +284,7 @@ document.addEventListener("pointerover", (e) => {
   const t = e.target.closest?.(".st-hit, .st-item");
   if (!t) return;
   glideTo(t);
-  // solo al entrar al texto (no al pasar a su propia píldora)
+  // only on entering the text (not on moving to its own pill)
   if (!e.relatedTarget || !t.contains(e.relatedTarget)) requestAnimationFrame(() => placeBar(t, e.clientX, e.clientY));
 });
 document.addEventListener("click", (e) => {

@@ -1,27 +1,27 @@
 /* =====================================================================
-   Preferencias: índice a la izquierda; una página por sección con grupos
+   Preferences: index on the left; one page per section with groups
    .pref-page > .pref-head + .set-group(.block) > .set-rows > .set-row
    ===================================================================== */
 
 .pref-page { display: grid; gap: var(--s5); max-width: 880px; margin: 0 auto; }
-/* Ajustes › Agente: la vista previa a la derecha, fija mientras se baja por las opciones */
+/* Settings › Agent: the preview on the right, fixed while scrolling through the options */
 .pref-page:has(.pref-split) { max-width: 1200px; container-type: inline-size; }
-/* la vista previa cede ancho (380 → 300 px) antes que las opciones, que necesitan ~460 px para que sus grupos
-   quepan en una fila; si ni así caben, pasa arriba (consulta del contenedor, no de la ventana) */
+/* the preview gives up width (380 → 300 px) before the options, which need ~460 px for their groups
+   to fit in one row; if even then they don't fit, it moves on top (container query, not window) */
 .pref-split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 36%, 380px); gap: var(--s5); align-items: start; }
 .pref-split-main { display: grid; gap: var(--s5); min-width: 0; }
-/* el modelo del agente: la lista y, debajo, si ya está descargado o el botón para bajarlo */
+/* the agent's model: the list and, below, whether it is already downloaded or the button to get it */
 .pref-model { display: grid; gap: var(--s2); justify-items: start; }
 .pref-model-file { display: inline-flex; align-items: center; gap: 6px; margin: 0; font: 500 var(--fs-sm)/1.4 var(--font); color: var(--fg-muted); }
 .pref-model-file svg { width: 14px; height: 14px; }
-/* la calidad de cada modelo en su lista, con su color (apagado, del tema claro u oscuro) */
+/* each model's quality in its list, with its color (muted, from the light or dark theme) */
 .model-hint b { font-weight: 700; }
 .model-hint .q-exc { color: var(--ok); }
 .model-hint .q-good { color: color-mix(in srgb, var(--ok) 60%, var(--fg-muted)); }
 .model-hint .q-ok { color: color-mix(in srgb, var(--warn) 55%, var(--fg-muted)); }
 .model-hint .q-low { color: var(--warn); }
 .model-hint .q-bad { color: color-mix(in srgb, var(--danger) 75%, var(--fg-muted)); }
-/* junto a la vista previa la columna es angosta: cada control va debajo de su título, a lo ancho */
+/* next to the preview the column is narrow: each control goes below its title, full width */
 .pref-split-main .set-row > .set-ctl { flex: 1 1 100%; min-width: 0; justify-content: flex-start; }
 .pref-split-side { position: sticky; top: var(--s4); display: grid; height: min(640px, calc(100vh - 140px)); }
 @container (max-width: 780px) {
@@ -35,7 +35,7 @@
   border-radius: var(--r-pill); background: var(--surface-2); font: 600 var(--fs-sm)/1 var(--font); }
 .pref-scope .vbadge.xs { margin: 0; }
 
-/* grupo: título + descripción + filas o un bloque propio */
+/* group: title + description + rows or a block of its own */
 .set-group { display: grid; gap: var(--s4); padding: var(--s5) var(--s6) var(--s6); border-radius: var(--r-lg); background: var(--surface); }
 .set-group > h3 { font: 800 var(--fs-lg)/1.25 var(--font); }
 .set-group > h3 + .set-desc { margin-top: calc(-1 * var(--s3)); }
@@ -44,7 +44,7 @@
 .set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); padding: var(--s4) 0; }
 .set-row > .set-text { flex: 1 1 260px; min-width: 0; }
 .set-row > .set-ctl { flex: 0 1 auto; }
-.set-row.wide > .set-ctl { flex: 1 1 100%; min-width: 0; }  /* texto largo o cuadrícula: a lo ancho, debajo del título */
+.set-row.wide > .set-ctl { flex: 1 1 100%; min-width: 0; }  /* long text or grid: full width, below the title */
 .set-row:first-child { padding-top: 0; }
 .set-row:last-child { padding-bottom: 0; }
 .set-row + .set-row { border-top: 1px solid var(--line); }
@@ -52,7 +52,7 @@
 .set-text p { margin: var(--s1) 0 0; max-width: 520px; font: 500 var(--fs-sm)/1.5 var(--font); color: var(--fg-muted); }
 .set-ctl { display: flex; justify-content: flex-end; min-width: 0; }
 
-/* bloques propios dentro de un grupo (glosario, bibliotecas, acceso): a todo el ancho, sin su etiqueta */
+/* own blocks inside a group (glossary, libraries, access): full width, without their label */
 .set-group.block > .pref { display: block; padding: 0; border: 0; }
 .set-group.block > .pref > .pref-label { display: none; }
 .pref-ctl { display: grid; gap: var(--s3); justify-items: start; }
@@ -60,15 +60,13 @@
 .set-group.block .acc .pref-ctl > .label:first-child, .set-group.block .glossary .pref-ctl > small.label { display: none; }
 .set-group .label { font: 500 var(--fs-sm)/1.5 var(--font); color: var(--fg-muted); }
 .set-group code { font: 700 var(--fs-sm)/1.4 var(--font); }
-.pref-label .vtag { display: block; margin-top: 3px; font: 600 var(--fs-xs)/1.2 var(--font); color: var(--fg-muted); }
-.pref-label .vtag::before { content: "Solo en "; }
 .pref-dd { width: 240px; max-width: 100%; }
 #cookies-status { font: 500 var(--fs-sm)/1.4 var(--font); color: var(--fg-muted); }
 
-/* listas dentro de un grupo (bibliotecas, accesos, claves): filas sobre un tono */
+/* lists inside a group (libraries, access, keys): rows over a tone */
 .vrows { display: grid; gap: 2px; padding: 4px; border-radius: var(--r-md); background: var(--surface-2); }
 
-/* glosario: filas «inglés → español» */
+/* glossary: «English → Spanish» rows */
 .glossary .pref-ctl { width: 100%; justify-items: stretch; }
 .grows { display: grid; gap: var(--s2); }
 .grow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
@@ -83,25 +81,25 @@
   .grow .arrow { display: none; }
 }
 
-/* papelera (web/js/trash.js) */
+/* trash (web/js/trash.js) */
 .trow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: var(--s3); border-radius: var(--r-sm); }
 .trow:hover { background: var(--surface-3); }
 .trow-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-3); color: var(--fg-muted); }
 .trow-ic svg { width: 18px; height: 18px; }
 .trow .vacts { display: flex; align-items: center; gap: var(--s1); }
-.empty-state.small { padding: var(--s6) var(--s4); background: none; }  /* sin caja: directo sobre su tarjeta */
+.empty-state.small { padding: var(--s6) var(--s4); background: none; }  /* no box: directly on its card */
 .empty-state.small h3 { font-size: var(--fs-lg); }
 #confirm-type-row:has(#confirm-input[hidden]) { display: none; }
 @media (max-width: 760px) { .trow { grid-template-columns: auto minmax(0, 1fr); } .trow .vacts { grid-column: 1 / -1; } }
 
-/* ------------------------------------------------------------ rendimiento (web/js/perf.js) */
+/* ------------------------------------------------------------ performance (web/js/perf.js) */
 .perf-pref .pref-ctl { width: 100%; justify-items: stretch; }
 .hwchips { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s2); }
 .hwchip { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); min-width: 0; }
 .hwchip-ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-3); color: var(--fg-muted); }
 .hwchip-ic svg { width: 18px; height: 18px; }
 .hwchip > div { min-width: 0; }
-/* un nombre largo («AMD Ryzen 7 7730U with Radeon Graphics») usa dos líneas en vez de salirse de la caja */
+/* a long name («AMD Ryzen 7 7730U with Radeon Graphics») uses two lines instead of sticking out of the box */
 .hwchip strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: 700 var(--fs-md)/1.3 var(--font); }
 .hwchip small { font: 500 var(--fs-xs)/1.35 var(--font); color: var(--fg-muted); }
 
@@ -123,10 +121,10 @@
 .pcard-tag { position: absolute; right: var(--s3); bottom: var(--s3); font: 700 11px/1 var(--font); color: var(--fg-faint); }
 .pstate { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border-radius: var(--r-xs); font: 700 11px/1 var(--font); }
 .pstate svg { width: 11px; height: 11px; stroke-width: 2; }
-.pstate.bien { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-.pstate.limite { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
-.pstate.forzado { background: color-mix(in srgb, var(--danger) 12%, transparent); color: color-mix(in srgb, var(--danger) 70%, var(--warn)); }
-.pstate.muy-forzado { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.pstate.good { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.pstate.limit { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.pstate.strained { background: color-mix(in srgb, var(--danger) 12%, transparent); color: color-mix(in srgb, var(--danger) 70%, var(--warn)); }
+.pstate.very-strained { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
 .perf-apply { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s3) var(--s4);
   border-radius: var(--r-md); background: var(--surface-2); font: 600 var(--fs-sm)/1.4 var(--font); }
 
@@ -141,7 +139,7 @@
 .alert.bad { background: color-mix(in srgb, var(--danger) 10%, var(--surface-2)); }
 .alert.bad svg { color: var(--danger); }
 
-/* almacenamiento (web/js/storage.js): total, barra por tipo (tonos del texto) y filas con tamaño */
+/* storage (web/js/storage.js): total, bar by type (text tones) and rows with size */
 .st-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s2) var(--s3); }
 .st-total strong { font: 800 var(--fs-2xl)/1.1 var(--font); }
 .st-total span { font: 500 var(--fs-md)/1.4 var(--font); color: var(--fg-muted); }
@@ -165,43 +163,43 @@
 .st-skel i:last-child { width: 70%; }
 @media (max-width: 760px) { .st-row .vacts { justify-content: space-between; } .st-size { text-align: left; min-width: 0; } }
 
-/* al cambiar de perfil: qué se baja (web/js/perf.js · perfPlan) */
+/* when changing profiles: what gets downloaded (web/js/perf.js · perfPlan) */
 #plan-dlg .vrows { margin-top: var(--s2); }
 .plan-prune { display: flex; align-items: center; gap: var(--s2); font: 500 var(--fs-md)/1.4 var(--font); cursor: pointer; }
 #plan-dlg .st-row .vinfo strong { white-space: normal; }
 
-/* color de énfasis (Preferencias › Apariencia): la primera muestra es el del tema; con «Color de cada
-   biblioteca» activo las muestras quedan atenuadas (manda el de la biblioteca) */
+/* accent color (Preferences › Appearance): the first swatch is the theme's; with «Color of each
+   library» on, the swatches are dimmed (the library's color rules) */
 .accent-colors .vcolor.theme { --vc: var(--primary); }
-/* «El de énfasis» del agente: la muestra lleva el color de énfasis actual (sin esto quedaba invisible) */
+/* the agent's «accent color one»: the swatch carries the current accent color (without this it was invisible) */
 .vcolors:not(.accent-colors) .vcolor.theme { --vc: var(--accent); }
-/* «Del tema»: se distingue de los colores fijos por su ícono (sigue al tema de la app) */
+/* «From theme»: told apart from the fixed colors by its icon (it follows the app's theme) */
 .vcolor.theme { display: grid; place-items: center; color: var(--on-accent, #fff); }
 .vcolor.theme svg { width: 16px; height: 16px; display: block; }
 .accent-colors.off .vcolor { opacity: .4; }
 
-/* Ajustes › Apariencia › Fondo del inicio: opciones y, debajo, el inicio de verdad en pequeño */
+/* Settings › Appearance › Home background: options and, below, the real home in small */
 .home-preview { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg);
   pointer-events: none; }
-/* el escenario mide como un inicio de escritorio y se reduce con scale (app.js › homeBgRow) */
+/* the stage is as big as a desktop home and is shrunk with scale (app.js › homeBgRow) */
 .hp-stage { position: absolute; left: 0; top: 0; width: 1120px; padding: 48px 56px; isolation: isolate; transform-origin: 0 0;
   display: flex; flex-direction: column; gap: var(--s8); }
 .hp-stage > :not(.home-light) { position: relative; z-index: 1; }
 .hp-stage .home-light { top: 0; height: 100%; }
 .home-preview-empty { margin: 0; color: var(--fg-muted); font-size: var(--fs-xl); }
 
-/* opciones con vista previa (colores del código, fondo del inicio): la lista a la izquierda y la vista previa
-   al lado; en una columna angosta, una debajo de la otra */
+/* options with a preview (code colors, home background): the list on the left and the preview
+   beside it; in a narrow column, one below the other */
 .opt-split { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: var(--s5); align-items: start; width: 100%; }
 .opt-list { display: grid; gap: var(--s2); align-content: start; justify-items: stretch; }
 .opt-list > .btn { justify-self: start; }
 .opt-split .code-themes { grid-template-columns: minmax(0, 1fr); }
 .opt-split:has(> .code-sample) { align-items: stretch; }
-.opt-split .code-sample { margin: 0; height: 100%; max-height: none; }  /* tan alto como la lista: sin espacio vacío */
+.opt-split .code-sample { margin: 0; height: 100%; max-height: none; }  /* as tall as the list: no empty space */
 .set-row.wide > .set-ctl:has(> .opt-split) { container-type: inline-size; }
 @container (max-width: 640px) { .opt-split { grid-template-columns: minmax(0, 1fr); } .opt-split .code-sample { height: auto; } }
 
-/* deslizador (preferencias de cantidad): pista fina, pulgar cómodo de agarrar, valor en números a la derecha */
+/* slider (amount preferences): thin track, a thumb that is easy to grab, value in numbers on the right */
 .rg { display: flex; align-items: center; gap: var(--s3); min-width: 220px; padding: 8px 0; cursor: pointer; touch-action: none; outline: none; }
 .rg-track { position: relative; flex: 1; height: 4px; border-radius: 999px; background: var(--surface-3); }
 .rg-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); }
@@ -210,7 +208,7 @@
 .rg:hover .rg-thumb, .rg:focus-visible .rg-thumb { transform: scale(1.12); }
 .rg.drag .rg-thumb { transform: scale(1.2); }
 .rg-val { min-width: 44px; text-align: right; font: 600 var(--fs-sm)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); }
-/* uso de la tarjeta gráfica (web/js/perf.js · gpuLevelRow): lo que implica el nivel, debajo del deslizador */
+/* graphics card use (web/js/perf.js · gpuLevelRow): what the level implies, below the slider */
 .gpu-level .rg { min-width: 300px; }
 .gpu-level .rg-val { min-width: 84px; }
 .gl-facts { flex: 1 1 100%; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: var(--s3) var(--s5); }
@@ -227,19 +225,19 @@
   .gl-fact:first-child { grid-column: 1 / -1; }
 }
 
-/* color de énfasis: cada muestra muestra cómo se ve en claro (pastel, arriba a la izquierda) y en oscuro */
+/* accent color: each swatch shows how it looks in light (pastel, top left) and in dark */
 .vcolor.split { overflow: hidden; background: none; }
 .swatch-split { display: block; width: 100%; height: 100%; stroke: none; }
 .swatch-split .dk { fill: var(--vc); }
 .swatch-split .lt { fill: color-mix(in oklab, var(--vc) 60%, #fff); }
 
-/* en la vista previa del fondo, las miniaturas van lisas (del color del tema): lo que se elige es el fondo, y un
-   cuadro de video con colores fuertes distrae de él */
+/* in the background preview, the thumbnails are plain (in the theme color): what is chosen is the background, and a
+   video frame with strong colors distracts from it */
 .home-preview .hero-media, .home-preview .card .thumb { background: var(--surface-2); }
 [data-theme="light"] .home-preview .hero-media, [data-theme="light"] .home-preview .card .thumb { background: #ffffff; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .home-preview .hero-media img, .home-preview .card .thumb img { visibility: hidden; }
 
-/* inicio de Ajustes: una tarjeta por sección, por bloque, y la búsqueda arriba a la derecha */
+/* Settings home: one card per section, by block, and the search top right */
 .set-home-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); flex-wrap: wrap; }
 .set-search { width: min(320px, 100%); background: var(--surface-2); box-shadow: none; }
 .set-search:focus-within { box-shadow: none; background: var(--surface-3); }
@@ -258,13 +256,13 @@
 .set-card strong { font: 700 var(--fs-md)/1.25 var(--font); }
 .set-card p { grid-column: 1 / -1; margin: 0; font: 500 var(--fs-sm)/1.45 var(--font); color: var(--fg-muted); }
 @media (prefers-reduced-motion: reduce) { .set-card-ic svg { transition: none; } .set-card:hover .set-card-ic svg { transform: none; } }
-/* en claro, el cuadro del ícono va con un toque del color de énfasis, no gris */
+/* in light mode, the icon's box has a touch of the accent color, not gray */
 [data-theme="light"] .set-card-ic { background: color-mix(in srgb, var(--accent) 16%, #fff); color: color-mix(in oklab, var(--accent) 70%, #000); }
 [data-theme="light"] .set-card:hover { background: #fff; box-shadow: inset 0 0 0 1px var(--line-strong); }
 [data-theme="light"] .set-card:hover .set-card-ic { background: color-mix(in srgb, var(--accent) 24%, #fff); color: color-mix(in oklab, var(--accent) 60%, #000); }
 [data-theme="light"] .set-search, [data-theme="light"] .set-search:focus-within { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
 
-/* volver al inicio de Ajustes, sobre el título de cada sección */
+/* back to the Settings home, above each section's title */
 .pref-back { display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin: 0 0 var(--s2) -6px; padding: 4px 8px 4px 4px;
   border: 0; border-radius: var(--r-pill); background: none; color: var(--fg-muted); font: 600 var(--fs-sm)/1 var(--font); cursor: pointer; }
 .pref-back:hover { background: var(--surface-2); color: var(--fg); }

@@ -1,4 +1,5 @@
-"""Las pruebas no dependen del idioma de Windows de quien las corre: el «sistema» es español, como la app de siempre."""
+"""The tests don't depend on the Windows language of whoever runs them: the "system" is in
+Spanish, like the app as always."""
 
 import pytest
 

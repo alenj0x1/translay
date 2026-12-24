@@ -1,24 +1,24 @@
 "use strict";
-// Subtítulos en vivo sobre cualquier ventana (app de escritorio). Esta página vive en una ventana transparente,
-// siempre encima y que deja pasar los clics (desktop/src-tauri/src/live.rs):
-// - La app captura lo que suena en el equipo (WASAPI loopback) y manda trozos de 100 ms (PCM int16 mono 16 kHz)
-//   por un canal; aquí se reenvían al servidor por /ws con su tiempo, como la transcripción en vivo de una
-//   grabación (capture.js), pero en una sesión efímera: el servidor reconoce y traduce sin guardar nada
-//   ({"type":"open","ephemeral":true}, vt/session.py; solo el dueño en este equipo).
-// - Se muestran las dos últimas líneas: la frase anterior más tenue y la que se está diciendo.
-// - La app avisa cuando el mouse pasa por encima (live-hover): aparece la manija, y solo sobre ella la ventana toma
-//   el mouse para arrastrarla (live_grip dice dónde está).
-// - Los errores van al registro del servidor (client_error), como los de la página principal.
+// Live subtitles over any window (desktop app). This page lives in a transparent window,
+// always on top and click-through (desktop/src-tauri/src/live.rs):
+// - The app captures what is playing on the computer (WASAPI loopback) and sends 100 ms chunks (PCM int16 mono 16 kHz)
+//   over a channel; here they are forwarded to the server through /ws with their time, like the live transcript of a
+//   recording (capture.js), but in an ephemeral session: the server recognizes and translates without saving anything
+//   ({"type":"open","ephemeral":true}, vt/session.py; only the owner on this computer).
+// - The last two lines are shown: the previous sentence dimmer and the one being said.
+// - The app signals when the mouse passes over (live-hover): the handle appears, and only over it does the window take
+//   the mouse to drag it (live_grip says where it is).
+// - Errors go to the server log (client_error), like those of the main page.
 
 const TAURI = window.__TAURI__;
 const SR = 16000;
-const KEEP_S = 5;       // sin conexión: lo último que se reenvía al volver
-const IDLE_MS = 6000;   // sin texto nuevo: la franja se va
+const KEEP_S = 5;       // offline: the last part, which is resent on reconnecting
+const IDLE_MS = 6000;   // no new text: the strip goes away
 
 const $ = (s) => document.querySelector(s);
 const view = { root: $("#live"), strip: $("#strip"), grip: $("#grip"), prev: $("#prev"), now: $("#now") };
 const live = { ws: null, open: false, samples: 0, pending: [], prevId: null, prevText: "", nowText: "", idle: 0, errors: new Set(),
-  // latencia: cuándo llegó cada trozo (reloj de la página) para medir de la voz al texto en pantalla
+  // latency: when each chunk arrived (page clock) to measure from voice to text on screen
   arrived: [], stats: { segments: 0, latency: [] } };
 window.liveStats = live.stats;
 
@@ -29,23 +29,23 @@ function clientError(kind, message) {
   console.warn(`[${kind}] ${message}`);
   if (live.ws?.readyState === WebSocket.OPEN) live.ws.send(JSON.stringify({ type: "client_error", kind, message: String(message).slice(0, 400) }));
 }
-window.addEventListener("error", (e) => { if (e.message) clientError("vivo.js", `${e.message} @ live.js:${e.lineno}`); });
-window.addEventListener("unhandledrejection", (e) => clientError("vivo.promesa", e.reason?.message || String(e.reason)));
+window.addEventListener("error", (e) => { if (e.message) clientError("live.js", `${e.message} @ live.js:${e.lineno}`); });
+window.addEventListener("unhandledrejection", (e) => clientError("live.promise", e.reason?.message || String(e.reason)));
 
-/* ------------------------------------------------------------ texto */
+/* ------------------------------------------------------------ text */
 function render() {
   const now = live.nowText, prev = live.prevText;
   const waiting = !now && !prev;
   view.root.classList.toggle("waiting", waiting);
-  // sin frase abierta, la última confirmada va con el color principal
+  // with no open sentence, the last confirmed one takes the main color
   view.prev.textContent = now ? prev : "";
-  view.now.textContent = waiting ? t("Escuchando…") : now || prev;
+  view.now.textContent = waiting ? t("Listening…") : now || prev;
   clearTimeout(live.idle);
   view.root.classList.remove("idle");
   live.idle = setTimeout(() => view.root.classList.add("idle"), waiting ? 2500 : IDLE_MS);
 }
 
-/* ------------------------------------------------------------ servidor */
+/* ------------------------------------------------------------ server */
 function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.binaryType = "arraybuffer";
@@ -60,7 +60,7 @@ function connect() {
       live.pending = [];
       live.open = true;
     } else if (m.type === "auth" && !(m.owner && m.local)) {
-      clientError("vivo", "la sesión en vivo es solo para el dueño en este equipo");
+      clientError("live", "the live session is only for the owner on this computer");
     } else if (m.type === "partial") {
       live.nowText = (m.es || `${m.committed || ""} ${m.tentative || ""}`).trim();
       render();
@@ -75,16 +75,16 @@ function connect() {
       const x = (m.items || []).find((i) => i.id === live.prevId);
       if (x?.translation) { live.prevText = x.translation; render(); }
     } else if (m.type === "denied") {
-      clientError("vivo", `rechazado: ${m.what}`);
+      clientError("live", `rejected: ${m.what}`);
     }
   };
   ws.onclose = () => {
     live.open = false;
-    setTimeout(connect, 1000);  // el servidor se reinició: la sesión vuelve sola
+    setTimeout(connect, 1000);  // the server restarted: the session comes back on its own
   };
 }
 
-// de la voz al texto: el final de la frase (tiempo del audio) contra cuándo llegó ese audio y cuándo se ve
+// from voice to text: the end of the sentence (audio time) against when that audio arrived and when it is shown
 function latency(end) {
   const a = live.arrived.find((x) => x.t >= end);
   if (!a) return;
@@ -110,8 +110,8 @@ function onAudio(data) {
   }
 }
 
-/* ------------------------------------------------------------ ventana */
-// la manija va pegada a la izquierda de la franja, con su mismo alto; la app sabe dónde está para tomar el mouse ahí
+/* ------------------------------------------------------------ window */
+// the handle sits against the left of the strip, with its same height; the app knows where it is to take the mouse there
 function placeGrip() {
   const r = view.strip.getBoundingClientRect();
   const w = view.grip.offsetWidth, gap = 6;
@@ -127,18 +127,18 @@ function start() {
   window.addEventListener("resize", placeGrip);
   placeGrip();
   TAURI.event.listen("live-hover", (e) => view.root.classList.toggle("hover", !!e.payload?.over));
-  TAURI.event.listen("live-error", (e) => clientError("vivo.audio", e.payload?.message || ""));
+  TAURI.event.listen("live-error", (e) => clientError("live.audio", e.payload?.message || ""));
   view.grip.addEventListener("pointerdown", (e) => {
-    if (e.button === 0) TAURI.window.getCurrentWindow().startDragging().catch((err) => clientError("vivo", `mover: ${err}`));
+    if (e.button === 0) TAURI.window.getCurrentWindow().startDragging().catch((err) => clientError("live", `move: ${err}`));
   });
   connect();
   const ch = new TAURI.core.Channel();
   ch.onmessage = onAudio;
-  TAURI.core.invoke("live_audio", { onAudio: ch }).catch((err) => clientError("vivo", `audio: ${err}`));
-  // se muestra cuando ya está pintada con su letra (antes, la ventana se vería vacía un instante)
+  TAURI.core.invoke("live_audio", { onAudio: ch }).catch((err) => clientError("live", `audio: ${err}`));
+  // shown once it is already painted with its font (before, the window would look empty for an instant)
   document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() =>
-    TAURI.core.invoke("live_shown").catch((err) => clientError("vivo", `mostrar: ${err}`)))));
+    TAURI.core.invoke("live_shown").catch((err) => clientError("live", `show: ${err}`)))));
 }
 
 if (TAURI?.core) start();
-else render();  // en el navegador solo se ve la franja (sin audio)
+else render();  // in the browser only the strip is visible (no audio)

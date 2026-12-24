@@ -1,239 +1,256 @@
-"""Ajustes guardados en el servidor (data/prefs.json).
+"""Settings stored on the server (data/prefs.json).
 
-Un solo lugar: el esquema define cada preferencia (tipo, opciones, valor por
-defecto, texto) y la vista arma el panel a partir de él. Para agregar una
-preferencia nueva basta sumar una entrada a SCHEMA y leerla en la vista.
+A single place: the schema defines each preference (type, options, default
+value, text) and the view builds the panel from it. To add a new
+preference, just add an entry to SCHEMA and read it in the view.
 """
 
 import threading
 from pathlib import Path
 
-from . import jsonio, langs, llm, summarize
+from . import jsonio, langs, llm, summarize, values
 
-# [clave, título, descripción, ícono, solo en el modo] — cada sección es una página de Ajustes. Con el
-# quinto valor, la página solo aparece en ese modo de la app (app_mode); ALT_SECTIONS: otro título en el otro
+# [key, title, description, icon, only in mode] — each section is a page of Settings. With the
+# fifth value, the page only appears in that app mode (app_mode); ALT_SECTIONS: another title in the other
 SECTIONS = [
-    ["uso", "Uso", "Traducir y doblar, o solo transcribir y resumir.", "sliders"],
-    ["bibliotecas", "Bibliotecas", "Tus bibliotecas: cada una con sus videos, colecciones, glosario y forma de importar.", "library"],
-    ["apariencia", "Apariencia", "Cómo se ve Translay en esta biblioteca.", "sun"],
-    ["video", "Reproducción", "Comportamiento al abrir, terminar o agregar videos durante la reproducción.", "video"],
-    ["audio", "Audio y subtítulos", "Audio y textos que se muestran sobre el video.", "speaker"],
-    ["biblioteca", "Agregar y descargar", "Qué hacer al agregar videos y la sesión de YouTube para descargarlos.", "download"],
-    ["agente", "Agente", "Asistente de cada video: nombre, apariencia, estilo de respuesta y modelo.", "agent"],
-    ["exportar", "Exportar", "Ubicación de los archivos exportados.", "download"],
-    ["glosario", "Glosario", "Términos con traducción fija o que se dejan como en el original.", "book", "traducir"],
-    ["acceso", "Acceso y API", "Acceso desde otros equipos, claves de API y webhooks.", "lock"],
-    ["rendimiento", "Rendimiento", "Tu equipo, los modelos de Translay y los límites de GPU, RAM y CPU.", "spark"],
-    ["almacenamiento", "Almacenamiento", "Espacio que ocupa Translay y qué puedes liberar.", "drive"],
-    ["papelera", "Papelera", "Elementos eliminados en los últimos 30 días. Puedes restaurarlos.", "trash"],
+    ["usage", "Usage", "Translate and dub, or just transcribe and summarize.", "sliders"],
+    ["libraries", "Libraries", "Your libraries: each with its videos, collections, glossary and way of importing.", "library"],
+    ["appearance", "Appearance", "How Translay looks in this library.", "sun"],
+    ["video", "Playback", "Behavior when opening, finishing or adding videos during playback.", "video"],
+    ["audio", "Audio and subtitles", "Audio and text shown over the video.", "speaker"],
+    ["library", "Add and download", "What to do when adding videos and the YouTube session to download them.", "download"],
+    ["agent", "Agent", "Each video's assistant: name, look, response style and model.", "agent"],
+    ["export", "Export", "Location of exported files.", "download"],
+    ["glossary", "Glossary", "Terms with a fixed translation or that are left as in the original.", "book", "translate"],
+    ["access", "Access and API", "Access from other computers, API keys and webhooks.", "lock"],
+    ["performance", "Performance", "Your computer, Translay's models and the GPU, RAM and CPU limits.", "spark"],
+    ["storage", "Storage", "Space Translay uses and what you can free up.", "drive"],
+    ["trash", "Trash", "Items deleted in the last 30 days. You can restore them.", "trash"],
 ]
 SCHEMA = [
-    # modo de la app: traducir y doblar, o solo transcribir y resumir (sin nada de traducción ni voz)
-    {"key": "app_mode", "section": "uso", "label": "Usar Translay para", "type": "choice", "default": "traducir",
-     "options": [["traducir", "Traducir y doblar"], ["transcribir", "Transcribir y resumir"]]},
-    # idioma (vt/langs.py): uno solo para la interfaz, la traducción, el agente y los resúmenes; se elige al
-    # empezar (por defecto, el del sistema). «Traducir a» lo separa para la traducción y la voz
-    {"key": "language", "section": "uso", "label": "Idioma", "type": "choice", "default": "",
-     "options": [["", "Del sistema"]] + [[c, langs.NATIVE[c]] for c in langs.TARGETS]},
-    {"key": "target_lang", "section": "uso", "label": "Traducir a", "type": "choice", "default": "",
-     "options": [["", "El idioma de la app"]] + [[c, langs.NATIVE[c]] for c in langs.TARGETS]},
-    # rendimiento (vt/perf.py, web/js/perf.js): con su propia pantalla, no en filas
-    {"key": "perf_profile", "section": "_perf", "label": "Perfil", "type": "choice", "default": "auto",
-     "options": [["auto", "Automático"], ["calidad", "Máxima calidad"], ["equilibrado", "Equilibrado"],
-                 ["ligero", "Ligero"], ["texto", "Solo subtítulos"], ["texto-ligero", "Subtítulos ligeros"]]},
+    # app mode: translate and dub, or only transcribe and summarize (nothing about translation or voice)
+    {"key": "app_mode", "section": "usage", "label": "Use Translay to", "type": "choice", "default": "translate",
+     "options": [["translate", "Translate and dub"], ["transcribe", "Transcribe and summarize"]]},
+    # language (vt/langs.py): a single one for the interface, translation, agent and summaries; chosen at
+    # the start (by default, the system's). "Translate to" separates it for translation and voice
+    {"key": "language", "section": "usage", "label": "Language", "type": "choice", "default": "",
+     "options": [["", "System@@theme"]] + [[c, langs.NATIVE[c]] for c in langs.TARGETS]},
+    {"key": "target_lang", "section": "usage", "label": "Translate to", "type": "choice", "default": "",
+     "options": [["", "The app language"]] + [[c, langs.NATIVE[c]] for c in langs.TARGETS]},
+    # performance (vt/perf.py, web/js/perf.js): with its own screen, not in rows
+    {"key": "perf_profile", "section": "_perf", "label": "Profile", "type": "choice", "default": "auto",
+     "options": [["auto", "Automatic"], ["quality", "Maximum quality"], ["balanced", "Balanced"],
+                 ["light", "Light"], ["subtitles", "Subtitles only"], ["light-subtitles", "Light subtitles"]]},
     {"key": "limit_vram_mb", "section": "_perf", "label": "VRAM", "type": "choice", "default": 0,
-     "options": [[0, "Sin límite"], [1024, "1 GB"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [5120, "5 GB"], [6144, "6 GB"], [7168, "7 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"]]},
+     "options": [[0, "No limit"], [1024, "1 GB"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [5120, "5 GB"], [6144, "6 GB"], [7168, "7 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"]]},
     {"key": "limit_ram_mb", "section": "_perf", "label": "RAM", "type": "choice", "default": 0,
-     "options": [[0, "Sin límite"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [6144, "6 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"], [32768, "32 GB"], [49152, "48 GB"], [65536, "64 GB"]]},
-    # cuánto corre la tarjeta NVIDIA al procesar, y cuánto se calienta (vt/gpuclock.py)
-    {"key": "gpu_level", "section": "_perf", "label": "Uso de la tarjeta gráfica", "type": "range", "default": 3,
+     "options": [[0, "No limit"], [2048, "2 GB"], [3072, "3 GB"], [4096, "4 GB"], [6144, "6 GB"], [8192, "8 GB"], [10240, "10 GB"], [12288, "12 GB"], [16384, "16 GB"], [24576, "24 GB"], [32768, "32 GB"], [49152, "48 GB"], [65536, "64 GB"]]},
+    # how fast the NVIDIA card runs when processing, and how hot it gets (vt/gpuclock.py)
+    {"key": "gpu_level", "section": "_perf", "label": "Graphics card use", "type": "range", "default": 3,
      "min": 1, "max": 5, "step": 1},
-    {"key": "models_prune", "section": "_perf", "label": "Borrar modelos que no se usan", "type": "bool", "default": False},
-    {"key": "limit_threads", "section": "_perf", "label": "Hilos", "type": "choice", "default": 0,
-     "options": [[0, "Sin límite"], [1, "1 hilo"], [2, "2 hilos"], [3, "3 hilos"], [4, "4 hilos"], [6, "6 hilos"], [8, "8 hilos"], [10, "10 hilos"], [12, "12 hilos"], [16, "16 hilos"], [20, "20 hilos"], [24, "24 hilos"], [32, "32 hilos"], [48, "48 hilos"], [64, "64 hilos"]]},
-    # apariencia: claro u oscuro (web/css/tokens.css, web/js/theme.js)
-    {"key": "theme_mode", "section": "apariencia", "label": "Modo", "type": "choice", "default": "sistema",
-     "options": [["sistema", "Según el sistema"], ["claro", "Claro"], ["oscuro", "Oscuro"]]},
-    {"key": "accent_color", "section": "apariencia", "label": "Color de énfasis", "type": "choice", "default": "#7d5ba6",
-     "options": [["", "Del tema"], ["#e4572e", "Coral"], ["#f3a712", "Ámbar"], ["#29bf12", "Verde"], ["#00a5cf", "Celeste"],
-                 ["#7d5ba6", "Violeta"], ["#e84f9b", "Rosa"], ["#8d6e63", "Café"]]},
-    # el fondo del inicio (web/js/home.js › homeLight): una escena ASCII con los colores del tema (web/js/scenes.js)
-    # o una imagen propia
-    {"key": "home_bg", "section": "apariencia", "label": "Fondo", "type": "choice", "default": "translay",
-     "options": [["translay", "Translay"], ["recorrido", "Recorrido"], ["luna", "Luna"], ["tierra", "Tierra"], ["nubes", "Nubes"],
-                 ["atardecer", "Atardecer"], ["mar", "Fondo marino"], ["arrecife", "Arrecife"], ["ballena", "Ballena"], ["medusas", "Medusas"],
-                 ["abismo", "Abismo"], ["naufragio", "Naufragio"], ["arañas", "Arañas"], ["arañas y perro", "Arañas, Shade y Manchita"],
-                 ["imagen", "Imagen propia"]]},
-    # la escena de fondo (web/js/scenes.js) se detiene sola para dejarle el equipo a lo que importa
-    {"key": "bg_pause_video", "section": "apariencia", "label": "Pausar al reproducir un video", "type": "bool", "default": True},
-    {"key": "bg_pause_blur", "section": "apariencia", "label": "Pausar con la ventana en segundo plano", "type": "bool", "default": True},
-    {"key": "home_bg_rev", "section": "_inicio", "label": "Imagen del inicio", "type": "text", "default": "", "max": 20},
-    # la bienvenida de primer uso (web/js/welcome.js) ya se vio o se omitió: no vuelve a abrirse
-    {"key": "welcomed", "section": "_inicio", "label": "Bienvenida", "type": "bool", "default": False},
-    {"key": "accent_lib", "section": "apariencia", "label": "Color de cada biblioteca", "type": "bool", "default": False},
-    # colores del código que aparece en los videos (web/js/codetheme.js): la transcripción y el agente
-    {"key": "code_theme", "section": "apariencia", "label": "Colores del código", "type": "choice", "default": "vscode-dark",
+    {"key": "models_prune", "section": "_perf", "label": "Delete unused models", "type": "bool", "default": False},
+    {"key": "limit_threads", "section": "_perf", "label": "Threads", "type": "choice", "default": 0,
+     "options": [[0, "No limit"], [1, "1 thread"], [2, "2 threads"], [3, "3 threads"], [4, "4 threads"], [6, "6 threads"], [8, "8 threads"], [10, "10 threads"], [12, "12 threads"], [16, "16 threads"], [20, "20 threads"], [24, "24 threads"], [32, "32 threads"], [48, "48 threads"], [64, "64 threads"]]},
+    # appearance: light or dark (web/css/tokens.css, web/js/theme.js)
+    {"key": "theme_mode", "section": "appearance", "label": "Mode", "type": "choice", "default": "system",
+     "options": [["system", "Follow system"], ["light", "Light@@color"], ["dark", "Dark"]]},
+    {"key": "accent_color", "section": "appearance", "label": "Accent color", "type": "choice", "default": "#7d5ba6",
+     "options": [["", "From theme"], ["#e4572e", "Coral"], ["#f3a712", "Amber"], ["#29bf12", "Green"], ["#00a5cf", "Sky blue"],
+                 ["#7d5ba6", "Violet"], ["#e84f9b", "Pink"], ["#8d6e63", "Brown"]]},
+    # the home background (web/js/home.js › homeLight): an ASCII scene in the theme colors (web/js/scenes.js)
+    # or an image of your own
+    {"key": "home_bg", "section": "appearance", "label": "Background", "type": "choice", "default": "translay",
+     "options": [["translay", "Translay"], ["journey", "Journey"], ["moon", "Moon"], ["earth", "Earth"], ["clouds", "Clouds"],
+                 ["sunset", "Sunset"], ["seabed", "Seabed"], ["reef", "Reef"], ["whale", "Whale"], ["jellyfish", "Jellyfish"],
+                 ["abyss", "Abyss"], ["shipwreck", "Shipwreck"], ["spiders", "Spiders"], ["spiders and dog", "Spiders, Shade and Manchita"],
+                 ["image", "Own image"]]},
+    # the background scene (web/js/scenes.js) stops by itself to leave the computer to what matters
+    {"key": "bg_pause_video", "section": "appearance", "label": "Pause when playing a video", "type": "bool", "default": True},
+    {"key": "bg_pause_blur", "section": "appearance", "label": "Pause when the window is in the background", "type": "bool", "default": True},
+    {"key": "home_bg_rev", "section": "_home", "label": "Home image", "type": "text", "default": "", "max": 20},
+    # the first-run welcome (web/js/welcome.js) has been seen or skipped: it does not open again
+    {"key": "welcomed", "section": "_home", "label": "Welcome", "type": "bool", "default": False},
+    {"key": "accent_lib", "section": "appearance", "label": "Color of each library", "type": "bool", "default": False},
+    # colors of the code shown in videos (web/js/codetheme.js): the transcript and the agent
+    {"key": "code_theme", "section": "appearance", "label": "Code colors", "type": "choice", "default": "vscode-dark",
      "options": [["vscode-dark", "Visual Studio Code Dark"], ["one-dark", "One Dark"], ["catppuccin-mocha", "Catppuccin Mocha"],
                  ["catppuccin-latte", "Catppuccin Latte"], ["dracula", "Dracula"], ["monokai", "Monokai"], ["nord", "Nord"],
                  ["github-light", "GitHub Light"]]},
-    {"key": "layout", "section": "video", "label": "Vista del video", "type": "choice", "default": "ampliada",
-     "options": [["ampliada", "Ampliada"], ["dividida", "Dividida"]]},
-    {"key": "autoplay", "section": "video", "label": "Reproducir al abrir un video", "type": "bool", "default": True},
-    {"key": "autoplay_next", "section": "video", "label": "Reproducir el siguiente al terminar", "type": "bool",
+    {"key": "layout", "section": "video", "label": "Video view", "type": "choice", "default": "expanded",
+     "options": [["expanded", "Expanded"], ["split", "Split"]]},
+    {"key": "autoplay", "section": "video", "label": "Play when opening a video", "type": "bool", "default": True},
+    {"key": "autoplay_next", "section": "video", "label": "Play next when finished", "type": "bool",
      "default": True},
-    {"key": "wait_ready", "section": "video", "label": "Pausar hasta que esté listo", "type": "bool",
+    {"key": "wait_ready", "section": "video", "label": "Pause until ready", "type": "bool",
      "default": True},
-    {"key": "add_while_watching", "section": "video", "label": "Al agregar un video mientras ves otro",
-     "type": "choice", "default": "siguiente",
-     "options": [["siguiente", "Reproducir a continuación"], ["fondo", "Procesar en segundo plano"],
-                 ["abrir", "Abrir"]]},
-    {"key": "ready_chip", "section": "video", "label": "Indicador de reproducción", "type": "choice",
+    {"key": "add_while_watching", "section": "video", "label": "When adding a video while watching another",
+     "type": "choice", "default": "next",
+     "options": [["next", "Play next"], ["background", "Process in the background"],
+                 ["open", "Open"]]},
+    {"key": "ready_chip", "section": "video", "label": "Playback indicator", "type": "choice",
      "default": "auto",
-     "options": [["auto", "En pausa o con poco margen"], ["siempre", "Siempre"], ["nunca", "Nunca"]]},
-    {"key": "audio", "section": "audio", "label": "Audio al abrir un video", "type": "choice", "default": "es",
-     "options": [["es", "Doblado"], ["original", "Original"]]},
-    # vt/separation.py: el fondo (música y efectos) separado de la voz original, debajo de la voz doblada
-    {"key": "bg_separate", "section": "audio", "label": "Fondo sin la voz original", "type": "bool", "default": True},
-    # vt/fit.py: las traducciones que no caben en el tiempo de su frase se acortan al terminar el video
-    {"key": "dub_fit", "section": "audio", "label": "Doblaje a tiempo", "type": "bool", "default": True},
-    {"key": "duck", "section": "audio", "label": "Volumen del audio original", "type": "choice",
-     "default": "bajo", "options": [["silencio", "Silencio"], ["bajo", "Bajo"], ["medio", "Medio"]]},
-    {"key": "sub_es", "section": "audio", "label": "Subtítulos traducidos", "type": "bool", "default": True},
-    {"key": "sub_orig", "section": "audio", "label": "Subtítulos del original", "type": "bool", "default": True},
-    # texto en pantalla (vt/screentext.py): lo escrito en el video, traducido encima en el mismo lugar
-    {"key": "screen_text", "section": "audio", "label": "Texto del video traducido", "type": "bool", "default": True},
-    {"key": "import_mode", "section": "biblioteca", "label": "Al agregar", "type": "choice", "default": "traducir",
-     "options": [["traducir", "Descargar y traducir"], ["descargar", "Solo descargar"]]},
-    {"key": "download_what", "section": "biblioteca", "label": "Qué descargar", "type": "choice", "default": "video",
-     "options": [["video", "Video y audio"], ["audio", "Solo el audio (más rápido)"]]},
-    {"key": "transcribe_lang", "section": "biblioteca", "label": "Solo transcribir videos en",
+     "options": [["auto", "Paused or with little headroom"], ["always", "Always"], ["never", "Never"]]},
+    {"key": "audio", "section": "audio", "label": "Audio when opening a video", "type": "choice", "default": "es",
+     "options": [["es", "Dubbed"], ["original", "Original"]]},
+    # vt/separation.py: the background (music and effects) separated from the original voice, under the dubbed voice
+    {"key": "bg_separate", "section": "audio", "label": "Background without the original voice", "type": "bool", "default": True},
+    # vt/fit.py: translations that do not fit in their sentence's time are shortened when the video finishes
+    {"key": "dub_fit", "section": "audio", "label": "Timed dubbing", "type": "bool", "default": True},
+    {"key": "duck", "section": "audio", "label": "Original audio volume", "type": "choice",
+     "default": "low", "options": [["silence", "Silence"], ["low", "Low"], ["medium", "Medium"]]},
+    {"key": "sub_es", "section": "audio", "label": "Translated subtitles", "type": "bool", "default": True},
+    {"key": "sub_orig", "section": "audio", "label": "Original subtitles@@of the video", "type": "bool", "default": True},
+    # on-screen text (vt/screentext.py): what is written in the video, translated on top in the same place
+    {"key": "screen_text", "section": "audio", "label": "Translated on-screen text", "type": "bool", "default": True},
+    {"key": "import_mode", "section": "library", "label": "When adding", "type": "choice", "default": "translate",
+     "options": [["translate", "Download and translate"], ["download", "Download only"]]},
+    {"key": "download_what", "section": "library", "label": "What to download", "type": "choice", "default": "video",
+     "options": [["video", "Video and audio"], ["audio", "Audio only (faster)"]]},
+    {"key": "transcribe_lang", "section": "library", "label": "Only transcribe videos in",
      "type": "choice", "default": "",
-     # del registro de idiomas (vt/langs.py); «» = el idioma al que se traduce (lo que ya está en él no se traduce)
-     "options": [["", "El idioma al que traduces"]] + [[c, langs.NATIVE[c]] for c in langs.SOURCES]
-                + [["ninguno", "Ningún otro"]]},
-    {"key": "download_order", "section": "biblioteca", "label": "Orden de las descargas", "type": "choice",
-     "default": "orden", "options": [["orden", "En el orden de la cola"], ["aleatorio", "Aleatorio"]]},
-    # vt/appmute.py: en Windows 10 una ventana graba el sonido de todo el equipo
-    {"key": "rec_mute_others", "section": "biblioteca", "label": "Silenciar las otras apps al grabar una ventana",
+     # from the language registry (vt/langs.py); "" = the language being translated to (what is already in it is not translated)
+     "options": [["", "The language you translate into"]] + [[c, langs.NATIVE[c]] for c in langs.SOURCES]
+                + [["none", "No other"]]},
+    {"key": "download_order", "section": "library", "label": "Download order", "type": "choice",
+     "default": "queue", "options": [["queue", "In queue order"], ["shuffle", "Shuffle"]]},
+    # vt/appmute.py: on Windows 10 a window records the sound of the whole computer
+    {"key": "rec_mute_others", "section": "library", "label": "Mute other apps when recording a window",
      "type": "bool", "default": False},
-    {"key": "notify", "section": "biblioteca", "label": "Notificaciones del navegador", "type": "bool", "default": False},
-    {"key": "lib_channels", "section": "biblioteca", "label": "Canales en la barra lateral", "type": "bool",
+    {"key": "notify", "section": "library", "label": "Browser notifications", "type": "bool", "default": False},
+    {"key": "lib_channels", "section": "library", "label": "Channels in the sidebar", "type": "bool",
      "default": True},
-    # el agente de cada video (vt/agentsvc.py): su nombre, cómo se ve, cómo responde y su modelo
-    {"key": "agent_name", "section": "agente", "label": "Nombre", "type": "text", "default": "Translay", "max": 32},
-    # el agente es una estrella que se arma a gusto (web/js/star.js): JSON con ojos, boca, mejillas y accesorio
-    {"key": "agent_avatar", "section": "agente", "label": "Avatar", "type": "text", "default": "", "max": 400},
-    {"key": "agent_color", "section": "agente", "label": "Color", "type": "choice", "default": "",
-     "options": [["", "Del tema"], ["#e4572e", "Coral"], ["#f3a712", "Ámbar"], ["#29bf12", "Verde"], ["#00a5cf", "Celeste"],
-                 ["#7d5ba6", "Violeta"], ["#e84f9b", "Rosa"], ["#8d6e63", "Café"]]},
-    {"key": "agent_tone", "section": "agente", "label": "Estilo de respuesta", "type": "text", "default": "", "max": 600,
+    # each video's agent (vt/agentsvc.py): its name, how it looks, how it answers and its model
+    {"key": "agent_name", "section": "agent", "label": "Name", "type": "text", "default": "Translay", "max": 32},
+    # the agent is a star you build to taste (web/js/star.js): JSON with eyes, mouth, cheeks and accessory
+    {"key": "agent_avatar", "section": "agent", "label": "Avatar", "type": "text", "default": "", "max": 400},
+    {"key": "agent_color", "section": "agent", "label": "Color", "type": "choice", "default": "",
+     "options": [["", "From theme"], ["#e4572e", "Coral"], ["#f3a712", "Amber"], ["#29bf12", "Green"], ["#00a5cf", "Sky blue"],
+                 ["#7d5ba6", "Violet"], ["#e84f9b", "Pink"], ["#8d6e63", "Brown"]]},
+    {"key": "agent_tone", "section": "agent", "label": "Response style", "type": "text", "default": "", "max": 600,
      "multiline": True},
-    {"key": "agent_model", "section": "agente", "label": "Modelo", "type": "choice", "default": "auto",
-     "options": [["auto", "Automático"]] + [[k, m.name] for k, m in llm.MODELS.items()]},
-    {"key": "agent_device", "section": "agente", "label": "Dispositivo", "type": "choice", "default": "auto",
-     "options": [["auto", "Automático"], ["gpu", "Tarjeta gráfica"], ["igpu", "Integrada"], ["cpu", "Procesador"]]},
-    # cuánto del equipo usa el agente en lo que hace solo (resumen, descripción, preparar): vt/agentsvc.py
-    {"key": "agent_usage", "section": "agente", "label": "Uso del equipo", "type": "range", "default": 50,
+    {"key": "agent_model", "section": "agent", "label": "Model", "type": "choice", "default": "auto",
+     "options": [["auto", "Automatic"]] + [[k, m.name] for k, m in llm.MODELS.items()]},
+    {"key": "agent_device", "section": "agent", "label": "Device", "type": "choice", "default": "auto",
+     "options": [["auto", "Automatic"], ["gpu", "Graphics card"], ["igpu", "Integrated"], ["cpu", "Processor"]]},
+    # how much of the computer the agent uses for what it does on its own (summary, description, prepare): vt/agentsvc.py
+    {"key": "agent_usage", "section": "agent", "label": "Computer usage", "type": "range", "default": 50,
      "min": 25, "max": 100, "step": 5, "stops": [25, 50, 75, 100], "unit": "%"},
-    # resumen (vt/summaries.py): manual con el botón Resumir o al terminar de procesar cada video
-    {"key": "summary_mode", "section": "agente", "label": "Resumir", "type": "choice", "default": "auto",
-     "options": [["manual", "Manualmente"], ["auto", "Al procesar cada video"]]},
-    # exportar en este equipo: preguntar con el cuadro de Windows (en la última carpeta) o una carpeta fija;
-    # desde otro equipo, el navegador decide dónde se descarga
-    {"key": "export_ask", "section": "exportar", "label": "Al exportar", "type": "choice", "default": "preguntar",
-     "options": [["preguntar", "Preguntar dónde guardar"], ["carpeta", "Guardar siempre en una carpeta"]]},
-    {"key": "export_dir", "section": "_export", "label": "Carpeta", "type": "path", "default": ""},
-    {"key": "export_last_dir", "section": "_export", "label": "Última carpeta", "type": "path", "default": ""},
-    {"key": "yt_session", "section": "biblioteca", "label": "Sesión para descargar", "type": "choice",
-     "default": "ninguna",
-     "options": [["ninguna", "Ninguna"], ["cuenta", "Cuenta conectada"], ["firefox", "Firefox"], ["brave", "Brave"], ["chrome", "Chrome"],
-                 ["edge", "Edge"], ["archivo", "Archivo cookies.txt"]]},
+    # summary (vt/summaries.py): manual with the Summarize button or when each video finishes processing
+    {"key": "summary_mode", "section": "agent", "label": "Summarize", "type": "choice", "default": "auto",
+     "options": [["manual", "Manually"], ["auto", "When processing each video"]]},
+    # export on this computer: ask with the Windows dialog (in the last folder) or a fixed folder;
+    # from another computer, the browser decides where it downloads
+    {"key": "export_ask", "section": "export", "label": "When exporting", "type": "choice", "default": "ask",
+     "options": [["ask", "Ask where to save"], ["folder", "Always save to a folder"]]},
+    {"key": "export_dir", "section": "_export", "label": "Folder", "type": "path", "default": ""},
+    {"key": "export_last_dir", "section": "_export", "label": "Last folder", "type": "path", "default": ""},
+    {"key": "yt_session", "section": "library", "label": "Session for downloading", "type": "choice",
+     "default": "none",
+     "options": [["none", "None"], ["account", "Connected account"], ["firefox", "Firefox"], ["brave", "Brave"], ["chrome", "Chrome"],
+                 ["edge", "Edge"], ["file", "cookies.txt file"]]},
 ]
-# grupo (dentro de su página) y descripción de cada opción
+# group (within its page) and description of each option
 DETAILS = {
-    "app_mode": ("", "Transcribir y resumir oculta la traducción y la voz. Puedes agregar o grabar videos, leer su "
-                 "transcripción y generar resúmenes. Lo ya traducido se conserva."),
-    "gpu_level": ("Rendimiento", "Del 1 al 5: mínimo (con pausas), bajo, equilibrado (baja la velocidad a los 60 °C), "
-                  "alto (a los 65 °C) y máximo. A más nivel, los videos terminan antes y la tarjeta se calienta más. Solo en Windows, con una tarjeta NVIDIA dedicada."),
-    "models_prune": ("Rendimiento", "Al reiniciar con otro perfil, borra los modelos que no usa. Se desactiva después de aplicarse."),
-    "theme_mode": ("Tema", "Claro, oscuro o según el sistema. Cada biblioteca guarda su propio modo."),
-    "accent_color": ("Tema", "El color de botones, avance y reproducción."),
-    "home_bg": ("Fondo", "Una escena animada hecha de caracteres, o una imagen tuya. Va detrás de todas las pantallas."),
-    "bg_pause_video": ("Fondo", "La escena se detiene mientras se reproduce un video y sigue al pausarlo."),
-    "bg_pause_blur": ("Fondo", "La escena se detiene cuando usas otra ventana y sigue al volver a Translay."),
-    "accent_lib": ("Tema", "Usar el color de la biblioteca abierta en vez del color de énfasis."),
-    "code_theme": ("Código", "Los colores del código, los comandos y los comentarios que aparecen escritos en los videos. "
-                               "Cada tema cambia a su versión clara u oscura con el modo de la app."),
-    "autoplay": ("Al abrir y terminar", "El video se reproduce automáticamente al abrirlo."),
-    "autoplay_next": ("Al abrir y terminar", "Al terminar, reproduce el siguiente de la colección o playlist."),
-    "wait_ready": ("Al abrir y terminar", "Si una parte aún no tiene voz doblada, se pausa y se reanuda cuando esté lista."),
-    "add_while_watching": ("Durante la reproducción", "Qué hacer con un enlace que importas mientras ves otro video."),
-    "layout": ("Vista", "Ampliada: un solo video grande y la transcripción al lado. Dividida: original y traducido lado a lado."),
-    "ready_chip": ("Vista", "El aviso «listo para reproducir» sobre el video."),
-    "audio": ("Voz", "Audio con el que empieza cada video. Puedes cambiarlo en cualquier momento desde el reproductor."),
-    "bg_separate": ("Voz", "Separa la música y los efectos de la voz original al terminar de doblar un video, para que "
-                    "la voz doblada suene sobre el fondo entero sin el idioma original debajo. Necesita el motor de voz."),
-    "dub_fit": ("Voz", "Cada frase doblada va a su ritmo natural. Cuando una traducción no cabe en el tiempo de la frase "
-                "original, al terminar el video el agente la dice con menos palabras y esa frase se vuelve a doblar, en "
-                "vez de acelerarla. Necesita el agente en la tarjeta gráfica."),
-    "duck": ("Voz", "Volumen del audio original bajo la voz doblada, en lo que aún no tiene el fondo separado."),
-    "sub_es": ("Subtítulos", "La traducción, en la parte inferior del video."),
-    "sub_orig": ("Subtítulos", "La transcripción en el idioma original, en la parte superior del video."),
-    "screen_text": ("Subtítulos", "Detecta el texto del video (títulos, letreros, diapositivas) y muestra su "
-                    "traducción encima, en el mismo lugar. El código, los comandos y los enlaces se dejan como están; "
-                    "los comentarios del código sí se traducen."),
-    "transcribe_lang": ("Al agregar", "Un video en este idioma se transcribe sin traducir ni doblar, además de los que "
-                        "ya están en el idioma al que traduces. Translay detecta el idioma de cada video; en cada uno se "
-                        "puede cambiar."),
-    "language": ("Idioma", "El idioma de Translay: la interfaz, la traducción y la voz, el agente y los resúmenes."),
-    "target_lang": ("Idioma", "Al cambiarlo, los videos se traducen y doblan a este idioma al abrirlos. Lo ya "
-                    "traducido a otros idiomas se conserva y vuelve si lo eliges de nuevo."),
-    "import_mode": ("Al agregar", "Traducir y doblar todo, o solo descargarlo (para verlo o exportar el original)."),
-    "download_what": ("Al agregar", "Descargar solo el audio es más rápido y ocupa menos espacio. El video se puede descargar después."),
-    "download_order": ("Descargas", "En modo aleatorio se descarga de toda la cola en orden variado. Los videos priorizados siempre van primero."),
-    "rec_mute_others": ("Grabar pantalla", "En Windows 10 una ventana graba el sonido de todo el equipo. Esto silencia las demás "
-                        "aplicaciones mientras grabas y les devuelve el sonido al terminar. En Windows 11 no hace falta."),
-    "notify": ("Notificaciones y vista", "Notificación del sistema al terminar una descarga, un video o una exportación."),
-    "lib_channels": ("Notificaciones y vista", "Mostrar los canales de YouTube en la barra lateral de la biblioteca."),
-    "agent_name": ("Apariencia", "Nombre que se muestra en la pestaña del video y en las respuestas."),
-    "agent_avatar": ("Apariencia", "Arma tu agente: ojos, boca y un accesorio. Toma el color elegido abajo, piensa y responde con gestos."),
-    "agent_color": ("Apariencia", "Color del avatar, de las respuestas y de las marcas de tiempo. «Del tema» usa el color de énfasis de la app."),
-    "agent_tone": ("Estilo de respuesta", "Instrucción libre sobre el tono, la extensión o el público. Por ejemplo, "
-                   "«explícame como a alguien que recién empieza, con ejemplos» o «respuestas cortas y en viñetas»."),
-    "agent_model": ("Modelo", "Automático usa el que mejor responde en tu equipo (medido en GPU, gráfica integrada y "
-                    "solo procesador). La lista indica cuáles son compatibles con tu equipo, qué tan bien respondieron en el "
-                    "laboratorio y cuáles ya están descargados. Los nuevos se descargan aquí o con la primera pregunta. "
-                    "Se borran en Almacenamiento."),
-    "agent_device": ("Modelo", "Automático usa la tarjeta gráfica si tiene memoria libre; si no, la gráfica integrada "
-                     "o el procesador."),
-    "agent_usage": ("Modelo", "Lo que el agente hace solo (el resumen, la descripción de cada video, prepararse al "
-                    "encender) se detiene entre tandas para dejar la tarjeta gráfica y el procesador a tus otros programas. "
-                    "Con menos, el resto del equipo va más fluido y eso tarda más. Tus preguntas siempre van a toda velocidad. "
-                    "Sin tarjeta gráfica, también limita los núcleos del procesador que usa."),
-    "summary_mode": ("Resumen", "Manualmente, desde «Generar el resumen» en las sugerencias del agente. Al procesar, se genera automáticamente "
-                     "al terminar la transcripción (usa la GPU unos minutos por video)."),
-    "export_ask": ("Dónde guardar", "Preguntar abre el diálogo de Windows en la última carpeta usada. Desde otro "
-                   "equipo, lo exportado se descarga con el navegador."),
-    "yt_session": ("Sesión", "Con tu sesión, YouTube permite descargar videos con restricción de edad y solicita menos verificaciones."),
+    "app_mode": ("", "Transcribe and summarize hides the translation and the voice. You can add or record videos, "
+                     "read their transcript and generate summaries. What was already translated is kept."),
+    "gpu_level": ("Performance", "From 1 to 5: minimum (with pauses), low, balanced (slows down at 60 °C), high (at "
+                                 "65 °C) and maximum. The higher the level, the sooner videos finish and the hotter "
+                                 "the card gets. Only on Windows, with a dedicated NVIDIA card."),
+    "models_prune": ("Performance", "When restarting with another profile, deletes the models it doesn't use. Turns "
+                                    "off after it's applied."),
+    "theme_mode": ("Theme", "Light, dark or follow the system. Each library keeps its own mode."),
+    "accent_color": ("Theme", "The color of buttons, progress and playback."),
+    "home_bg": ("Background", "An animated scene made of characters, or an image of your own. It goes behind all the "
+                         "screens."),
+    "bg_pause_video": ("Background", "The scene stops while a video plays and resumes when you pause it."),
+    "bg_pause_blur": ("Background", "The scene stops when you use another window and resumes when you return to Translay."),
+    "accent_lib": ("Theme", "Use the color of the open library instead of the accent color."),
+    "code_theme": ("Code", "The colors of the code, commands and comments written in the videos. Each theme "
+                             "switches to its light or dark version with the app's mode."),
+    "autoplay": ("When opening and finishing", "The video plays automatically when opened."),
+    "autoplay_next": ("When opening and finishing", "When it ends, plays the next one in the collection or playlist."),
+    "wait_ready": ("When opening and finishing", "If a part isn't dubbed yet, it pauses and resumes when it's ready."),
+    "add_while_watching": ("During playback", "What to do with a link you import while watching another video."),
+    "layout": ("View", "Expanded: a single large video with the transcript beside it. Split: original and "
+                        "translated side by side."),
+    "ready_chip": ("View", "The “ready to play” notice over the video."),
+    "audio": ("Voice", "The audio each video starts with. You can change it at any time from the player."),
+    "bg_separate": ("Voice", "Separates the music and effects from the original voice when a video finishes dubbing, "
+                           "so the dubbed voice plays over the whole background without the original language "
+                           "underneath. Needs the voice engine."),
+    "dub_fit": ("Voice", "Each dubbed sentence goes at its natural pace. When a translation doesn't fit in the time "
+                       "of the original sentence, once the video finishes the agent says it with fewer words and "
+                       "that sentence is dubbed again, instead of speeding it up. Needs the agent on the graphics "
+                       "card."),
+    "duck": ("Voice", "Volume of the original audio under the dubbed voice, where the background isn't separated yet."),
+    "sub_es": ("Subtitles", "The translation, at the bottom of the video."),
+    "sub_orig": ("Subtitles", "The transcript in the original language, at the top of the video."),
+    "screen_text": ("Subtitles", "Detects the text in the video (titles, signs, slides) and shows its translation "
+                                  "on top, in the same place. Code, commands and links are left as they are; code "
+                                  "comments are translated."),
+    "transcribe_lang": ("When adding", "A video in this language is transcribed without translating or dubbing, in "
+                                      "addition to those already in the language you translate into. Translay "
+                                      "detects each video's language; it can be changed on each one."),
+    "language": ("Language", "Translay's language: the interface, translation and voice, the agent and the summaries."),
+    "target_lang": ("Language", "When you change it, videos are translated and dubbed into this language when you "
+                              "open them. What was already translated into other languages is kept and comes back "
+                              "if you choose it again."),
+    "import_mode": ("When adding", "Translate and dub everything, or just download it (to watch it or export the "
+                                  "original)."),
+    "download_what": ("When adding", "Downloading only the audio is faster and takes less space. The video can be "
+                                    "downloaded later."),
+    "download_order": ("Downloads", "In shuffle mode, downloads come from the whole queue in varied order. "
+                                    "Prioritized videos always go first."),
+    "rec_mute_others": ("Record screen", "On Windows 10 a window records the sound of the whole computer. This "
+                                           "mutes the other apps while you record and gives them their sound back "
+                                           "when you finish. Windows 11 doesn't need it."),
+    "notify": ("Notifications and view", "System notification when a download, a video or an export finishes."),
+    "lib_channels": ("Notifications and view", "Show YouTube channels in the library sidebar."),
+    "agent_name": ("Appearance", "Name shown on the video's tab and in the responses."),
+    "agent_avatar": ("Appearance", "Build your agent: eyes, mouth and an accessory. It takes the color chosen below "
+                                   "and thinks and answers with gestures."),
+    "agent_color": ("Appearance", "Color of the avatar, the responses and the timestamps. “From theme” uses the "
+                                  "app's accent color."),
+    "agent_tone": ("Response style", "Free-form instruction about tone, length or audience. For example, "
+                                          "“explain it to me like I'm a beginner, with examples” or “short answers "
+                                          "in bullet points”."),
+    "agent_model": ("Model", "Automatic uses the one that responds best on your computer (measured on GPU, "
+                              "integrated graphics and CPU only). The list shows which ones are compatible with "
+                              "your computer, how well they did in the lab and which are already downloaded. New "
+                              "ones are downloaded here or with the first question. They are deleted in Storage."),
+    "agent_device": ("Model", "Automatic uses the graphics card if it has free memory; otherwise, the integrated "
+                               "graphics or the processor."),
+    "agent_usage": ("Model", "What the agent does on its own (the summary, each video's description, getting ready "
+                              "at startup) pauses between batches to leave the graphics card and the processor to "
+                              "your other programs. With less, the rest of your computer runs smoother and this "
+                              "takes longer. Your questions always run at full speed. Without a graphics card, it "
+                              "also limits the processor cores it uses."),
+    "summary_mode": ("Summary", "Manually, from “Generate the summary” in the agent's suggestions. When processing, "
+                                "it's generated automatically after the transcript finishes (uses the GPU for a few "
+                                "minutes per video)."),
+    "export_ask": ("Where to save", "Ask opens the Windows dialog in the last folder used. From another computer, "
+                                    "exported files are downloaded with the browser."),
+    "yt_session": ("Session", "With your session, YouTube lets you download age-restricted videos and asks for fewer "
+                             "verifications."),
 }
-# solo en un modo de la app (las de traducción y voz no aparecen al solo transcribir)
-ONLY = {k: "traducir" for k in ("layout", "wait_ready", "ready_chip", "audio", "duck", "bg_separate", "dub_fit", "sub_es", "transcribe_lang",
+# only in one app mode (the translation and voice ones do not appear when only transcribing)
+ONLY = {k: "translate" for k in ("layout", "wait_ready", "ready_chip", "audio", "duck", "bg_separate", "dub_fit", "sub_es", "transcribe_lang",
                                  "screen_text")}
-# otro texto en el modo «transcribir»: {clave: {"label", "desc", "options"}}
+# other text in "transcribe" mode: {key: {"label", "desc", "options"}}
 ALT = {
-    "sub_orig": {"label": "Subtítulos", "desc": "La transcripción, sobre el video."},
-    "import_mode": {"desc": "Transcribir todo lo que agregas, o solo descargarlo (para verlo o exportar el original).",
-                    "options": [["traducir", "Descargar y transcribir"], ["descargar", "Solo descargar"]]},
+    "sub_orig": {"label": "Subtitles", "desc": "The transcript, over the video."},
+    "import_mode": {"desc": "Transcribe everything you add, or just download it (to watch it or export the original).",
+                    "options": [["translate", "Download and transcribe"], ["download", "Download only"]]},
 }
-ALT_SECTIONS = {"audio": ["Subtítulos", "Texto que se muestra sobre el video."]}
-# bloques del inicio de Ajustes y de su barra lateral (web/js/app.js › renderPrefsHome); «escritorio» es la página
-# que agrega la app de escritorio (web/js/desktop.js)
+ALT_SECTIONS = {"audio": ["Subtitles", "Text shown over the video."]}
+# blocks of the Settings start page and of its sidebar (web/js/app.js › renderPrefsHome); "desktop" is the page
+# that the desktop app adds (web/js/desktop.js)
 SECTION_GROUPS = [
-    ["General", ["uso", "apariencia", "escritorio"]],
-    ["Mirar", ["video", "audio", "agente"]],
-    ["Videos", ["biblioteca", "exportar", "glosario"]],
-    ["Bibliotecas y acceso", ["bibliotecas", "acceso"]],
-    ["Equipo", ["rendimiento", "almacenamiento", "papelera"]],
+    ["General", ["usage", "appearance", "desktop"]],
+    ["Watch", ["video", "audio", "agent"]],
+    ["Videos", ["library", "export", "glossary"]],
+    ["Libraries and access", ["libraries", "access"]],
+    ["Computer", ["performance", "storage", "trash"]],
 ]
 for _p in SCHEMA:
     _p["group"], _p["desc"] = DETAILS.get(_p["key"], ("", ""))
@@ -248,34 +265,34 @@ class Prefs:
     def __init__(self, path: Path):
         self.path = path
         self._lock = threading.Lock()
-        self.listeners = []  # f(clave, valor) después de cada cambio guardado
+        self.listeners = []  # f(key, value) after each saved change
         self.values = {p["key"]: p["default"] for p in SCHEMA}
-        # dañado y sin copia buena (un apagón): queda aparte y vuelven los valores por defecto (vt/jsonio.py)
-        # tomado por otro programa: la app no arranca (vt/jsonio.py · Unreadable) en vez de guardar encima
+        # damaged and with no good copy (a power cut): it is set aside and the default values return (vt/jsonio.py)
+        # held by another program: the app does not start (vt/jsonio.py · Unreadable) instead of saving on top
         saved = jsonio.load_or_fail(path, None, check=lambda d: isinstance(d, dict))[0]
         if saved is not None:
             saved.update(self._migrate(saved))
-            for k, v in saved.items():
+            for k, v in values.prefs(saved).items():
                 if self._valid(k, v):
                     self.values[k] = v
 
     @staticmethod
     def _migrate(saved: dict) -> dict:
-        """Ajustes de antes con otro nombre: "theme" (un solo valor) pasa al modo claro u
-        oscuro; "sub_en" (subtítulos en inglés) a "sub_orig" (los del idioma del video); sin
-        "language", el español de siempre."""
+        """Old settings under another name: "theme" (a single value) becomes the light or
+        dark mode; "sub_en" (English subtitles), "sub_orig" (those in the video's language); without
+        "language", Spanish as always."""
         out = {}
         if isinstance(saved.get("agent_avatar"), str) and not saved["agent_avatar"].startswith("{"):
-            out["agent_avatar"] = ""  # el ícono de antes («agent», «star»…): pasa a la estrella por defecto
+            out["agent_avatar"] = ""  # the old icon ("agent", "star"…): becomes the default star
         if saved and "language" not in saved:
-            out["language"] = "es"  # de antes de los idiomas: todo estaba en español, aunque el sistema no lo esté
+            out["language"] = "es"  # from before languages: everything was in Spanish, even if the system is not
         if "sub_en" in saved and "sub_orig" not in saved:
             out["sub_orig"] = saved["sub_en"]
         old = saved.get("theme")
         if old and "theme_mode" not in saved:
             dark = old in ("oscuro", "claude-oscuro", "pink-noche", "cyberpunk", "cyberpunk-electrico", "matrix",
                            "matrix-ambar", "code", "contraste")
-            out["theme_mode"] = "oscuro" if dark else "claro"
+            out["theme_mode"] = "dark" if dark else "light"
         return out
 
     @staticmethod
@@ -285,11 +302,11 @@ class Prefs:
             return False
         if p["type"] == "bool":
             return isinstance(value, bool)
-        if p["type"] == "path":  # una carpeta de este equipo (la elige el cuadro de Windows)
+        if p["type"] == "path":  # a folder on this computer (chosen with the Windows dialog)
             return isinstance(value, str) and len(value) < 1000
-        if p["type"] == "text":  # texto libre (el nombre y el tono del agente)
+        if p["type"] == "text":  # free text (the agent's name and tone)
             return isinstance(value, str) and len(value) <= p.get("max", 200)
-        if p["type"] == "range":  # una cantidad (deslizador)
+        if p["type"] == "range":  # an amount (slider)
             return isinstance(value, (int, float)) and not isinstance(value, bool) and p["min"] <= value <= p["max"]
         return value in [o[0] for o in p["options"]]
 
@@ -308,7 +325,7 @@ class Prefs:
         return (_BY_KEY.get(key) or {}).get("type", "")
 
     def public(self) -> dict:
-        """Esquema y valores para la vista; los textos, en el idioma de la app (vt/i18n.py)."""
+        """Schema and values for the view; the texts, in the app's language (vt/i18n.py)."""
         from . import i18n
 
         ui = self.ui_lang
@@ -321,21 +338,21 @@ class Prefs:
 
     @property
     def ui_lang(self) -> str:
-        """Idioma de la interfaz, el agente y los resúmenes: el elegido o el del sistema."""
+        """Language of the interface, the agent and the summaries: the chosen one or the system's."""
         return self.values.get("language") or langs.system()
 
     @property
     def target(self) -> str:
-        """Idioma al que se traduce y dobla: «Traducir a» o, si no, el de la app."""
+        """Language translated and dubbed to: "Translate to" or, otherwise, the app's."""
         return self.values.get("target_lang") or self.ui_lang
 
     @property
     def own_lang(self) -> str | None:
-        """Además del destino, el idioma que solo se transcribe («Solo transcribir videos en»)."""
+        """Besides the target, the language that is only transcribed ("Only transcribe videos in")."""
         v = self.values.get("transcribe_lang")
         return v if langs.is_source(v) else None
 
     @property
     def translating(self) -> bool:
-        """¿La app traduce y dobla? En «Transcribir y resumir» no hay traducción ni voz."""
-        return self.values.get("app_mode") != "transcribir"
+        """Does the app translate and dub? In "Transcribe and summarize" there is no translation or voice."""
+        return self.values.get("app_mode") != "transcribe"

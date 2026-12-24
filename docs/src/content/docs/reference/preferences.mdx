@@ -7,7 +7,7 @@ sidebar:
 
 import PrefTable from "../../../components/PrefTable.astro";
 
-They are stored on the server (`data/prefs.json`) and apply to all tabs. Those marked as **propias** (per library) are stored in each library (`vault.json`), so each one can have its own. In the app: Settings, one page per section. How to use them: [Settings](../../guide/preferences/).
+They are stored on the server (`data/prefs.json`) and apply to all tabs. Those marked as **per library** are stored in each library (`vault.json`), so each one can have its own. In the app: Settings, one page per section. How to use them: [Settings](../../guide/preferences/).
 
 ## Appearance
 
@@ -48,7 +48,7 @@ Where what you export is saved (only on the computer where Translay runs). The f
 
 <PrefTable except={["apariencia", "video", "audio", "biblioteca", "youtube", "resumen", "exportar", "_export"]} />
 
-The **Bibliotecas** (Libraries), **Glosario** (Glossary) and **Acceso y API** (Access and API) sections are not individual preferences: they are screens of their own. See [Libraries](../../guide/libraries/), [Glossary and search](../../guide/glossary-and-search/) and [Access](../../integrations/access/).
+The **Libraries**, **Glossary** and **Access and API** sections are not individual preferences: they are screens of their own. See [Libraries](../../guide/libraries/), [Glossary and search](../../guide/glossary-and-search/) and [Access](../../integrations/access/).
 
 ## Add a preference
 
@@ -60,6 +60,6 @@ This page regenerates itself when the documentation is built.
 
 ## Performance
 
-The profile and the limits. In the app they have their own screen (Settings › **Rendimiento**); see [Performance](../../guide/performance/). `0` means "Sin límite" (no limit).
+The profile and the limits. In the app they have their own screen (Settings › **Performance**); see [Performance](../../guide/performance/). `0` means "No limit".
 
 <PrefTable section="_perf" />

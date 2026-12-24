@@ -1,31 +1,31 @@
 /* =====================================================================
-   Reproductor: videos, subtítulos, indicador, controles, miniatura.
-   Lo que va sobre el video usa colores fijos oscuros (el video siempre es oscuro).
+   Player: videos, subtitles, indicator, controls, miniature.
+   What goes over the video uses fixed dark colors (the video is always dark).
    ===================================================================== */
 
 .stage { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); min-width: 0; min-height: 0; }
-/* el negro va en el video, no en la caja: bajo los controles claros, el borde curvo dejaba ver
-   una línea negra en las esquinas */
+/* the black goes on the video, not on the box: under the light controls, the curved edge showed
+   a black line in the corners */
 .pane { position: relative; min-width: 0; border-radius: var(--r-lg); overflow: hidden; container-type: inline-size; }
 .tag { position: absolute; top: var(--s3); left: var(--s3); z-index: 2; background: rgba(10, 11, 13, .72) !important; color: #fff !important; }
 .screen { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 56vh; background: var(--video-bg); }
 .screen video { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; }
 
-/* ampliado: un solo video que llena su columna, controles en cápsula que se esconden */
+/* widened: a single video that fills its column, controls in a capsule that hides */
 body.layout-wide .stage { grid-template-columns: 1fr; }
 body.layout-wide .stage .pane + .pane { display: none; }
 body.layout-wide .stage .pane { display: flex; flex-direction: column; min-height: 0; }
 body.layout-wide .screen { flex: 1; aspect-ratio: auto; max-height: none; min-height: 0; }
 body.layout-wide .tag { display: none; }
 
-/* línea bajo el video en español (vista dividida) */
+/* line under the video in Spanish (split view) */
 .timeline { position: relative; height: 4px; background: linear-gradient(rgba(255, 255, 255, .12), rgba(255, 255, 255, .12)) var(--video-bg); }
 .timeline b { position: absolute; top: 0; bottom: 0; background: var(--accent); }
 .timeline .head { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; }
 
-/* ------------------------------------------------------------ texto en pantalla (web/js/screentext.js)
-   Cada caja tapa el texto original con el color de su fondo y repite su color de letra: plana, sin
-   sombra ni blur, para que se vea como parte del video. Va bajo los subtítulos y los controles. */
+/* ------------------------------------------------------------ text on screen (web/js/screentext.js)
+   Each box covers the original text with its background color and repeats its letter color: flat, no
+   shadow or blur, so it looks like part of the video. It goes under the subtitles and the controls. */
 .st-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 body.layout-wide .stage .pane + .pane .st-layer, body:not(.layout-wide) #pane-en .st-layer { display: none; }
 .st-item {
@@ -35,10 +35,10 @@ body.layout-wide .stage .pane + .pane .st-layer, body:not(.layout-wide) #pane-en
   overflow-wrap: anywhere; hyphens: auto;
 }
 .st-item.st-left { justify-content: flex-start; text-align: left; }
-/* un comentario tapa código: con letra monoespaciada, como el editor del video */
+/* a comment covers code: in a monospace font, like the video's editor */
 .st-item.st-code { font-family: var(--mono); font-weight: 500; }
 
-/* ------------------------------------------------------------ subtítulos */
+/* ------------------------------------------------------------ subtitles */
 .caption {
   position: absolute; left: 50%; bottom: var(--s4); transform: translateX(-50%); max-width: 88%; width: max-content;
   padding: 6px 14px; border-radius: var(--r-sm); background: rgba(10, 11, 13, .72); color: #fff;
@@ -54,7 +54,7 @@ body.layout-wide #cap-en .c { color: #fff; }
 body.no-sub-es #cap-es, body.no-sub-es #cap-es-wide { display: none !important; }
 body.no-sub-en #cap-en { display: none !important; }
 
-/* ------------------------------------------- indicador «listo para reproducir» */
+/* ------------------------------------------- «ready to play» indicator */
 .ready {
   position: absolute; top: var(--s3); right: var(--s3); z-index: 2; display: flex; align-items: center; gap: var(--s2);
   height: 28px; padding: 0 var(--s3); border-radius: var(--r-pill); background: rgba(10, 11, 13, .72); color: #fff;
@@ -65,14 +65,14 @@ body.no-sub-en #cap-en { display: none !important; }
 .ready b { display: block; width: 52px; height: 4px; border-radius: var(--r-pill); background: rgba(255, 255, 255, .2); overflow: hidden; }
 .ready em { display: block; height: 100%; width: 0; background: #fff; transition: width .4s; }
 .ready[data-state="ok"] b { display: none; }
-/* «Listo para reproducir» arriba a la izquierda (no tapa el subtítulo en inglés) y se va solo al estar listo */
+/* «Ready to play» top left (it doesn't cover the English subtitle) and it leaves on its own once ready */
 body.layout-wide .ready { top: var(--s4); left: var(--s4); right: auto; }
 .ready[data-state="ok"] { animation: ready-out .4s 2.5s forwards; }
 @keyframes ready-out { to { opacity: 0; visibility: hidden; } }
-/* con el indicador a la vista, el subtítulo en inglés baja para no encimarse */
+/* with the indicator in view, the English subtitle moves down so they don't overlap */
 body.layout-wide .screen:has(.ready:not([hidden])) #cap-en { top: 56px; }
 
-/* ------------------------------------------------------------- controles */
+/* ------------------------------------------------------------- controls */
 .ctrl {
   display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s3); background: var(--surface); color: var(--fg); user-select: none;
 }
@@ -86,24 +86,24 @@ body.layout-wide:not(.mini) #pane-en .ctrl {
 .ctrl.muted .i-x { display: inline; }
 .ctrl .ic { background: transparent; }
 .ctrl .ic:hover { background: var(--surface-2); }
-/* subtítulos: apagados se ven tenues, prendidos con el color del texto */
+/* subtitles: off they look faint, on in the text color */
 .ctrl #c-cc { color: var(--fg-faint); }
 .ctrl #c-cc.on { color: var(--fg); }
-/* reproducir: solo el ícono, sin círculo ni caja; al pasar el mouse toma el tono del énfasis */
+/* play: only the icon, no circle or box; on mouse over it takes the accent tone */
 .ctrl #c-play, .ctrl #c-play:hover { background: none; }
 #c-play { color: var(--fg); transition: color .15s, transform .15s; }
 #c-play svg { width: 20px; height: 20px; }
 #c-play:hover { color: color-mix(in oklab, var(--accent) 80%, var(--fg)); transform: scale(1.08); }
-/* el tiempo: el actual en el color del texto y el total, tenue */
+/* the time: the current one in the text color and the total, faint */
 .c-time { flex: none; min-width: 88px; font: 600 var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums; color: var(--fg); }
 .c-time small { color: var(--fg-muted); font-size: inherit; font-weight: 500; }
 
 .track { position: relative; flex: 1; min-width: 60px; height: 22px; cursor: pointer; touch-action: none; }
 .track::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: var(--r-pill); background: var(--surface-3); transition: top .15s, height .15s; }
 .t-layer, .t-play { position: absolute; left: 0; right: 0; top: 9px; height: 4px; pointer-events: none; border-radius: var(--r-pill); overflow: hidden; transition: top .15s, height .15s; }
-/* al pasar el mouse la barra se engrosa (más fácil de apuntar) y la bolita aparece */
+/* on mouse over the bar thickens (easier to aim at) and the knob appears */
 .track:hover::before, .track:hover .t-layer, .track:hover .t-play { top: 7px; height: 8px; }
-/* sin bolita: la posición la marca el avance mismo (no le gustó el círculo, 2026-11-14) */
+/* no knob: the progress itself marks the position (the circle wasn't liked, 2026-11-14) */
 .t-head { display: none; }
 .t-layer b { position: absolute; top: 0; bottom: 0; }
 .t-cov b { background: var(--track-cov); }
@@ -117,8 +117,8 @@ body.layout-wide:not(.mini) #pane-en .ctrl {
   background: var(--raised); color: var(--fg); box-shadow: var(--menu-shadow); font: 600 var(--fs-xs)/1.2 var(--font); white-space: nowrap;
 }
 .t-tip.note { max-width: 260px; white-space: normal; text-align: left; line-height: 1.35; }
-/* capítulos: la línea se parte en tramos con un hueco de 2 px (máscara de comments.js) y al pasar
-   el mouse el nombre va sobre el minuto; el capítulo actual, junto al tiempo */
+/* chapters: the line splits into sections with a 2 px gap (mask from comments.js) and on mouse
+   over the name goes above the minute; the current chapter, next to the time */
 .t-bar { position: absolute; inset: 0; pointer-events: none; }
 .track.chapters::before, .track.chapters .t-bar { -webkit-mask-image: var(--ch-mask); mask-image: var(--ch-mask); }
 .t-tip { text-align: center; }
@@ -131,25 +131,25 @@ body.layout-wide:not(.mini) #pane-en .ctrl {
 #c-vol { -webkit-appearance: none; appearance: none; width: 76px; height: 4px; border-radius: var(--r-pill); background: var(--surface-3); outline: 0; cursor: pointer; }
 #c-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); border: 0; }
 #c-vol::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--fg); border: 0; }
-/* la velocidad: solo el número, que gira como una rueda al cambiar (hacia arriba si sube, hacia abajo si baja) */
+/* the speed: only the number, which spins like a wheel when it changes (upward if it goes up, downward if it goes down) */
 .c-speed { flex: none; display: grid; place-items: center; min-width: 40px; height: var(--h-xs); padding: 0 6px; border: 0; border-radius: var(--r-pill);
   background: none; color: var(--fg-muted); font: 600 var(--fs-xs)/1 var(--font); font-variant-numeric: tabular-nums; cursor: pointer; }
 .c-speed:hover { color: var(--fg); }
 .c-speed .odo { position: relative; display: block; height: 18px; overflow: hidden; }
 .c-speed .odo span { display: block; height: 18px; line-height: 18px; text-align: center; transition: transform .32s cubic-bezier(.3, 1.3, .55, 1); }
 .c-speed .odo span.out { position: absolute; left: 0; right: 0; top: 0; }
-/* el idioma: su nombre y una flechita, sin fondo; el fondo aparece solo con la lista abierta */
+/* the language: its name and a small arrow, no background; the background appears only with the list open */
 .c-lang { position: relative; flex: none; }
 .c-lang-btn { display: inline-flex; align-items: center; gap: 6px; height: var(--h-xs); padding: 0 10px; border: 0; border-radius: var(--r-pill);
   background: none; color: var(--fg-muted); font: 600 var(--fs-xs)/1 var(--font); cursor: pointer; white-space: nowrap; }
 .c-lang-btn:hover { color: var(--fg); }
 .c-lang-btn[aria-expanded="true"] { background: var(--surface-2); color: var(--fg); }
 .c-lang-btn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* abierto, el selector se despliega ahí mismo en la barra (no un menú encima del video): los idiomas lado a lado */
+/* open, the picker unfolds right there in the bar (not a menu over the video): the languages side by side */
 .c-lang-menu { display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: var(--surface-2); animation: lang-open .22s cubic-bezier(.2, .8, .2, 1); }
 .c-lang-menu[hidden] { display: none; }
 .c-lang:has(.c-lang-menu:not([hidden])) .c-lang-btn { display: none; }
-/* se abre desde el botón hacia la izquierda, como si el botón se estirara, y los idiomas aparecen de a uno */
+/* it opens from the button toward the left, as if the button stretched, and the languages appear one by one */
 @keyframes lang-open { from { clip-path: inset(0 0 0 calc(100% - 90px) round 999px); } to { clip-path: inset(0 round 999px); } }
 .c-lang-menu button { animation: lang-item .2s ease-out both; }
 .c-lang-menu button:nth-child(2) { animation-delay: .04s; }
@@ -163,7 +163,7 @@ body.layout-wide:not(.mini) #pane-en .ctrl {
 .c-lang-menu button.on { background: color-mix(in srgb, var(--accent) 32%, var(--bg)); color: var(--fg); }
 .c-lang-menu button.later { color: var(--fg-faint); }
 .c-lang-menu button.later:hover { color: var(--fg); }
-/* la marca de «se procesa al elegirlo»: dos flechitas en el tono del énfasis */
+/* the «processed when chosen» mark: two small arrows in the accent tone */
 .c-lang-menu button { display: inline-flex; align-items: center; gap: 5px; }
 .c-lang-todo { display: grid; color: color-mix(in oklab, var(--accent) 80%, var(--fg)); }
 .c-lang-todo svg { width: 11px; height: 11px; }
@@ -173,39 +173,39 @@ body.layout-wide:not(.mini) #pane-en .ctrl {
   .track { order: -1; flex-basis: 100%; }
   .c-time { min-width: 0; margin-right: auto; }
 }
-/* con capítulos, la línea pasa antes a su propia fila (el nombre no le quita ancho) y el
-   capítulo se queda con el espacio que sobra junto al tiempo */
+/* with chapters, the line moves to its own row sooner (the name doesn't take width from it) and the
+   chapter takes the leftover space next to the time */
 @container (max-width: 860px) {
   .ctrl:has(> .c-chap:not([hidden])) { flex-wrap: wrap; gap: var(--s2); }
   .ctrl:has(> .c-chap:not([hidden])) .track { order: -1; flex-basis: 100%; }
   .ctrl:has(> .c-chap:not([hidden])) .c-time { min-width: 0; margin-right: 0; }
   .c-chap { flex: 1 1 0; max-width: none; }
 }
-/* en el celular la fila de botones va llena: el capítulo, en su línea bajo la barra */
+/* on the phone the button row is full: the chapter, on its own line under the bar */
 @container (max-width: 420px) {
   .ctrl:has(> .c-chap:not([hidden])) { gap: 4px; }
   .ctrl:has(> .c-chap:not([hidden])) .track { order: -2; }
   .c-chap { order: -1; flex-basis: 100%; margin-top: -4px; padding-inline: 4px; }
 }
-@container (max-width: 420px) {  /* con CC, todo en una fila */
+@container (max-width: 420px) {  /* with CC, everything in one row */
   #c-vol { display: none; }
   .ctrl { gap: 4px; padding-inline: 8px; }
   .c-speed { min-width: 34px; padding: 0 2px; }
   .c-lang-btn { padding: 0 6px; }
 }
 
-/* sin mover el mouse mientras se reproduce: solo el video */
+/* without moving the mouse while playing: only the video */
 body.idle:not(.mini) #pane-en .ctrl { opacity: 0; transform: translateY(8px); pointer-events: none; }
 body.idle:not(.mini) .caption.es-wide { bottom: var(--s6); }
 body.idle:not(.view-library):not(.view-prefs):not(.view-queue) .screen video { cursor: none; }
 
-/* pantalla completa */
+/* full screen */
 #pane-en:fullscreen { display: flex; flex-direction: column; border-radius: 0; background: var(--video-bg); }
 #pane-en:fullscreen .screen { flex: 1; aspect-ratio: auto; max-height: none; }
 #pane-en:fullscreen .tag { display: none; }
 #pane-en:fullscreen .caption { font-size: 26px; }
 
-/* --------------------------------------------- miniatura (fuera del video) */
+/* --------------------------------------------- miniature (outside the video) */
 .mini-acts { display: none; }
 body.mini .stage {
   display: block !important; position: fixed; right: var(--s4); bottom: var(--s4); z-index: 40;
@@ -235,17 +235,17 @@ body.mini .ctrl .ic { width: var(--h-xs); height: var(--h-xs); }
   body.mini .stage { width: 62vw; right: 12px; bottom: 12px; }
 }
 
-/* video que ya está en español: sin voz que elegir ni subtítulo repetido */
+/* video already in Spanish: no voice to choose or repeated subtitle */
 body.native #cap-en, body.native #layout, body.app-transcribe #c-lang { display: none !important; }
 
-/* «Transcribir y resumir» (Ajustes › Uso): sin nada de traducción ni voz */
+/* «Transcribe and summarize» (Settings › Usage): nothing about translation or voice */
 body.app-transcribe #export-form label:has(> input[value^="es_"]),
 body.app-transcribe #export-form label:has(> input[value="srt_es"]),
 body.app-transcribe #export-form label:has(> input[value="txt_es"]),
 body.app-transcribe #export-form label:has(> input[value="txt"]) { display: none; }
 
-/* zonas sobre lo escrito en el video (screentext.js › renderHits): se marcan al pasar el mouse y muestran
-   una barrita con Copiar y Preguntar; al hacer clic queda fija hasta otro clic */
+/* areas over what is written in the video (screentext.js › renderHits): they are marked on mouse over and show
+   a small bar with Copy and Ask; on click it stays pinned until another click */
 .st-hits { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .st-hit { position: absolute; pointer-events: auto; border-radius: 4px; cursor: pointer; outline: 0; }
 .st-hit.pinned, .st-hit:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, transparent); }
@@ -259,14 +259,14 @@ body.app-transcribe #export-form label:has(> input[value="txt"]) { display: none
 .sh-bar .agent-star { width: 18px; height: 18px; }
 .sh-sep { width: 1px; height: 16px; background: var(--line-strong); }
 body.idle .st-hit:not(.pinned):not(:hover) { pointer-events: none; }
-/* el texto traducido sobre el video se puede seleccionar y también muestra la barrita */
+/* the translated text over the video can be selected and also shows the bar */
 .st-item { pointer-events: auto; user-select: text; cursor: text; overflow: visible; }
 .st-item .sh-bar { user-select: none; }
 .st-item:hover .sh-bar, .st-item:focus-within .sh-bar { display: flex; }
-/* puente invisible entre el recuadro y su barrita: no se cierra al mover el mouse hacia ella */
-/* puente invisible alrededor de la píldora: no se cierra al mover el mouse hacia ella (la píldora sale junto al puntero) */
+/* invisible bridge between the box and its bar: it doesn't close while moving the mouse toward it */
+/* invisible bridge around the pill: it doesn't close while moving the mouse toward it (the pill appears next to the pointer) */
 .sh-bar::before { content: ""; position: absolute; inset: -16px; z-index: -1; }
-/* el recuadro que se desliza entre los textos del video (screentext.js › glideTo) */
+/* the box that slides between the video's texts (screentext.js › glideTo) */
 .sh-glide { position: absolute; z-index: 2; pointer-events: none; border-radius: 6px; opacity: 0;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 85%, transparent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -275,12 +275,12 @@ body.idle .st-hit:not(.pinned):not(:hover) { pointer-events: none; }
 .sh-glide.still { transition: opacity .15s; }
 @media (prefers-reduced-motion: reduce) { .sh-glide { transition: opacity .15s; } }
 
-/* avisos mientras ves: los momentos marcados en la barra de avance (agentui.js › drawAlerts) */
+/* alerts while you watch: the moments marked on the progress bar (agentui.js › drawAlerts) */
 .t-alerts { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; pointer-events: none; }
 .t-alerts i { position: absolute; bottom: 0; width: 4px; height: 8px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
-/* con la lista de idiomas abierta, los controles quedan por encima de los subtítulos */
+/* with the language list open, the controls stay above the subtitles */
 
-/* sobre el video, los controles aparecen solo con el mouse encima del video (o con el foco o un menú abierto) */
+/* over the video, the controls appear only with the mouse over the video (or with focus or an open menu) */
 @media (hover: hover) {
   body.layout-wide:not(.mini) #pane-en .ctrl { opacity: 0; transform: translateY(8px); pointer-events: none; }
   body.layout-wide:not(.mini) #pane-en:hover .ctrl, body.layout-wide:not(.mini) #pane-en .ctrl:focus-within,

@@ -1,7 +1,7 @@
-"""Sesión de YouTube para yt-dlp: importarla desde un navegador o desde un cookies.txt.
+"""YouTube session for yt-dlp: import it from a browser or from a cookies.txt.
 
-Solo se guardan las cookies de YouTube y Google (las que yt-dlp necesita), en
-data/cookies.txt, formato Netscape. Nada sale del equipo.
+Only the YouTube and Google cookies are saved (the ones yt-dlp needs), in
+data/cookies.txt, Netscape format. Nothing leaves the computer.
 """
 
 import http.cookiejar
@@ -13,7 +13,7 @@ from . import i18n
 
 _LOCAL = os.environ.get("LOCALAPPDATA", "")
 _ROAM = os.environ.get("APPDATA", "")
-# navegador (nombre de yt-dlp) → (nombre visible, carpeta del perfil)
+# browser (yt-dlp name) → (display name, profile folder)
 BROWSERS = {
     "brave": ("Brave", Path(_LOCAL, "BraveSoftware", "Brave-Browser", "User Data")),
     "chrome": ("Chrome", Path(_LOCAL, "Google", "Chrome", "User Data")),
@@ -24,8 +24,8 @@ BROWSERS = {
     "chromium": ("Chromium", Path(_LOCAL, "Chromium", "User Data")),
 }
 CHROMIUM = {"brave", "chrome", "edge", "opera", "vivaldi", "chromium"}
-_KEEP = ("youtube.com", "google.com")          # dominios que se conservan
-_LOGIN = {"SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO", "SAPISID"}  # señales de sesión iniciada
+_KEEP = ("youtube.com", "google.com")          # domains that are kept
+_LOGIN = {"SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO", "SAPISID"}  # signs of a signed-in session
 
 
 def detect() -> list[dict]:
@@ -37,6 +37,10 @@ def _keep(domain: str) -> bool:
     return any(d == k or d.endswith("." + k) for k in _KEEP)
 
 
+class NoCookies(ValueError):
+    """The browser has no YouTube cookies (or they can't be read)."""
+
+
 def _save(cookies, out: Path) -> dict:
     jar = http.cookiejar.MozillaCookieJar(str(out))
     n, names = 0, set()
@@ -46,7 +50,7 @@ def _save(cookies, out: Path) -> dict:
             n += 1
             names.add(c.name)
     if not n:
-        raise ValueError("no hay cookies de YouTube")
+        raise NoCookies("no YouTube cookies")
     tmp = out.with_suffix(".tmp")
     jar.filename = str(tmp)
     jar.save(ignore_discard=True, ignore_expires=True)
@@ -55,23 +59,23 @@ def _save(cookies, out: Path) -> dict:
 
 
 def import_browser(key: str, out: Path) -> dict:
-    """Lee las cookies de YouTube del navegador (una vez) y las guarda en `out`."""
+    """Reads the YouTube cookies from the browser (once) and saves them in `out`."""
     from yt_dlp.cookies import extract_cookies_from_browser
 
     if key not in BROWSERS:
-        raise ValueError(i18n.t("navegador desconocido"))
+        raise ValueError(i18n.t("unknown browser"))
     jar = extract_cookies_from_browser(key)
     info = _save(jar, out)
     return {**info, "source": BROWSERS[key][0]}
 
 
 def import_file(data: bytes, out: Path) -> dict:
-    """Valida un cookies.txt (formato Netscape) y guarda solo lo de YouTube/Google."""
+    """Validates a cookies.txt (Netscape format) and saves only the YouTube/Google part."""
     text = data.decode("utf-8-sig", errors="replace")
     if "youtube.com" not in text:
-        raise ValueError(i18n.t("el archivo no tiene cookies de youtube.com"))
+        raise ValueError(i18n.t("the file has no youtube.com cookies"))
     tmp = out.with_suffix(".import")
-    # MozillaCookieJar exige esta cabecera; algunas extensiones no la escriben
+    # MozillaCookieJar requires this header; some extensions don't write it
     if not text.lstrip().startswith("# Netscape HTTP Cookie File"):
         text = "# Netscape HTTP Cookie File\n" + text
     tmp.write_text(text, encoding="utf-8")
@@ -79,10 +83,10 @@ def import_file(data: bytes, out: Path) -> dict:
         jar = http.cookiejar.MozillaCookieJar(str(tmp))
         jar.load(ignore_discard=True, ignore_expires=True)
     except (http.cookiejar.LoadError, OSError) as e:
-        raise ValueError(i18n.t("no es un cookies.txt válido ({e})", e=e))
+        raise ValueError(i18n.t("not a valid cookies.txt ({e})", e=e))
     finally:
         tmp.unlink(missing_ok=True)
-    return {**_save(jar, out), "source": "archivo"}
+    return {**_save(jar, out), "source": "file"}
 
 
 def status(out: Path) -> dict:
@@ -99,7 +103,7 @@ def status(out: Path) -> dict:
 
 
 def message(out: Path) -> dict:
-    """Estado de la sesión de YouTube para la interfaz: el cookies.txt y la cuenta conectada."""
+    """State of the YouTube session for the interface: the cookies.txt and the connected account."""
     from . import ytsession
 
     return {"type": "cookies", "browsers": detect(), "status": status(out),
@@ -110,9 +114,10 @@ def friendly(e: Exception, key: str) -> str:
     msg = str(e)
     name = BROWSERS.get(key, (key,))[0]
     if "Could not copy" in msg:
-        return i18n.t("{name} bloquea sus cookies mientras está abierto. Ciérralo, importa la sesión y vuelve a abrirlo.", name=name)
-    if "no hay cookies de YouTube" in msg:
-        return i18n.t("No se encontraron cookies de YouTube en {name}. Si iniciaste sesión ahí, puede que las cifre (versiones recientes). Usa «Subir cookies.txt».", name=name)
+        return i18n.t("{name} locks its cookies while it’s open. Close it, import the session, and reopen it.", name=name)
+    if isinstance(e, NoCookies):
+        return i18n.t("No YouTube cookies found in {name}. If you signed in there, it may encrypt them (recent "
+                      "versions). Use “Upload cookies.txt”.", name=name)
     if "decrypt" in msg.lower() or "app-bound" in msg.lower():
-        return i18n.t("{name} cifra sus cookies y no se pueden leer. Usa «Subir cookies.txt».", name=name)
+        return i18n.t("{name} encrypts its cookies and they can’t be read. Use “Upload cookies.txt”.", name=name)
     return msg[:300]

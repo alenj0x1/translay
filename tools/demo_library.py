@@ -1,12 +1,12 @@
-"""Biblioteca de demostración: muchos videos con miniaturas cuidadas, canales con avatar y banner, categorías y
-colecciones, para probar la interfaz con contenido de verdad y tomar capturas que se vean bien.
+"""Demo library: many videos with careful thumbnails, channels with avatar and banner, categories and collections,
+to try the interface with real content and take screenshots that look good.
 
-  python tools/demo_library.py --data <carpeta de datos de prueba> --from <id de un video ya procesado>
+  python tools/demo_library.py --data <test data folder> --from <id of an already processed video>
 
-Usa un video ya procesado de esa carpeta (su archivo, su miniatura y su transcripción) como base de cada video
-nuevo: todos se pueden abrir y reproducir. Las miniaturas, avatares y banners se dibujan aquí (colores planos,
-formas simples y el título; nada de degradados). No toca una biblioteca real: escribe en la carpeta que le pasas y
-guarda una copia de library.json antes (library.json.antes-demo).
+Uses an already processed video in that folder (its file, thumbnail and transcript) as the base of each new video:
+all of them can be opened and played. Thumbnails, avatars and banners are drawn here (flat colors, simple shapes
+and the title; no gradients). It does not touch a real library: it writes to the folder you pass and saves a copy of
+library.json first (library.json.before-demo).
 """
 
 import argparse
@@ -22,29 +22,29 @@ from PIL import Image, ImageDraw, ImageFont
 FONT_BOLD = r"C:\Windows\Fonts\segoeuib.ttf"
 FONT_SEMI = r"C:\Windows\Fonts\seguisb.ttf"
 
-# canal, categoría (de YouTube), color de fondo, color de las formas, color del texto, forma, títulos
+# channel, category (YouTube's), background color, shape color, text color, shape, titles
 CHANNELS = [
-    ("Cocina Fácil", "Howto & Style", "#2f3a2c", "#a9c98f", "#f4f1e8", "circle",
-     ["Pan casero en una hora", "Tres salsas que salvan cualquier plato", "El arroz perfecto, paso a paso",
-      "Cómo afilar un cuchillo", "Postres sin horno", "Caldo base para toda la semana"]),
-    ("Código Claro", "Science & Technology", "#1d2433", "#7aa2f7", "#e8ecf7", "brackets",
-     ["Python desde cero: variables", "Git sin miedo", "Tu primera API en 20 minutos",
-      "Depurar como un profesional", "Expresiones regulares explicadas", "SQL para no programadores"]),
-    ("Historia en 10", "Education", "#3a2a24", "#e0a36b", "#f6ece2", "arch",
-     ["La caída de Constantinopla", "Cómo se construyó Machu Picchu", "La imprenta cambió el mundo",
-      "La Ruta de la Seda", "El año sin verano", "Los mapas que mintieron"]),
-    ("Ciencia de Bolsillo", "Science & Technology", "#22313a", "#7fd1c7", "#e6f4f2", "orbit",
-     ["Por qué el cielo es azul", "Cómo funciona una vacuna", "El tamaño real del universo",
-      "Qué es la entropía", "La física de una bicicleta", "Los colores que no existen"]),
-    ("Viajes Lentos", "Travel & Events", "#2d2a3e", "#c3a6e8", "#f1ecf8", "mountain",
-     ["Japón en tren", "Una semana en Oaxaca", "Islandia en invierno", "Lisboa caminando",
-      "La Patagonia sin prisa", "Marruecos: del desierto al mar"]),
-    ("Música Teórica", "Music", "#3a2432", "#f0a6c5", "#f8eaf1", "wave",
-     ["Por qué una canción te emociona", "Escalas en cinco minutos", "El ritmo explicado con palmas",
-      "Armonía para principiantes", "Cómo se mezcla una canción", "La historia del sintetizador"]),
+    ("Easy Kitchen", "Howto & Style", "#2f3a2c", "#a9c98f", "#f4f1e8", "circle",
+     ["Homemade bread in an hour", "Three sauces that save any dish", "Perfect rice, step by step",
+      "How to sharpen a knife", "Desserts without an oven", "One stock for the whole week"]),
+    ("Clear Code", "Science & Technology", "#1d2433", "#7aa2f7", "#e8ecf7", "brackets",
+     ["Python from scratch: variables", "Git without fear", "Your first API in 20 minutes",
+      "Debug like a professional", "Regular expressions explained", "SQL for non-programmers"]),
+    ("History in 10", "Education", "#3a2a24", "#e0a36b", "#f6ece2", "arch",
+     ["The fall of Constantinople", "How Machu Picchu was built", "The press that changed the world",
+      "The Silk Road", "The year without a summer", "The maps that lied"]),
+    ("Pocket Science", "Science & Technology", "#22313a", "#7fd1c7", "#e6f4f2", "orbit",
+     ["Why the sky is blue", "How a vaccine works", "The real size of the universe",
+      "What entropy is", "The physics of a bicycle", "The colors that don't exist"]),
+    ("Slow Travel", "Travel & Events", "#2d2a3e", "#c3a6e8", "#f1ecf8", "mountain",
+     ["Japan by train", "A week in Oaxaca", "Iceland in winter", "Lisbon on foot",
+      "Patagonia without hurry", "Morocco: from the desert to the sea"]),
+    ("Music Theory", "Music", "#3a2432", "#f0a6c5", "#f8eaf1", "wave",
+     ["Why a song moves you", "Scales in five minutes", "Rhythm explained by clapping",
+      "Harmony for beginners", "How a song is mixed", "The history of the synthesizer"]),
 ]
-COLLECTIONS = [("Para el fin de semana", [0, 8, 26, 27]), ("Aprender a programar", [6, 7, 8, 9, 10, 11]),
-               ("Recetas por probar", [0, 1, 2, 4]), ("Favoritos", [12, 18, 24, 30, 33])]
+COLLECTIONS = [("For the weekend", [0, 8, 26, 27]), ("Learn to code", [6, 7, 8, 9, 10, 11]),
+               ("Recipes to try", [0, 1, 2, 4]), ("Favorites", [12, 18, 24, 30, 33])]
 
 
 def font(path, size):
@@ -133,14 +133,14 @@ def channel_art(folder: Path, ch: tuple):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", required=True, help="carpeta de datos de prueba (la del servidor de pruebas)")
-    ap.add_argument("--from", dest="base", required=True, help="id de un video ya procesado que sirve de base")
+    ap.add_argument("--data", required=True, help="test data folder (the test server's)")
+    ap.add_argument("--from", dest="base", required=True, help="id of an already processed video to use as the base")
     a = ap.parse_args()
     data = Path(a.data)
     lib_file = data / "library.json"
     lib = json.loads(lib_file.read_text(encoding="utf-8"))
-    shutil.copy2(lib_file, data / "library.json.antes-demo")
-    # se puede correr de nuevo: lo de una demo anterior se reemplaza
+    shutil.copy2(lib_file, data / "library.json.before-demo")
+    # can be run again: what an earlier demo added is replaced
     lib["videos"] = {k: v for k, v in lib["videos"].items() if not k.startswith("demo0")}
     lib["collections"] = [c for c in lib["collections"] if not c["id"].startswith("demo-")]
     base = lib["videos"][a.base]
@@ -160,14 +160,14 @@ def main():
             shutil.copy2(media, data / "library" / f"{vid}.mp4")
             thumb(data / "library" / f"{vid}.jpg", title, ch, n)
             dur = rnd.choice([312, 488, 605, 734, 921, 1145, 1388, 1712])
-            # la transcripción del video base, estirada a la duración inventada: así cuenta como traducida y doblada
-            # completa (sin «Doblado 2 %» en las tarjetas)
+            # the base video's transcript, stretched to the made-up duration: this way it counts as fully translated and
+            # dubbed (no «2 % dubbed» on the cards)
             k = dur / max(1e-6, base.get("duration") or 1)
             segs = [dict(sg, start=round(sg["start"] * k, 2), end=round(sg["end"] * k, 2)) for sg in tr_base["segments"]]
-            # lo reconocido también: el avance se mide por el tiempo cubierto, no por las frases
+            # the recognized part too: progress is measured by the time covered, not by the sentences
             covered = [[round(x * k, 2), round(y * k, 2)] for x, y in tr_base.get("covered") or []] or [[0, dur]]
-            # la voz doblada de cada frase, copiada a la carpeta del video: no depende de que el video base siga
-            # (si se borra, la demo no queda pidiendo audios que ya no están)
+            # each sentence's dubbed voice, copied to the video's folder: it does not depend on the base video still being
+            # there (if that one is deleted, the demo is not left asking for audio files that are gone)
             for sg in segs:
                 d = sg.get("dub")
                 if d and d.get("file"):
@@ -177,7 +177,7 @@ def main():
                         shutil.copy2(src, data / "audio" / vid / src.name)
                         sg["dub"] = dict(d, file=f"{vid}/{src.name}")
             tr = dict(tr_base, id=vid, name=title, segments=segs, covered=covered)
-            tr.pop("summary", None)  # el resumen del video base hablaría de otra cosa
+            tr.pop("summary", None)  # the base video's summary would talk about something else
             (data / "transcripts" / f"{vid}.json").write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
             watched = rnd.random() < 0.35
             lib["videos"][vid] = {
@@ -193,7 +193,7 @@ def main():
         lib["collections"].append({"id": f"demo-{re.sub(r'[^a-z]+', '-', name.lower())}", "name": name,
                                    "items": [ids[i] for i in idx if i < len(ids)], "created": now})
     lib_file.write_text(json.dumps(lib, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{n} videos, {len(CHANNELS)} canales, {len(COLLECTIONS)} colecciones en {data}")
+    print(f"{n} videos, {len(CHANNELS)} channels, {len(COLLECTIONS)} collections in {data}")
 
 
 if __name__ == "__main__":

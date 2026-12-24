@@ -1,43 +1,46 @@
-// Idiomas de la interfaz (vt/i18n.py): el texto está escrito en español y t() lo busca en el catálogo del idioma
-// de la app, que el servidor entrega antes que este archivo en /i18n.js (window.I18N). Lo que falta, en español.
-//   t("Agregar")                          → "Add"
-//   t("Quedan {n} videos", { n: 3 })      → "3 videos left"
-//   translateDom(raíz)                    los textos y atributos fijos de index.html (y de plantillas fijas)
-const I18N = window.I18N || { lang: "es", strings: {} };
+// Interface languages (vt/i18n.py): texts are written in English and t() looks them up in the catalogue of the app's
+// language, which the server delivers before this file in /i18n.js (window.I18N). What it lacks shows in English.
+//   t("Add")                              → "Agregar"
+//   t("{n} videos left", { n: 3 })        → "Quedan 3 videos"
+//   t("All@@feminine")                    → "Todas" (the context after @@ tells two translations apart; never shown)
+//   translateDom(root)                    the fixed texts and attributes of index.html (and of fixed templates)
+const I18N = window.I18N || { lang: "en", strings: {} };
 document.documentElement.lang = I18N.lang;
+const noContext = (s) => s.replace(/@@[\w ]+$/, "");
 
 function t(text, vars) {
-  let out = I18N.strings[text] || text;
+  let out = I18N.strings[text] || noContext(text);
   if (vars) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   return out;
 }
 
-// el nombre de un idioma en el de la app («inglés», "English", «inglês»)
+// a language's name in the app's ("English", "inglés", "inglês")
 const LANG_NAMES = {
-  es: { en: "inglés", es: "español", pt: "portugués", it: "italiano", ja: "japonés", ko: "coreano" },
+  es: { en: "inglés", es: "español", pt: "portugués", it: "italiano", ja: "japonés", ko: "coreano" },  // language-guard: ok
   en: { en: "English", es: "Spanish", pt: "Portuguese", it: "Italian", ja: "Japanese", ko: "Korean" },
   pt: { en: "inglês", es: "espanhol", pt: "português", it: "italiano", ja: "japonês", ko: "coreano" },
 };
 function langName(code) {
-  return (LANG_NAMES[I18N.lang] || LANG_NAMES.es)[code] || (code ? code.toUpperCase() : t("el original"));
+  return (LANG_NAMES[I18N.lang] || LANG_NAMES.en)[code] || (code ? code.toUpperCase() : t("the original"));
 }
 
-// idioma al que se traduce y dobla (Ajustes › Traducir a; por defecto, el de la app). applyPrefs lo actualiza.
+// language videos are translated and dubbed into (Settings › Translate to; by default, the app's). applyPrefs updates it.
 let TARGET = I18N.lang;
 const targetLang = () => TARGET;
-// formato de fechas y números del idioma de la app
+// date and number format of the app's language
 const LOCALES = { es: "es-419", en: "en-US", pt: "pt-BR" };
 let LOCALE = LOCALES[I18N.lang] || I18N.lang;
 
-/* ------------------------------------------------------------ cambiar de idioma sin recargar
-   Lo que se tradujo al cargar (tablas de textos, nodos armados una vez) se registra con i18nTrack. Al cambiar de
-   idioma: se baja el catálogo nuevo, cada texto ya traducido se reconoce por su original en español (el catálogo
-   viejo al revés) y se pone en el idioma nuevo, en la página y en lo registrado; después la app redibuja sus vistas
-   (los textos con variables salen de nuevo de t()). */
+/* ------------------------------------------------------------ changing the language without reloading
+   What was translated on load (tables of texts, nodes built once) is registered with i18nTrack. When the language
+   changes: the new catalogue is downloaded, each translated text is recognized by its English original (the old
+   catalogue backwards) and written in the new language, in the page and in what is registered; then the app redraws
+   its views (texts with variables come out of t() again). */
 const I18N_TRACKED = [];
 function i18nTrack(x) { I18N_TRACKED.push(x); return x; }
 const I18N_ATTRS_ALL = ["placeholder", "title", "aria-label", "data-tip", "alt", "data-label", "data-short"];
-const I18N_SKIP = "#transcript, #ag-msgs, .vtitle, .vdesc, input, textarea, [contenteditable]";  // contenido, no interfaz
+const I18N_CONTENT = "#transcript, #ag-msgs, .vtitle, .vdesc";  // content, not interface
+const I18N_SKIP = I18N_CONTENT + ", textarea, [contenteditable]";  // what someone is writing (their labels do change)
 
 async function switchLang(lang) {
   if (lang === I18N.lang) return false;
@@ -46,15 +49,41 @@ async function switchLang(lang) {
   const next = JSON.parse(src.slice(src.indexOf("{"), src.lastIndexOf("}") + 1));
   if (next.lang !== lang) return false;
   const oldLang = I18N.lang;
-  const back = new Map(Object.entries(I18N.strings).map(([k, v]) => [v, k]));  // texto en el idioma de antes → original
-  const keys = new Set(Object.keys(next.strings));
+  // text in the previous language → original (in English, only those with a context need it)
+  const back = new Map(Object.entries(I18N.strings).map(([k, v]) => [v, k]));
+  const keys = new Set(Object.keys(oldLang === "en" ? next.strings : I18N.strings));
+  if (oldLang === "en") for (const k of keys) if (noContext(k) !== k && !keys.has(noContext(k))) back.set(noContext(k), k);
+  // the texts with variables («Connect with {name}»), as patterns that take the values out; only those with words of
+  // their own, the longest first
+  const words = (s) => s.replace(/\{\w+\}/g, "").replace(/[^\p{L}]/gu, "").length;
+  const known = oldLang === "en" ? [...keys].map((k) => [k, noContext(k)]) : Object.entries(I18N.strings);
+  const patterns = known.filter(([, s]) => /\{\w+\}/.test(s) && words(s) >= 5).sort((a, b) => words(b[1]) - words(a[1])).map(([k, s]) => {
+    const names = [];
+    const re = s.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? (names.push(x.slice(1, -1)), "(.+?)") : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("");
+    return { k, names, re: new RegExp(`^${re}$`, "su") };
+  });
+  // a language's name («Spanish»): alone on a control it goes capitalized, inside a text as langName writes it
+  const langIn = (s, alone) => {
+    const code = Object.keys(LANG_NAMES[oldLang]).find((c) => LANG_NAMES[oldLang][c].toLowerCase() === s.toLowerCase());
+    const name = code && LANG_NAMES[next.lang][code];
+    return name && alone ? name.charAt(0).toUpperCase() + name.slice(1) : name;
+  };
+  const fill = (s) => {
+    for (const p of patterns) {
+      const m = p.re.exec(s);
+      if (m) return (next.strings[p.k] || noContext(p.k)).replace(/\{(\w+)\}/g, (x, n) => {
+        const v = p.names.includes(n) ? m[p.names.indexOf(n) + 1] : x;
+        return langIn(v) || v;
+      });
+    }
+    return null;
+  };
   const swap = (s) => {
     if (typeof s !== "string" || !s.trim()) return s;
     const lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0], core = s.trim();
-    // (un texto sin traducción se mostraba en español: también es su original)
-    const orig = oldLang === "es" ? core : back.get(core) ?? (keys.has(core) || core in I18N.strings ? core : null);
-    if (orig == null || (oldLang === "es" && !keys.has(orig) && lang !== "es")) return s;
-    return lead + (lang === "es" ? orig : next.strings[orig] || orig) + tail;
+    const orig = back.get(core) ?? (keys.has(core) ? core : null);
+    const text = orig == null ? langIn(core, true) || fill(core) : next.strings[orig] || noContext(orig);
+    return text == null ? s : lead + text + tail;
   };
   const walkDom = (root) => {
     if (!root) return;
@@ -63,7 +92,7 @@ async function switchLang(lang) {
     for (let n = w.nextNode(); n; n = w.nextNode()) { const v = swap(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
     const all = root.nodeType === 1 ? [root, ...root.querySelectorAll("*")] : [...root.querySelectorAll("*")];
     for (const el of all) {
-      if (el.closest(I18N_SKIP)) continue;
+      if (el.closest(I18N_CONTENT)) continue;
       for (const a of I18N_ATTRS_ALL) { const v = el.getAttribute(a); if (v) { const nv = swap(v); if (nv !== v) el.setAttribute(a, nv); } }
     }
   };
@@ -72,6 +101,8 @@ async function switchLang(lang) {
     seen.add(x);
     if (x instanceof Node) { walkDom(x); return; }
     for (const k of Object.keys(x)) {
+      // ["all", "All"], {id: "all"}: the identifier isn't text, even if a text reads the same
+      if (typeof x[k] === "string" && /^[a-z][\w-]*$/.test(x[k]) && (Array.isArray(x) ? k === "0" && x.length > 1 : /^(id|key|value|icon|kind|type)$/.test(k))) continue;
       if (typeof x[k] === "string") x[k] = swap(x[k]);
       else if (typeof x[k] === "object") walkData(x[k], seen);
     }
@@ -87,16 +118,17 @@ async function switchLang(lang) {
 
 const I18N_ATTRS = ["placeholder", "title", "aria-label", "data-tip", "alt", "data-label"];
 function translateDom(root = document.body) {
-  if (I18N.lang === "es" || !root) return;
+  if (!root) return;
+  const own = (s) => (s && (I18N.strings[s] || noContext(s))) || s;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const s = n.nodeValue.trim();
-    if (s && I18N.strings[s]) n.nodeValue = n.nodeValue.replace(s, I18N.strings[s]);
+    if (own(s) !== s) n.nodeValue = n.nodeValue.replace(s, () => own(s));
   }
   root.querySelectorAll("*").forEach((el) => {
     for (const a of I18N_ATTRS) {
-      const v = el.getAttribute(a);
-      if (v && I18N.strings[v.trim()]) el.setAttribute(a, I18N.strings[v.trim()]);
+      const v = el.getAttribute(a)?.trim();
+      if (own(v) !== v) el.setAttribute(a, own(v));
     }
   });
 }

@@ -1,9 +1,9 @@
-"""Videos desde enlaces compartidos (por ahora, Dropbox): se bajan como un archivo importado.
+"""Videos from shared links (for now, Dropbox): downloaded like an imported file.
 
-Quedan en <biblioteca>/library/lk_<huella>.<ext> junto a su audio (.m4a, sin
-recodificar si ya es AAC) y una miniatura (.jpg) sacada del propio video. La
-huella sale del enlace sin sus parámetros de seguimiento, así el mismo enlace
-pegado dos veces es el mismo video.
+They stay at <library>/library/lk_<fingerprint>.<ext> together with their audio (.m4a, without
+re-encoding if it is already AAC) and a thumbnail (.jpg) taken from the video itself. The
+fingerprint comes from the link without its tracking parameters, so the same link
+pasted twice is the same video.
 """
 
 import hashlib
@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import clean, jsonio
+from . import clean, i18n, jsonio
 from .clean import FF_IN
 
 MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3gp", "mpg", "mpeg",
@@ -23,21 +23,25 @@ MEDIA_EXTS = {"mp4", "m4v", "webm", "mkv", "mov", "avi", "ts", "flv", "wmv", "3g
 _DROPBOX = re.compile(r"^(?:www\.|dl\.)?dropbox(?:usercontent)?\.com$", re.I)
 
 
-def parse(url: str) -> dict | None:
-    """Enlace de Dropbox a un archivo → {id, url, direct, name}; None si no lo es.
+class BadLink(ValueError):
+    """The link is no good (it asks for an account, it is something else): retrying doesn't fix it (vt/youtube.py · permanent_error)."""
 
-    Lanza ValueError si es de Dropbox pero no apunta a un video (p. ej. una carpeta)."""
+
+def parse(url: str) -> dict | None:
+    """Dropbox link to a file → {id, url, direct, name}; None if it isn't one.
+
+    Raises ValueError if it is from Dropbox but doesn't point to a video (e.g. a folder)."""
     u = urllib.parse.urlsplit(url.strip())
     if not _DROPBOX.match(u.hostname or ""):
         return None
     q = urllib.parse.parse_qs(u.query)
     parts = [urllib.parse.unquote(p) for p in u.path.split("/") if p]
-    # /scl/fi/<id>/<archivo> · /scl/fo/<id>/<clave>/<archivo> · /s/<id>/<archivo>
+    # /scl/fi/<id>/<file> · /scl/fo/<id>/<key>/<file> · /s/<id>/<file>
     name = parts[-1] if len(parts) >= 3 else ""
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if ext not in MEDIA_EXTS:
-        raise ValueError("El enlace de Dropbox no corresponde a un video. Abre el video y copia su enlace")
-    keep = {k: q[k][0] for k in ("rlkey",) if k in q}  # sin "st", "e" ni "dl": cambian cada vez
+        raise ValueError(i18n.t("The Dropbox link isn't for a video. Open the video and copy its link"))
+    keep = {k: q[k][0] for k in ("rlkey",) if k in q}  # without "st", "e" or "dl": they change every time
     clean = urllib.parse.urlunsplit(("https", "www.dropbox.com", u.path, urllib.parse.urlencode(keep), ""))
     direct = urllib.parse.urlunsplit(("https", "www.dropbox.com", u.path,
                                       urllib.parse.urlencode({**keep, "dl": "1"}), ""))
@@ -55,16 +59,16 @@ def link_id(url: str) -> str | None:
 
 class Links:
     def __init__(self, root: Path):
-        self.root = root  # <biblioteca>/library: los mismos archivos que lo importado del equipo
+        self.root = root  # <library>/library: the same files as what is imported from the computer
 
     def fetch(self, vid: str, url: str, progress=None, audio_only: bool = False) -> dict:
-        """Descarga (si hace falta) y devuelve {title, duration, video, audio, thumb, audio_only}.
+        """Downloads (if needed) and returns {title, duration, video, audio, thumb, audio_only}.
 
-        `progress(etapa, fracción, título, stats)` como en vt/youtube.py. Con audio_only se
-        baja igual el archivo entero (Dropbox no da solo el audio) y se queda únicamente el .m4a."""
+        `progress(stage, fraction, title, stats)` as in vt/youtube.py. With audio_only the
+        whole file is still downloaded (Dropbox doesn't give audio alone) and only the .m4a is kept."""
         p = parse(url)
         if not p or p["id"] != vid:
-            raise ValueError("el enlace no corresponde a este video")
+            raise BadLink(i18n.t("the link doesn't match this video"))
         self.root.mkdir(parents=True, exist_ok=True)
         media, m4a, thumb = self.root / f"{vid}.{p['ext']}", self.root / f"{vid}.m4a", self.root / f"{vid}.jpg"
         meta = self.root / f"{vid}.json"
@@ -78,10 +82,10 @@ class Links:
         if not media.exists():
             self._download(p["direct"], media, lambda f, s=None: progress and progress("video", f, title, s))
         if progress:
-            progress("preparando", 0.0, title)
+            progress("preparing", 0.0, title)
         duration = _duration(media)
         if p["ext"] != "m4a":
-            # pista de audio aparte: copia directa si es AAC; si no, se convierte
+            # separate audio track: direct copy if it is AAC; if not, converted
             r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *FF_IN, "-i", str(media), "-vn", "-c:a", "copy", str(m4a)],
                                capture_output=True)
             if r.returncode != 0 or not m4a.exists() or m4a.stat().st_size == 0:
@@ -90,17 +94,17 @@ class Links:
         if not thumb.exists():
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(min(10.0, duration * 0.1)), *FF_IN, "-i", str(media),
                             "-frames:v", "1", "-vf", "scale='min(640,iw)':-2", "-q:v", "4", str(thumb)], check=False)
-        has_video = thumb.exists()  # un .mp3 o .wav no da miniatura: es solo audio
+        has_video = thumb.exists()  # an .mp3 or .wav gives no thumbnail: it is audio only
         data = {"id": vid, "title": title, "duration": duration, "source_url": p["url"],
                 "video": f"/media/lib/{media.name}" if has_video else "", "audio": f"/media/lib/{m4a.name}",
                 "thumb": f"/media/lib/{thumb.name}" if has_video else ""}
         if audio_only or not has_video:
             if media != m4a:
-                media.unlink(missing_ok=True)  # solo audio: el video completo no se guarda
+                media.unlink(missing_ok=True)  # audio only: the full video isn't kept
             data.update(video="", audio_only=True)
         jsonio.write_atomic(meta, json.dumps(data, ensure_ascii=False))
         if progress:
-            progress("listo", 1.0, title)
+            progress("done", 1.0, title)
         return data
 
     @staticmethod
@@ -110,7 +114,7 @@ class Links:
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 if "text/html" in (r.headers.get("Content-Type") or ""):
-                    raise ValueError("Dropbox no entregó el archivo: revisa que el enlace sea público")
+                    raise BadLink(i18n.t("Dropbox didn't deliver the file: check that the link is public"))
                 total = int(r.headers.get("Content-Length") or 0)
                 done, t0, last = 0, time.time(), 0.0
                 with tmp.open("wb") as f:
@@ -125,11 +129,11 @@ class Links:
                                      {"speed": speed, "eta": (total - done) / speed if total and speed else None,
                                       "done": done, "total": total})
             if total and done < total:
-                raise ConnectionError("la descarga se cortó")
+                raise ConnectionError(i18n.t("the download was cut off"))
             tmp.replace(out)
             progress(1.0)
         finally:
-            tmp.unlink(missing_ok=True)  # cortada: no queda el archivo a medias
+            tmp.unlink(missing_ok=True)  # cut off: no half-written file is left
 
 
 def _duration(path: Path) -> float:

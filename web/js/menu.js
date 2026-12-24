@@ -1,10 +1,10 @@
 "use strict";
-// Menús propios (sin los nativos del navegador): el contextual (web/js/contextmenu.js)
-// y las listas desplegables. Usa el() e icon() de web/js/ui.js.
+// Custom menus (without the browser's native ones): the context menu (web/js/contextmenu.js)
+// and the dropdown lists. Uses el() and icon() from web/js/ui.js.
 //
 // openMenu(items, at, opts)
-//   items: [{ label, icon, badge, kbd, onClick, danger, disabled, check, sub: [...] }, "sep", { head: "texto" }]
-//   at:    { x, y } (junto al mouse) o un DOMRect (debajo de ese elemento)
+//   items: [{ label, icon, badge, kbd, onClick, danger, disabled, check, sub: [...] }, "sep", { head: "text" }]
+//   at:    { x, y } (next to the mouse) or a DOMRect (below that element)
 
 let menuOpen = null;
 
@@ -40,33 +40,33 @@ function buildMenu(items, depth = 0) {
       b.addEventListener("click", open);
     } else {
       b.addEventListener("mouseenter", () => { for (const m of document.querySelectorAll(`.menu.d${depth + 1}`)) m.remove(); });
-      // la acción corre después de que termine este clic: si abre otro panel, el mismo clic no lo cierra
+      // the action runs after this click ends: if it opens another panel, the same click doesn't close it
       b.addEventListener("click", (e) => { e.stopPropagation(); closeMenu(); setTimeout(() => it.onClick?.(), 0); });
     }
     box.append(b);
   }
-  // sin separadores sobrantes al final
+  // no leftover separators at the end
   while (box.lastChild?.classList.contains("menu-sep")) box.lastChild.remove();
   box.classList.add("d" + depth);
   return box;
 }
 
-// lo ubica dentro de la ventana: si no cabe abajo/derecha, se abre hacia arriba/izquierda
+// places it inside the window: if it doesn't fit below/right, it opens upward/leftward
 function place(m, at, side = false, opts = {}) {
   const vw = innerWidth, vh = innerHeight, pad = 8;
-  // el tamaño real, sin la escala de la animación de entrada (con ella el menú parecía más chico y
-  // el submenú quedaba encimado sobre el menú)
+  // the real size, without the entrance animation's scale (with it the menu seemed smaller and
+  // the submenu ended up overlapping the menu)
   const r = { width: m.offsetWidth, height: m.offsetHeight };
   let x, y;
   if (at instanceof DOMRect) {
     if (side) {
-      // al lado del menú entero (no de la opción, que está adentro): con aire, sin encimarse
+      // next to the whole menu (not the option, which is inside it): with some air, without overlapping
       const box = opts.parent ? opts.parent.getBoundingClientRect() : at;
       x = box.right + 6; y = at.top - 6;
       if (x + r.width > vw - pad) x = Math.max(pad, box.left - r.width - 6);
     }
     else {
-      // debajo si cabe (o hay lugar razonable, con scroll); si no, arriba
+      // below if it fits (or there is reasonable room, with scroll); if not, above
       const below = vh - at.bottom - 6 - pad, above = at.top - 6 - pad;
       x = at.left;
       if (r.height <= below || below >= Math.min(260, above)) { m.style.maxHeight = `${below}px`; y = at.bottom + 6; }
@@ -92,7 +92,7 @@ function openMenu(items, at, opts = {}) {
   const m = buildMenu(items);
   if (!m.childElementCount) return null;
   if (opts.anchorWidth) m.dataset.width = "anchor";
-  // dentro de un diálogo abierto (capa superior), el menú va en él para quedar encima
+  // inside an open dialog (top layer), the menu goes in it to stay on top
   (document.querySelector("dialog[open]") || document.body).append(m);
   place(m, at);
   menuOpen = { el: m, onClose: opts.onClose };
@@ -105,7 +105,7 @@ function openMenu(items, at, opts = {}) {
 document.addEventListener("pointerdown", (e) => { if (menuOpen && !e.target.closest(".menu")) closeMenu(); }, true);
 addEventListener("blur", closeMenu);
 addEventListener("resize", closeMenu);
-// se cierra cuando la persona desplaza la página (no con desplazamientos automáticos, como la transcripción que sigue al video)
+// closes when the person scrolls the page (not on automatic scrolls, like the transcript following the video)
 for (const ev of ["wheel", "touchmove"]) {
   document.addEventListener(ev, (e) => { if (menuOpen && !e.target.closest?.(".menu")) closeMenu(); }, { capture: true, passive: true });
 }
@@ -123,10 +123,10 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "ArrowLeft" && menus.length > 1) { e.preventDefault(); cur.remove(); menus[menus.length - 2].querySelector(".hl")?.focus(); }
 });
 
-/* ------------------------------------------------------------ lista desplegable */
-// Reemplaza la vista de un <select> (que sigue guardando el valor) por un botón y un
-// menú propio. decorate(option) → elemento opcional (distintivo, ícono) para cada opción;
-// data-hint de una opción: un dato corto a la derecha; o._hint(), uno armado (p. ej. la calidad de un modelo con su color).
+/* ------------------------------------------------------------ dropdown list */
+// Replaces the view of a <select> (which still holds the value) with a button and a
+// custom menu. decorate(option) → optional element (badge, icon) for each option;
+// an option's data-hint: a short fact on the right; or o._hint(), a built one (e.g. a model's quality with its color).
 function dropdown(select, decorate = null) {
   if (select._dd) {
     if (decorate) select._dd.decorate = decorate;
@@ -170,7 +170,7 @@ function dropdown(select, decorate = null) {
   return select._dd;
 }
 
-// toda lista .select que aparezca en la página usa el menú propio; data-deco elige sus distintivos
+// every .select list that appears on the page uses the custom menu; data-deco picks its badges
 const DD_DECO = {};
 function enhanceSelects() {
   for (const s of document.querySelectorAll("select.select:not(.native)")) if (s.parentNode) dropdown(s);

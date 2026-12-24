@@ -1,54 +1,54 @@
 "use strict";
-// Bibliotecas (vt/vaults.py): varias bibliotecas, cada una en su carpeta, con sus videos,
-// colecciones, glosario, personas guardadas, tema y modo de importar.
-//   · selector en el encabezado (cambiar, crear)
-//   · Ajustes → Bibliotecas (editar, ubicación, quitar o eliminar)
-//   · «Mover a…» en la selección de videos
-// Usa lo global de app.js y library.js (state, send, lib, toast, confirmDlg…).
+// Libraries (vt/vaults.py): several libraries, each in its folder, with its videos,
+// collections, glossary, saved people, theme and import mode.
+//   · selector in the header (switch, create)
+//   · Settings → Libraries (edit, location, remove or delete)
+//   · “Move to…” in the video selection
+// Uses the globals of app.js and library.js (state, send, lib, toast, confirmDlg…).
 
 const vaults = { list: [], current: null, dlg: { mode: "new", id: null, folder: "", color: "", icon: "library" } };
-// (los colores, los íconos, el patrón y la insignia de cada biblioteca están en web/js/vaultlook.js)
-const VAULT_NAMES = [t("Documentales"), t("Para aprender"), t("Risas"), t("Música en vivo"), t("Charlas"), t("Tecnología"), t("Viajes"),
-  t("Cocina"), t("Historia"), t("Podcasts"), t("Pendientes"), t("Favoritos"), t("Clásicos"), t("Entrevistas"), t("Ciencia"), t("Deportes"),
-  t("Videojuegos"), t("Tutoriales"), t("Noticias"), t("Para la noche")];
-i18nTrack(VAULT_NAMES);  // al cambiar de idioma, sus textos también cambian (i18n.js)
-const currentVault = () => vaults.list.find((v) => v.id === vaults.current) || vaults.list[0] || { name: t("Principal"), id: "principal" };
+// (the colors, icons, pattern and badge of each library are in web/js/vaultlook.js)
+const VAULT_NAMES = [t("Documentaries"), t("To learn"), t("Laughs"), t("Live music"), t("Talks"), t("Technology"), t("Travel"),
+  t("Cooking"), t("History"), t("Podcasts"), t("To watch"), t("Favorites"), t("Classics"), t("Interviews"), t("Science"), t("Sports"),
+  t("Video games"), t("Tutorials"), t("News"), t("For the night")];
+i18nTrack(VAULT_NAMES);  // when the language changes, its texts change too (i18n.js)
+const currentVault = () => vaults.list.find((v) => v.id === vaults.current) || vaults.list[0] || { name: t("Main"), id: "principal" };
 const vaultById = (id) => vaults.list.find((v) => v.id === id);
-// «3 videos · 2 en el equipo»
+// "3 videos · 2 on this computer"
 function vaultCounts(v) {
   const n = v.count ?? 0;
-  return (n === 1 ? t("1 video") : t("{n} videos", { n })) + (v.downloaded != null ? ` · ${t("{n} en el equipo", { n: v.downloaded })}` : "");
+  return (n === 1 ? t("1 video") : t("{n} videos", { n })) + (v.downloaded != null ? ` · ${t("{n} on this computer", { n: v.downloaded })}` : "");
 }
-// distintivo de cada biblioteca en las listas desplegables (web/js/menu.js)
+// badge of each library in the dropdown lists (web/js/menu.js)
 DD_DECO.vault = (o) => (o.value === "all" ? icon("library") : vaultById(o.value) ? vaultBadge(vaultById(o.value)) : null);
 
 function vaultsUpdate(m) {
   const changed = vaults.current && vaults.current !== m.current;
-  // se eliminó la biblioteca abierta: su video (archivos ya en la papelera) se cierra
+  // the open library was deleted: its video (files already in the trash) is closed
   if (changed && state.videoId && !m.items.some((v) => v.id === vaults.current) && typeof closeVideo === "function") closeVideo();
   vaults.list = m.items;
   vaults.current = m.current;
-  if (changed) {  // otra biblioteca: la vista empieza desde arriba
+  if (changed) {  // another library: the view starts from the top
     lib.sel = "home";
     lib.picked.clear();
     lib.meta = {};
-    lib.qlib = null;  // la Cola vuelve a mostrar la biblioteca abierta
+    lib.qlib = null;  // the Queue shows the open library again
     if (typeof closeSearch === "function") closeSearch();
   }
   renderVaultBtn();
   renderVaultPop();
-  if (typeof syncAccent === "function") syncAccent();  // Ajustes → Apariencia
-  if (typeof applyCan === "function") applyCan();  // los permisos son por biblioteca
-  if (typeof renderQueuePanel === "function") {  // la cola muestra lo de la biblioteca abierta
+  if (typeof syncAccent === "function") syncAccent();  // Settings → Appearance
+  if (typeof applyCan === "function") applyCan();  // permissions are per library
+  if (typeof renderQueuePanel === "function") {  // the queue shows what belongs to the open library
     for (const n of ["#qnav", "#qhead", "#qlist"]) $(n).dataset.sig = "";
     renderQueuePanel();
   }
   if (typeof renderPrefs === "function" && prefsSections.length) renderPrefs();
   if ($("#vault-screen").open) renderVaultScreen();
-  if (typeof maybeWelcome === "function") maybeWelcome();  // la primera vez (en la app de escritorio, con la biblioteca)
+  if (typeof maybeWelcome === "function") maybeWelcome();  // the first time (in the desktop app, with the library)
 }
 
-/* ------------------------------------------------------------ selector del encabezado */
+/* ------------------------------------------------------------ header selector */
 function renderSideVault() {
   const v = currentVault();
   const box = $("#side-vault");
@@ -57,19 +57,19 @@ function renderSideVault() {
     vaultBadge(v, "lg"),
     el("div", { class: "sv-info" }, el("strong", { text: v.name }),
       el("small", { text: vaultCounts(v) })),
-    el("button", { type: "button", class: "ic sm owner-only", title: t("Editar la biblioteca"), "aria-label": t("Editar la biblioteca"),
+    el("button", { type: "button", class: "ic sm owner-only", title: t("Edit the library"), "aria-label": t("Edit the library"),
       on: { click: () => editVault(v.id) } }, icon("pencil")));
 }
-// editar una biblioteca: el diálogo se abre ahí mismo (sin cambiar de biblioteca ni de pantalla)
+// edit a library: the dialog opens right there (without switching library or screen)
 function editVault(id) {
   if (vaultById(id)) openVaultDlg("edit", id);
 }
 
-// otro patrón para el banner de una biblioteca: se ve al instante y se guarda en el servidor
+// another pattern for a library's banner: it shows instantly and is saved on the server
 function reshuffleVault(id) {
   if (vaultById(id)) send({ type: "vault_update", id, pattern: newPattern() });
 }
-// nombre, color, ícono o patrón: se ven en todos lados al instante (encabezado, menú, tarjetas, acento)
+// name, color, icon or pattern: they show everywhere instantly (header, menu, cards, accent)
 OPTIMISTIC.vault_update = (m) => {
   const v = vaultById(m.id);
   if (!v) return;
@@ -88,7 +88,7 @@ function renderVaultBtn() {
   const v = currentVault();
   const b = $("#vault-btn");
   b.replaceChildren(vaultBadge(v), el("span", { class: "btn-text", text: v.name }), icon("chevron", "chev"));
-  b.title = t("Biblioteca: {name}", { name: v.name });
+  b.title = t("Library: {name}", { name: v.name });
 }
 function renderVaultPop() {
   const ul = $("#vault-list");
@@ -99,11 +99,11 @@ function renderVaultPop() {
       vaultBadge(v),
       el("span", { class: "vname", text: v.name }),
       el("span", { class: "vcount", text: String(v.count) })),
-    el("button", { type: "button", class: "ic sm vedit owner-only", title: t("Editar «{name}»", { name: v.name }), "aria-label": t("Editar «{name}»", { name: v.name }),
+    el("button", { type: "button", class: "ic sm vedit owner-only", title: t("Edit “{name}”", { name: v.name }), "aria-label": t("Edit “{name}”", { name: v.name }),
       on: { click: (e) => { e.stopPropagation(); closeVaultPop(); editVault(v.id); } } }, icon("pencil")))));
 }
 function openVault(id) {
-  // otra biblioteca: se entra por su inicio
+  // another library: you enter through its home
   if (id !== vaults.current) send({ type: "vault_open", id });
   lib.sel = "home";
   if (currentView() !== "library") setView("library");
@@ -119,14 +119,14 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".vault-wrap")
 $("#vault-new").addEventListener("click", () => { closeVaultPop(); openVaultDlg("new"); });
 $("#vault-manage").addEventListener("click", openVaultScreen);
 
-/* ------------------------------------------------------------ crear / editar */
+/* ------------------------------------------------------------ create / edit */
 function openVaultDlg(mode, id = null) {
   const v = id ? vaultById(id) : null;
   vaults.dlg = { mode, id, folder: "", color: v?.color || VAULT_COLORS[vaults.list.length % VAULT_COLORS.length],
     icon: v?.icon || "library", pattern: v ? v.pattern || "" : newPattern() };
-  $("#vault-dlg-title").textContent = mode === "new" ? t("Nueva biblioteca") : t("Editar «{name}»", { name: v.name });
+  $("#vault-dlg-title").textContent = mode === "new" ? t("New library") : t("Edit “{name}”", { name: v.name });
   $("#vault-name").value = v ? v.name : "";
-  $("#vault-go").textContent = mode === "new" ? t("Crear") : t("Guardar");
+  $("#vault-go").textContent = mode === "new" ? t("Create") : t("Save");
   $("#vault-where").hidden = mode !== "new";
   $("#vault-path").hidden = mode === "new";
   $("#vault-path").textContent = v ? v.path : "";
@@ -140,7 +140,7 @@ function openVaultDlg(mode, id = null) {
 }
 function renderVaultLook() {
   const d = vaults.dlg;
-  // vista previa: el banner con el color elegido, su ícono y su nombre
+  // preview: the banner with the chosen color, its icon and its name
   const pv = { id: d.id || "new", color: d.color, icon: d.icon, pattern: d.pattern };
   $("#vault-preview").replaceChildren(vaultAscii(pv, 90, 14, "fill"), vaultBadge(pv, "xl"),
     el("strong", { text: $("#vault-name").value.trim() || $("#vault-name").placeholder.split(",")[0] }));
@@ -172,7 +172,7 @@ $("#vault-name").addEventListener("input", () => {
   $("#vault-preview strong").textContent = $("#vault-name").value.trim() || $("#vault-name").placeholder.split(",")[0];
 });
 $("#vault-reshuffle").addEventListener("click", () => { vaults.dlg.pattern = newPattern(); renderVaultLook(); });
-// todo al azar: nombre (si es nueva), color, ícono y banner
+// all at random: name (if new), color, icon and banner
 $("#vault-random").addEventListener("click", () => {
   const d = vaults.dlg;
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -195,7 +195,7 @@ $("#vault-form").addEventListener("submit", (e) => {
   if (d.where === "folder" && !folder) { e.preventDefault(); send({ type: "vault_pick_folder", for: "new" }); return; }
   if (d.mode === "new") {
     send({ type: "vault_create", name, folder, color: d.color, icon: d.icon, pattern: d.pattern });
-    closeVaultScreen();  // creada, se entra a ella (desde Bibliotecas también)
+    closeVaultScreen();  // once created, you enter it (from Libraries too)
     if (currentView() !== "prefs") setView("library");
   } else {
     send({ type: "vault_update", id: d.id, name, color: d.color, icon: d.icon, pattern: d.pattern });
@@ -203,80 +203,80 @@ $("#vault-form").addEventListener("submit", (e) => {
   dlg.close("ok");
 });
 
-// carpeta elegida en el cuadro de Windows (lo abre el servidor, que corre en este equipo)
+// folder chosen in the Windows dialog (opened by the server, which runs on this computer)
 function vaultFolder(m) {
   if (!m.path) return;
   if (m.for === "open") return send({ type: "vault_open_folder", folder: m.path });
   $("#vault-folder").value = m.path;
 }
 
-/* ------------------------------------------------------------ Ajustes → Bibliotecas */
+/* ------------------------------------------------------------ Settings → Libraries */
 const VAULTS_BLOCK = el("div", { class: "pref vaults-pref", id: "pref-vaults" },
-  el("span", { class: "pref-label", text: t("Tus bibliotecas") }), el("div", { class: "pref-ctl" }));
-i18nTrack(VAULTS_BLOCK);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+  el("span", { class: "pref-label", text: t("Your libraries") }), el("div", { class: "pref-ctl" }));
+i18nTrack(VAULTS_BLOCK);  // when the language changes, its texts change too (i18n.js)
 function renderVaultsPref() {
   const ctl = VAULTS_BLOCK.querySelector(".pref-ctl");
   ctl.replaceChildren(el("div", { class: "vcards" }, ...vaults.list.map((v) => vaultCard(v, "pref")), newVaultCard()),
-    el("div", { class: "acts" }, btn(t("Abrir carpeta"), { icon: "folder", size: "sm", title: t("Abre una biblioteca existente (de un disco externo u otro equipo)"),
+    el("div", { class: "acts" }, btn(t("Open folder"), { icon: "folder", size: "sm", title: t("Opens an existing library (from an external drive or another computer)"),
       onClick: () => send({ type: "vault_pick_folder", for: "open" }) })));
 }
 
-// cuántos videos tiene: la abierta, lo que hay ahora (la lista de bibliotecas se actualiza menos seguido)
+// how many videos it has: for the open one, what there is now (the library list is updated less often)
 const vaultCount = (v) => (v.id === vaults.current && typeof lib !== "undefined" && lib.loaded ? Object.keys(lib.videos).length : (v.count || 0));
-// menú de una biblioteca (botón «Más» y clic derecho)
+// menu of a library (“More” button and right click)
 function vaultMenu(v, at) {
   const isCur = v.id === vaults.current;
   const owner = !document.body.classList.contains("guest");
   const count = vaultCount(v);
   openMenu([
       { head: v.name },
-      !isCur && { label: t("Abrir"), icon: "arrow", onClick: () => { closeVaultScreen(); openVault(v.id); } },
-      owner && { label: t("Editar…"), icon: "pencil", onClick: () => editVault(v.id) },  // encima de Bibliotecas: al cerrar, se vuelve ahí
+      !isCur && { label: t("Open"), icon: "arrow", onClick: () => { closeVaultScreen(); openVault(v.id); } },
+      owner && { label: t("Edit…"), icon: "pencil", onClick: () => editVault(v.id) },  // on top of Libraries: on closing, you go back there
       "sep",
-      owner && !v.main && { label: t("Quitar de la lista"), icon: "x", onClick: async () => {
-        if (await confirmDlg(t("¿Quitar «{name}» de la lista?", { name: v.name }),
-          t("Sus videos y archivos se conservan en su carpeta. Puedes volver a abrirla con «Abrir carpeta»."), t("Quitar"))) {
+      owner && !v.main && { label: t("Remove from list"), icon: "x", onClick: async () => {
+        if (await confirmDlg(t("Remove “{name}” from the list?", { name: v.name }),
+          t("Its videos and files stay in its folder. You can open it again with “Open folder”."), t("Remove"))) {
           send({ type: "vault_remove", id: v.id, delete_files: false });
         }
       } },
-      owner && count > 0 && { label: t("Vaciar…"), icon: "trash", danger: true, onClick: async () => {
-        if (await confirmDlg(t("¿Vaciar «{name}»?", { name: v.name }),
-          count === 1 ? t("Su video, con traducciones, voces, descargas y colecciones, se moverá a la papelera. Puedes restaurarlo durante 30 días.")
-            : t("Sus {n} videos, con traducciones, voces, descargas y colecciones, se moverán a la papelera. Puedes restaurarlos durante 30 días.", { n: count }),
-          t("Vaciar"), v.name)) {
+      owner && count > 0 && { label: t("Empty…"), icon: "trash", danger: true, onClick: async () => {
+        if (await confirmDlg(t("Empty “{name}”?", { name: v.name }),
+          count === 1 ? t("Its video, with translations, voices, downloads and collections, will move to the trash. You can restore it for 30 days.")
+            : t("Its {n} videos, with translations, voices, downloads and collections, will move to the trash. You can restore them for 30 days.", { n: count }),
+          t("Empty"), v.name)) {
           send({ type: "lib_clear", vault: v.id });
         }
       } },
-      owner && !v.main && { label: t("Eliminar"), icon: "trash", danger: true, onClick: async () => {
-        if (await confirmDlg(t("¿Eliminar «{name}»?", { name: v.name }),
-          t("La biblioteca, con sus {n} videos y todos sus archivos, se moverá a la papelera. Puedes restaurarla durante 30 días.", { n: v.count }),
-          t("Eliminar"), v.name)) {
+      owner && !v.main && { label: t("Delete"), icon: "trash", danger: true, onClick: async () => {
+        if (await confirmDlg(t("Delete “{name}”?", { name: v.name }),
+          t("The library, with its {n} videos and all its files, will move to the trash. You can restore it for 30 days.", { n: v.count }),
+          t("Delete"), v.name)) {
           send({ type: "vault_remove", id: v.id, delete_files: true });
         }
       } },
     ], at);
 }
 
-// tarjeta de biblioteca: banner con su color · ícono · nombre · cifras · acciones (Ajustes › Bibliotecas)
-// mode "pref": con su carpeta y botones · "pick": toda la tarjeta la abre
+// library card: banner with its color · icon · name · figures · actions (Settings › Libraries)
+// mode "pref": with its folder and buttons · "pick": the whole card opens it
 function vaultCard(v, mode) {
   const isCur = v.id === vaults.current;
   const owner = !document.body.classList.contains("guest");
   const counts = vaultCounts(v);
   const menu = (at) => vaultMenu(v, at);
   const card = el("article", { class: `vcard ${mode}` + (isCur ? " on" : ""), "data-vault": v.id },
-    el("div", { class: "vcard-top" }, vaultAscii(v, 160, 14, "fill"), vaultBadge(v, "lg"),  // su escena de caracteres, como en la pantalla de Bibliotecas
-      isCur ? el("span", { class: "chip vcur", text: t("Abierta") }) : null),
+    el("div", { class: "vcard-top" }, vaultAscii(v, 160, 14, "fill"), vaultBadge(v, "lg"),  // its character scene, as on the Libraries screen
+      isCur ? el("span", { class: "chip vcur", text: t("Open@@state") }) : null),
     el("div", { class: "vcard-body" },
-      el("div", { class: "vcard-name" }, el("strong", { text: v.name }), v.access && v.access.mode !== "privada"
-        ? el("span", { class: "chip", text: v.access.mode === "publica" ? t("Pública") : t("Con contraseña") }) : null),
+      el("div", { class: "vcard-name" }, el("strong", { text: v.name }), v.access && v.access.mode !== "private"
+        ? el("span", { class: "chip", text: v.access.mode === "public" ? t("Public") : t("Password-protected") }) : null),
       el("small", { text: counts }),
       mode === "pref" ? el("code", { class: "vpath", text: v.path, title: v.path }) : null),
     el("div", { class: "vcard-acts" },
-      mode === "pref" && !isCur ? btn(t("Abrir"), { size: "sm", icon: "arrow", onClick: () => openVault(v.id) }) : null,
-      mode === "pref" && owner ? btn(t("Editar"), { size: "sm", icon: "pencil", variant: "ghost", onClick: () => editVault(v.id) }) : null,
+      mode === "pref" && !isCur ? btn(t("Open"), { size: "sm", icon: "arrow", onClick: () => openVault(v.id) }) : null,
+      mode === "pref" && owner ? btn(t("Edit"), { size: "sm", icon: "pencil", variant: "ghost", onClick: () => editVault(v.id) }) : null,
       el("span", { class: "grow" }),
-      btn(t("Más"), { size: "sm", icon: "dots", variant: "ghost", cls: "icon", title: t("Más opciones"), onClick: (e) => { e.stopPropagation(); menu(e.currentTarget.getBoundingClientRect()); } })));
+      btn(t("More"), { size: "sm", icon: "dots", variant: "ghost", cls: "icon", title: t("More options"), onClick: (e) => { e.stopPropagation(); menu(e.currentTarget.getBoundingClientRect()); } })));
   if (mode === "pick") {
     card.tabIndex = 0;
     card.addEventListener("click", () => { closeVaultScreen(); openVault(v.id); });
@@ -287,20 +287,20 @@ function vaultCard(v, mode) {
 }
 function newVaultCard() {
   return el("button", { type: "button", class: "vcard new owner-only", on: { click: () => openVaultDlg("new") } },
-    el("span", { class: "vnew-ic" }, icon("plus")), el("strong", { text: t("Nueva biblioteca") }),
-    el("small", { text: t("Con su propio color, ícono y carpeta") }));
+    el("span", { class: "vnew-ic" }, icon("plus")), el("strong", { text: t("New library") }),
+    el("small", { text: t("With its own color, icon and folder") }));
 }
 
-/* ------------------------------------------------------------ pantalla de bibliotecas */
-// la abierta destacada, con una escena de caracteres en su color, y las demás al lado en tarjetas compactas con
-// su patrón asomando en la esquina derecha (elegido 2026-11-14)
+/* ------------------------------------------------------------ libraries screen */
+// the open one featured, with a character scene in its color, and the others beside it in compact cards with
+// their pattern peeking out in the right corner (chosen 2026-11-14)
 
-// (el campo de caracteres de cada biblioteca, vaultAscii, está en web/js/vaultlook.js)
+// (the character field of each library, vaultAscii, is in web/js/vaultlook.js)
 function vaultStats(v) {
   const n = vaultCount(v);
   const parts = [n === 1 ? t("1 video") : t("{n} videos", { n })];
-  if (v.downloaded != null) parts.push(t("{n} en el equipo", { n: v.downloaded }));
-  if (v.access && v.access.mode !== "privada") parts.push(v.access.mode === "publica" ? t("Pública") : t("Con contraseña"));
+  if (v.downloaded != null) parts.push(t("{n} on this computer", { n: v.downloaded }));
+  if (v.access && v.access.mode !== "private") parts.push(v.access.mode === "public" ? t("Public") : t("Password-protected"));
   return parts.join(" · ");
 }
 function vaultPickable(node, v) {
@@ -311,10 +311,10 @@ function vaultPickable(node, v) {
   return node;
 }
 function moreBtn(v) {
-  return btn(t("Más"), { size: "sm", icon: "dots", variant: "ghost", cls: "icon vmore", title: t("Más opciones"),
+  return btn(t("More"), { size: "sm", icon: "dots", variant: "ghost", cls: "icon vmore", title: t("More options"),
     onClick: (e) => { e.stopPropagation(); vaultMenu(v, e.currentTarget.getBoundingClientRect()); } });
 }
-// la abierta: grande, con su escena de fondo
+// the open one: big, with its background scene
 function vaultHero(v) {
   return vaultPickable(el("article", { class: "vhero", "data-vault": v.id },
     vaultAscii(v, 150, 34, "fill"),
@@ -322,7 +322,7 @@ function vaultHero(v) {
     el("div", { class: "vhero-info" }, vaultBadge(v, "xl"),
       el("div", { class: "vhero-text" }, el("strong", { text: v.name }), el("small", { text: vaultStats(v) })))), v);
 }
-// las demás: compactas, con el patrón solo en la esquina derecha
+// the others: compact, with the pattern only in the right corner
 function vaultMini(v) {
   return vaultPickable(el("article", { class: "vmini", "data-vault": v.id },
     vaultAscii(v, 40, 9, "corner"),
@@ -332,7 +332,7 @@ function vaultMini(v) {
 }
 function newVaultMini() {
   return el("button", { type: "button", class: "vmini new owner-only", on: { click: () => openVaultDlg("new") } },
-    el("span", { class: "vnew-ic" }, icon("plus")), el("strong", { text: t("Nueva biblioteca") }));
+    el("span", { class: "vnew-ic" }, icon("plus")), el("strong", { text: t("New library") }));
 }
 function renderVaultScreen() {
   const cur = currentVault();
@@ -349,11 +349,11 @@ function renderVaultViews() {
   if ($("#vault-screen").open) renderVaultScreen();
   if (currentView() === "prefs" && typeof renderPrefs === "function") renderPrefs();
 }
-$("#vault-screen-manage").addEventListener("click", () => { closeVaultScreen(); openPrefs("bibliotecas"); });
+$("#vault-screen-manage").addEventListener("click", () => { closeVaultScreen(); openPrefs("libraries"); });
 $("#vault-screen-folder").addEventListener("click", () => send({ type: "vault_pick_folder", for: "open" }));
 
-/* ------------------------------------------------------------ mover videos */
-// botón con menú de las demás bibliotecas (en la selección del estante)
+/* ------------------------------------------------------------ moving videos */
+// button with a menu of the other libraries (in the shelf selection)
 function moveMenu(ids, after) {
   const others = vaults.list.filter((v) => v.id !== vaults.current);
   if (!others.length) return null;
@@ -363,15 +363,15 @@ function moveMenu(ids, after) {
       send({ type: "vault_move", videos: ids(), to: v.id });
       after?.();
     } } }, vaultBadge(v), el("span", { class: "vname", text: v.name }))))));
-  const b = btn(t("Mover a…"), { icon: "folder", onClick: (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; } });
+  const b = btn(t("Move to…"), { icon: "folder", onClick: (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; } });
   return el("div", { class: "menu-wrap owner-only" }, b, pop);
 }
 document.addEventListener("click", (e) => {
   for (const p of document.querySelectorAll(".move-pop")) if (!p.parentElement.contains(e.target)) p.hidden = true;
 });
 
-/* ------------------------------------------------------------ videos de otras bibliotecas */
-// la cola es una sola: para mostrar los de otra biblioteca se piden su título y miniatura
+/* ------------------------------------------------------------ videos from other libraries */
+// there is a single queue: to show those of another library their title and thumbnail are requested
 lib.meta = {};
 const metaAsked = new Set();
 let metaTimer = null;
@@ -389,7 +389,7 @@ function libMeta(m) {
   if (typeof renderQueuePanel === "function") renderQueuePanel();
   if (currentView() === "queue") { $("#qlist").dataset.sig = ""; renderQueueScreen(); }
 }
-// abrir un video de otra biblioteca: primero se cambia a esa biblioteca
+// open a video from another library: first switch to that library
 function playAcross(id, vaultId) {
   if (!vaultId || vaultId === vaults.current) return playItem(id);
   lib.openAfterSwitch = id;

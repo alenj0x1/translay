@@ -1,10 +1,10 @@
 //! Translay's local server (`run.py`) in a hidden process, owned by the window:
 //! - It runs inside a Windows job object that kills the whole tree (voice worker, ffmpeg, yt-dlp…) when the
 //!   app quits or crashes.
-//! - Its output feeds the loading screen ("Preparando large-v3-turbo…", model downloads) and `logs/server.log`.
-//! - When it prints "Listo: http://…" the window opens that page, with IPC allowed only for that exact origin
+//! - Its output feeds the loading screen ("Preparing large-v3-turbo…", model downloads) and `logs/server.log`.
+//! - When it prints "Ready: http://…" the window opens that page, with IPC allowed only for that exact origin
 //!   (on the first launch, once the first-run wizard is finished: `hold` / `release`).
-//! - "Reiniciar ahora" (Ajustes › Rendimiento) restarts the server from inside: the new process stays in
+//! - "Restart now" (Settings › Performance) restarts the server from inside: the new process stays in
 //!   the job and inherits the output pipe, so the output only ends when every server process is gone.
 
 use crate::runtime::{Paths, Settings};
@@ -96,7 +96,7 @@ fn free_port() -> Result<u16, String> {
         .find_map(|port| std::net::TcpListener::bind(("127.0.0.1", port)).ok())
         .and_then(|l| l.local_addr().ok())
         .map(|a| a.port())
-        .ok_or_else(|| "No hay un puerto libre para el servidor.".to_string())
+        .ok_or_else(|| crate::text::t("There is no free port for the server."))
 }
 
 pub fn setup_url() -> tauri::Url {
@@ -136,8 +136,8 @@ impl Server {
     pub fn start(&self, app: &AppHandle, paths: &Paths, settings: &Settings) -> Result<(), String> {
         self.stop();
         let generation = self.generation.load(Ordering::SeqCst);
-        let data = settings.data_dir.clone().ok_or("Elige dónde guardar tu biblioteca.")?;
-        std::fs::create_dir_all(&data).map_err(|e| format!("No se pudo crear la carpeta de datos: {e}"))?;
+        let data = settings.data_dir.clone().ok_or_else(|| crate::text::t("Choose where to keep your library."))?;
+        std::fs::create_dir_all(&data).map_err(|e| crate::text::tv("Couldn't create the data folder: {e}", &[("e", &e)]))?;
         std::fs::create_dir_all(paths.logs()).map_err(|e| e.to_string())?;
         let port = free_port()?;
         self.port.store(port, Ordering::SeqCst);
@@ -153,7 +153,7 @@ impl Server {
             .env("TRANSLAY_LOG_DIR", paths.logs())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = cmd.spawn().map_err(|e| format!("No se pudo iniciar el servidor de Translay: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| crate::text::tv("Couldn't start the Translay server: {e}", &[("e", &e)]))?;
         let job = job::Job::new();
         if let (Some(job), Some(pid)) = (&job, child.id()) {
             job.assign(pid);
@@ -200,7 +200,7 @@ impl Server {
                 tail.remove(0);
             }
         }
-        if let Some(url) = line.strip_prefix("Listo: ") {
+        if let Some(url) = line.strip_prefix("Ready: ") {
             let url = url.trim().to_string();
             // the window (and its IPC permissions) only ever goes to this server, on loopback and the port we chose;
             // and only from stdout, where the server prints it (stderr carries tracebacks and other programs' output)

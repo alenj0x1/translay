@@ -1,4 +1,4 @@
-"""Texto en pantalla (vt/textkind.py, vt/screentext.py): qué se traduce y cómo se sigue en el tiempo."""
+"""On-screen text (vt/textkind.py, vt/screentext.py): what gets translated and how it is followed over time."""
 
 import sys
 from pathlib import Path
@@ -64,7 +64,7 @@ def test_kind(text, expected):
 
 
 def test_settle_code_block():
-    # en un bloque de código, `data` o `else` sueltos también son código; el comentario se respeta
+    # in a code block, a lone `data` or `else` is also code; the comment is respected
     assert settle(["comment", "code", "text", "code"]) == ["comment", "code", "code", "code"]
     assert settle(["text", "text", "code"]) == ["text", "text", "code"]
 
@@ -72,8 +72,8 @@ def test_settle_code_block():
 def test_regions_8_connected():
     m = np.zeros((6, 10), bool)
     m[1, 1:3] = True
-    m[2, 3] = True       # diagonal: misma región
-    m[4, 6:9] = True     # otra región
+    m[2, 3] = True       # diagonal: same region
+    m[4, 6:9] = True     # another region
     r = sorted((x0, y0, x1, y1) for x0, y0, x1, y1, *_ in regions(m))
     assert r == [(1, 1, 4, 3), (6, 4, 9, 5)]
 
@@ -109,7 +109,7 @@ def test_tracker_keeps_text_seen_twice_and_drops_flicker():
 
 
 def test_registry_is_extensible(monkeypatch):
-    # un tipo nuevo es una función registrada: se reconoce, tiene su etiqueta y decide si se traduce
+    # a new type is a registered function: it is recognized, has its label and decides whether it gets translated
     monkeypatch.setattr(textkind, "KINDS", dict(textkind.KINDS))
     textkind.register("hashtag", "Etiqueta", order=5)(lambda t: t.startswith("#") and " " not in t)
     assert kind("#python") == "hashtag"
@@ -134,21 +134,21 @@ def test_comment_parts(text, parts):
 
 
 def test_gold_does_not_regress():
-    """La referencia etiquetada con videos reales (tools/lab/screentext_gold.json): un cambio en las reglas no
-    puede bajar el acierto ni traducir más código, comandos o interfaz que la última línea base aceptada."""
+    """The labeled reference with real videos (tools/lab/screentext_gold.json): a change in the rules can't
+    lower the accuracy or translate more code, commands or interface than the last accepted baseline."""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools" / "lab"))
     import screentext_eval as ev
 
     r = ev.evaluate(ev.load())
-    # lo que ve la persona: traducir de más (tapa código o interfaz) y de menos (texto que queda en inglés);
-    # en proporción, porque la referencia crece con cada video
+    # what the person sees: translating too much (covers code or interface) and too little (text left in English);
+    # as a proportion, because the reference grows with each video
     assert r["translated_wrongly"] / r["lines"] <= 0.04
     assert r["not_translated"] / r["lines"] <= 0.015
-    assert r["accuracy"] >= 0.94  # el tipo exacto (código, comando, interfaz…), para los elementos del video
+    assert r["accuracy"] >= 0.94  # the exact type (code, command, interface…), for the video's elements
 
 
 def test_typing_text_is_one_element():
-    """Tipografía cinética: «Rea» → «Real-World» → «Real-World Examples» es un solo elemento con el texto final."""
+    """Kinetic typography: «Rea» → «Real-World» → «Real-World Examples» is a single element with the final text."""
     tk = screentext.Tracker(step=0.5)
     base = {"kind": "text", "conf": 0.99, "lines": 1, "align": "left", "bg": "#000000", "fg": "#ffffff"}
     tk.update(1.0, [dict(base, box=(0.2, 0.5, 0.05, 0.06), text="Rea")])
@@ -161,13 +161,13 @@ def test_typing_text_is_one_element():
 
 
 @pytest.mark.parametrize("text,ctx,expected", [
-    ("Documents", {"h": 0.021, "conf": 0.99, "small": 12}, "ui"),            # barra lateral de un navegador
-    ("SPECIAL OFFER", {"h": 0.0289, "conf": 0.98, "small": 2}, "text"),      # letra chica en una animación
-    ("SPECIAL OFFER", {"h": 0.0289, "conf": 0.98, "small": 12}, "ui"),       # la misma letra en una pantalla
-    ("^GHelp ^X Exit", {"h": 0.04, "conf": 0.98}, "ui"),                     # atajos de nano
-    ("TAB Q W E R T Y U I O P", {"h": 0.05, "conf": 0.95}, "ui"),            # teclado dibujado
-    ("3. Why It Wo", {"h": 0.1, "conf": 0.98}, "text"),                      # título que aparece
-    ("Optious", {"h": 0.44, "conf": 0.98}, "text"),                          # logo, no la tecla Option
+    ("Documents", {"h": 0.021, "conf": 0.99, "small": 12}, "ui"),            # a browser's sidebar
+    ("SPECIAL OFFER", {"h": 0.0289, "conf": 0.98, "small": 2}, "text"),      # small print in an animation
+    ("SPECIAL OFFER", {"h": 0.0289, "conf": 0.98, "small": 12}, "ui"),       # the same letter on a screen
+    ("^GHelp ^X Exit", {"h": 0.04, "conf": 0.98}, "ui"),                     # nano shortcuts
+    ("TAB Q W E R T Y U I O P", {"h": 0.05, "conf": 0.95}, "ui"),            # drawn keyboard
+    ("3. Why It Wo", {"h": 0.1, "conf": 0.98}, "text"),                      # title that appears
+    ("Optious", {"h": 0.44, "conf": 0.98}, "text"),                          # logo, not the Option key
 ])
 def test_kind_with_context(text, ctx, expected):
     assert kind(text, ctx) == expected

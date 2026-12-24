@@ -32,7 +32,7 @@ The interface is HTML, CSS and JavaScript with no framework or build step. The s
     - dubaudio.js audio to the server, audio processed ahead, when to play, sync between videos, the dubbed voice and the language picker
     - comments.js per-sentence comments, confirm and prompt dialogs, closing the video and the timeline with what is processed
     - prefs.js Settings: home with its blocks, each page with its options (`setPref`, `applyPrefs`, `openPrefs`)
-    - player.js player controls, subtitles (button, C key, right click) and «Copiar para un agente»
+    - player.js player controls, subtitles (button, C key, right click) and "Copy for an agent"
     - people.js the people of each video (name and voice) and the library's glossary
     - importlinks.js several links at once and .csv lists
     - ytsession.js the YouTube session for downloads (account, browser cookies or a file)
@@ -41,8 +41,8 @@ The interface is HTML, CSS and JavaScript with no framework or build step. The s
     - star.js the agent as a character (the star)
     - library.js library, collections, selection, queue and exports; `setView`
     - vaults.js libraries: selector, create, edit, move
-    - home.js library home, the «Agregar» (Add) button, accent color and cinema-style player
-    - access.js sign-in, guest view, Ajustes → Acceso y API (Settings → Access and API)
+    - home.js library home, the "Add" button, accent color and cinema-style player
+    - access.js sign-in, guest view, Settings → Access and API
     - route.js the current view in the address hash
     - contextmenu.js context menu depending on where you click
     - capture.js screen recording: zone from detected boxes, parts kept in IndexedDB and resumable upload
@@ -68,13 +68,13 @@ The scripts are loaded in that order at the end of `index.html` and share global
 
 </Steps>
 
-Typography is Plus Jakarta Sans for the interface, with sizes from 12 to 28 px defined in the tokens, and JetBrains Mono (`--mono`) for code, commands and technical data such as the agent's model and timing. Both are served by Translay itself (`web/fonts`, SIL Open Font License), so they work offline. The logo (`web/js/brand.js`) is a voice wave, the bars of a voice speaking, in the accent color and centered on the text's height, next to «translay» in the interface font. The home scenes (`web/js/scenes.js`) are density functions: each character cell gets an intensity from 0 to 1 and is drawn with the matching character of ` .·:-=+*#%@`; adding a scene is adding one function. The scenes are also the stops of a journey (`JOURNEY`): **Recorrido** stays about 40 seconds on each one while the next rises from below like water, and the documentation's home page moves the same journey with the scroll (`journeyAt`). They are drawn in a worker (`web/js/scene-worker.js`, OffscreenCanvas), outside the interface's thread: each character is copied from an atlas drawn once per color and opacity level, and only the cells that changed are redrawn. What changes once per frame (where each fish, jellyfish, spider or icon is) is computed once, not for every cell, and each object is skipped far from it. Cells grow on large screens (at most ~9,000), it runs at up to 8 frames per second and never above 15 % of one core: if a frame took long, the next one waits (`node tools/scene_bench.js` measures it; on an i5-12400 a full-HD frame takes 11–36 ms, so 4–8 frames per second). It stops when the window is hidden and, by default, while a video plays and while another window is in front (Settings › Apariencia › Fondo, **Pausar al reproducir un video** and **Pausar con la ventana en segundo plano**).
+Typography is Plus Jakarta Sans for the interface, with sizes from 12 to 28 px defined in the tokens, and JetBrains Mono (`--mono`) for code, commands and technical data such as the agent's model and timing. Both are served by Translay itself (`web/fonts`, SIL Open Font License), so they work offline. The logo (`web/js/brand.js`) is a voice wave, the bars of a voice speaking, in the accent color and centered on the text's height, next to "translay" in the interface font. The home scenes (`web/js/scenes.js`) are density functions: each character cell gets an intensity from 0 to 1 and is drawn with the matching character of ` .·:-=+*#%@`; adding a scene is adding one function. The scenes are also the stops of a journey (`JOURNEY`): **Journey** stays about 40 seconds on each one while the next rises from below like water, and the documentation's home page moves the same journey with the scroll (`journeyAt`). They are drawn in a worker (`web/js/scene-worker.js`, OffscreenCanvas), outside the interface's thread: each character is copied from an atlas drawn once per color and opacity level, and only the cells that changed are redrawn. What changes once per frame (where each fish, jellyfish, spider or icon is) is computed once, not for every cell, and each object is skipped far from it. Cells grow on large screens (at most ~9,000), it runs at up to 8 frames per second and never above 15 % of one core: if a frame took long, the next one waits (`node tools/scene_bench.js` measures it; on an i5-12400 a full-HD frame takes 11–36 ms, so 4–8 frames per second). It stops when the window is hidden and, by default, while a video plays and while another window is in front (Settings › Appearance › Background, **Pause when playing a video** and **Pause when the window is in the background**).
 
 ### Light and graphite mode
 
-`tokens.css` has two blocks of colors: `[data-theme="light"]` (also `:root`) and `[data-theme="dark"]`, the dark "graphite" one. The `theme_mode` preference (`sistema`, `claro`, `oscuro`: system, light, dark) decides which one applies; with `sistema`, `theme.js` follows `prefers-color-scheme` and switches live if the system changes.
+`tokens.css` has two blocks of colors: `[data-theme="light"]` (also `:root`) and `[data-theme="dark"]`, the dark "graphite" one. The `theme_mode` preference (`system`, `light`, `dark`) decides which one applies; with `system`, `theme.js` follows `prefers-color-scheme` and switches live if the system changes.
 
-So that there is no light flash when loading in dark mode, a script in the `<head>` applies the last block used, which `applyTheme` saves in `localStorage` (`vt-theme-block`). Then the preference that arrives from the server takes over. With "Color de cada biblioteca" (Color of each library, `accent_lib`), `home.js` replaces the accent color with that of the open library.
+So that there is no light flash when loading in dark mode, a script in the `<head>` applies the last block used, which `applyTheme` saves in `localStorage` (`vt-theme-block`). Then the preference that arrives from the server takes over. With "Color of each library" (`accent_lib`), `home.js` replaces the accent color with that of the open library.
 
 ### Dark mode rules
 
@@ -82,17 +82,13 @@ So that there is no light flash when loading in dark mode, a script in the `<hea
 
 ### The agent as a character
 
-`star.js` draws the agent: a star with rounded points that each person builds in Settings › Agente › Avatar (shape, eyes, mouth, cheeks, accessory, and **Al azar**, Random) and is saved as JSON in the `agent_avatar` preference. `STAR_PARTS` lists the options of each part: adding one is an entry there and its drawing. It takes the agent's color (`agent_color`) or, if none, the accent color. The parts are chosen in a carousel (`carousel` in `ui.js`, `components/carousel.css`): a strip of equal items with arrows that move one page.
+`star.js` draws the agent: a star with rounded points that each person builds in Settings › Agent › Avatar (shape, eyes, mouth, cheeks, accessory, and **Random**) and is saved as JSON in the `agent_avatar` preference. `STAR_PARTS` lists the options of each part: adding one is an entry there and its drawing. It takes the agent's color (`agent_color`) or, if none, the accent color. The parts are chosen in a carousel (`carousel` in `ui.js`, `components/carousel.css`): a strip of equal items with arrows that move one page.
 
 The star has states (`components/star.css`): it sleeps while the model is off, wakes up while it turns on, thinks (`think`) and talks (`talk`) while it answers, and jumps with two hearts when touched. In an empty chat it appears large in the center with what it can do below; with the first question it flies to its place in the answer, and it peeks out again when you return to the top of the conversation (`agentui.js`, `agentview.js`).
 
 ### Language of the interface
 
 Every text is looked up with `t()` in `i18n.js` and the app's language doesn't need a reload: the server delivers the catalog before the scripts (`/i18n.js`), `translateDom` translates the fixed texts of `index.html`, and option lists that were built with `t()` (like `STAR_PARTS`) are registered with `i18nTrack` to be rebuilt. How the catalogs work and how to add a language: [Languages](../languages/#language-of-the-interface).
-
-### The «Agregar» button
-
-The header's split button (`#import-split`) has a main part whose action changes: `addAction()` in `home.js` picks the most used one (`link`, `files`, `capture` or `multi`) from a count kept in `localStorage` (`translay.add-uses`), only once it has at least 3 uses; with a tie it stays `link`, and `capture` only counts where the browser can record the screen. With the `add_button` preference set to `agregar` it is always `link`. The ▾ part always opens the full panel (`#import-pop`).
 
 ## JS components
 
@@ -119,9 +115,9 @@ Neither the context menu nor the dropdown lists are the browser's.
 
 - **`openMenu(items, at, opts)`** (`menu.js`): `items` is a list of `{label, icon, badge, kbd, onClick, danger, disabled, check, sub}`, `"sep"` or `{head}`. `at` is a `{x, y}` point (next to the mouse) or a `DOMRect` (below that element, or above if it doesn't fit). You navigate with the arrow keys and it closes with Escape, with a click outside, when the window is resized, or when the person scrolls the page (not with automatic scrolling, such as the transcript following the video). Inside an open dialog, the menu is added to the dialog so it stays on top.
 - **`dropdown(select)`**: replaces the look of a `<select>` (which keeps storing the value) with a button and a custom menu. Every `select.select` that appears on the page is converted automatically.
-- **Context menu** (`contextmenu.js`): `menuFor` picks the menu according to where the right click happened: video card, "Siguientes" (Up next), queue job, collection (sidebar, row or banner), transcript sentence, the video or empty space. On text fields, links, dialogs or with selected text, the browser's menu stays.
+- **Context menu** (`contextmenu.js`): `menuFor` picks the menu according to where the right click happened: video card, "Next", queue job, collection (sidebar, row or banner), transcript sentence, the video or empty space. On text fields, links, dialogs or with selected text, the browser's menu stays.
 
-"Copiar" (Copy) uses the modern clipboard only on secure connections; from another computer over `http://` it uses a fallback with `execCommand("copy")`.
+"Copy" uses the modern clipboard only on secure connections; from another computer over `http://` it uses a fallback with `execCommand("copy")`.
 
 ## Routes in the hash
 
@@ -132,14 +128,14 @@ Neither the context menu nor the dropdown lists are the browser's.
 | `#/` | Library home |
 | `#/c/<collection>` | A collection, playlist, channel or category |
 | `#/video/<id>` | The player with that video |
-| `#/cola` | The Cola (Queue) screen |
-| `#/preferencias/<section>` | A Ajustes (Settings) page |
+| `#/queue` | The Queue screen |
+| `#/settings/<section>` | A Settings page |
 
 The first time the library arrives, `routeRestore` applies the requested hash. After that, every view change calls `syncRoute`, which adds a history entry. The library goes in the page path, not in the hash: `/b/<library>` opens that library.
 
 ## Dot fields
 
-`patterns.js` paints a solid, muted color with an even grid of dots in a lighter tone of the same color (one of 7 palettes, always with a color; a library uses its own color), as a CSS background: the dots measure the same in any box, they don't stretch with it. It replaced the Bauhaus shapes (circles, triangles and squares). Each collection has its own, derived from its name with a seeded generator (FNV-1a): the same name always gives the same pattern. "Otro patrón" (Another pattern) changes the seed and saves it in the browser (`vt-pattern:<collection>`); a library banner stores its seed in `vault.json` (`pattern`). Libraries have their own pattern as a still field of characters by density, in the style of the home scenes: the open library's large, the others' small in the corner of their card; «Otro patrón» and «Al azar» in the create and edit dialog change it. YouTube categories have their own icon and channels use their real avatar and banner (`/chan/…`).
+`patterns.js` paints a solid, muted color with an even grid of dots in a lighter tone of the same color (one of 7 palettes, always with a color; a library uses its own color), as a CSS background: the dots measure the same in any box, they don't stretch with it. It replaced the Bauhaus shapes (circles, triangles and squares). Each collection has its own, derived from its name with a seeded generator (FNV-1a): the same name always gives the same pattern. "Another pattern" changes the seed and saves it in the browser (`vt-pattern:<collection>`); a library banner stores its seed in `vault.json` (`pattern`). Libraries have their own pattern as a still field of characters by density, in the style of the home scenes: the open library's large, the others' small in the corner of their card; "Another pattern" and "Random" in the create and edit dialog change it. YouTube categories have their own icon and channels use their real avatar and banner (`/chan/…`).
 
 ## Communication with the server
 
@@ -195,20 +191,20 @@ Permissions are checked on the server (`Session._allowed`): `OWNER_ONLY` lists w
 
 ## Add a preference
 
-Settings have a single source: `SCHEMA` in `vt/prefs.py`. The Ajustes screen and the [reference](../../reference/preferences/) are built from it.
+Settings have a single source: `SCHEMA` in `vt/prefs.py`. The Settings screen and the [reference](../../reference/preferences/) are built from it.
 
 <Steps>
 
 1. Add an entry to `SCHEMA`. For example, a preference for subtitle size:
 
    ```python
-   {"key": "sub_size", "section": "audio", "label": "Tamaño de los subtítulos", "type": "choice",
-    "default": "normal", "options": [["chico", "Chico"], ["normal", "Normal"], ["grande", "Grande"]]},
+   {"key": "sub_size", "section": "audio", "label": "Subtitle size", "type": "choice",
+    "default": "normal", "options": [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]},
    ```
 
    `section` is one of the keys of `SECTIONS`; `type` is `bool` (a switch) or `choice` (buttons with the `options`, each one `[value, text]`).
 
-2. Add its group and description to `DETAILS`: `"sub_size": ("Subtítulos", "Qué tan grandes se ven sobre el video.")`. Options in the same group are shown together on their page.
+2. Add its group and description to `DETAILS`: `"sub_size": ("Subtitles", "How large they look over the video.")`. Options in the same group are shown together on their page.
 
 3. If it must be stored per library and not globally, add the key to `VAULT_PREFS` in `vt/vaults.py`: it is saved in the open library's `vault.json`.
 

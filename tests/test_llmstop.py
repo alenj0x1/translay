@@ -1,5 +1,5 @@
-"""Detener una respuesta del agente: corta al instante aunque el modelo todavía no haya escrito nada
-(mientras lee el video no sale ningún trozo; antes el botón no hacía nada hasta la primera palabra)."""
+"""Stopping an agent answer: it cuts off instantly even if the model hasn't written anything yet
+(while it reads the video no chunk comes out; before, the button did nothing until the first word)."""
 
 import http.server
 import json
@@ -14,7 +14,7 @@ def _server(delay: float):
     class H(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
-            time.sleep(delay)  # «leyendo»: nada sale todavía
+            time.sleep(delay)  # "reading": nothing comes out yet
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -59,7 +59,7 @@ def test_answer_without_stop_is_complete():
         s.shutdown()
 
 
-# ------------------------------------------------------------------ descripción corta bajo el título
+# ------------------------------------------------------------------ short description under the title
 def test_description_is_clean_and_short():
     from vt import agent
 
@@ -83,10 +83,10 @@ def test_description_prompt_samples_long_videos():
     import re
 
     tail = [int(n) for n in re.findall(r"frase número (\d+)", body.split("[…]")[1])]
-    assert tail and max(tail) > 2500  # también lee el final del video, no solo el inicio
+    assert tail and max(tail) > 2500  # it also reads the end of the video, not just the start
 
 
-# ------------------------------------------------------------------ Uso del equipo: descanso entre tandas
+# ------------------------------------------------------------------ Computer usage: rest between batches
 def test_background_work_rests_in_proportion():
     import queue
     from types import SimpleNamespace
@@ -103,13 +103,13 @@ def test_background_work_rests_in_proportion():
             return {"text": "ok"}
     t0 = time.perf_counter()
     assert svc._paced(Srv()).chat([])["text"] == "ok"
-    assert 0.35 < time.perf_counter() - t0 < 0.6  # trabajó 0,2 s y descansó otro tanto
+    assert 0.35 < time.perf_counter() - t0 < 0.6  # worked 0.2 s and rested as long
     svc.prefs.values["agent_usage"] = 100
     t0 = time.perf_counter()
     svc._paced(Srv()).chat([])
-    assert time.perf_counter() - t0 < 0.3  # al 100 % no descansa
+    assert time.perf_counter() - t0 < 0.3  # at 100% it doesn't rest
     svc.prefs.values["agent_usage"] = 25
     svc._q.put("pregunta")
     t0 = time.perf_counter()
     svc._paced(Srv()).chat([])
-    assert time.perf_counter() - t0 < 0.35  # con una pregunta esperando, no descansa
+    assert time.perf_counter() - t0 < 0.35  # with a question waiting, it doesn't rest

@@ -1,18 +1,19 @@
-"""Lab: ¿en qué se va el tiempo de la revisión de traducciones (vt/fit.py › Fitter._revise) y qué la acelera sin
-cambiar lo que responde?
+"""Lab: where does the translation revision's time go (vt/fit.py › Fitter._revise) and what speeds it up without
+changing what it answers?
 
-Arma los pedidos de verdad de un video ya procesado (los mismos que haría la app: título, nombres, contexto, borrador)
-y los corre con llama-server en tandas, como AgentService.complete pero SIN el descanso de «Uso del equipo»: ese
-descanso se calcula aparte (al 50 % dura lo mismo que el trabajo) para separar lo que cuesta de lo que se espera.
-Cada variante cambia solo las opciones del servidor o el tamaño de la tanda. Anota segundos por frase, cuánto se va en
-leer (hasta la primera palabra) y en escribir, la VRAM y cuántas respuestas salen iguales a las de la variante base.
+Builds the real requests of an already processed video (the same ones the app would make: title, names, context,
+draft) and runs them with llama-server in batches, like AgentService.complete but WITHOUT the «Computer usage» rest:
+that rest is computed separately (at 50 % it lasts the same as the work) to separate what it costs from what is waited.
+Each variant changes only the server options or the batch size. It records seconds per sentence, how much goes into
+reading (up to the first word) and into writing, the VRAM and how many answers come out identical to the base
+variant's.
 
-    python tools/lab/revise_speed.py --data <carpeta de datos> --video yt_XXXX --variants base ngram swa --n 56
+    python tools/lab/revise_speed.py --data <data folder> --video yt_XXXX --variants base ngram swa --n 56
 
-Mirar el reloj de la tarjeta (nvidia-smi --query-gpu=clocks.gr) en cada corrida: sin --clock depende de lo que elija
-el driver, y otro programa que lo sostenga hace parecer rápida la misma variante.
+Watch the card's clock (nvidia-smi --query-gpu=clocks.gr) on each run: without --clock it depends on what the driver
+chooses, and another program holding it makes the same variant look fast.
 
-Necesita la GPU (con el candado, si hay otros trabajos) y TRANSLAY_LLAMA_SERVER.
+Needs the GPU (with the lock, if there are other jobs) and TRANSLAY_LLAMA_SERVER.
 """
 
 import argparse
@@ -30,10 +31,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 SIMPLE = ["--spec-type", "ngram-simple", "--spec-ngram-simple-min-hits", "1"]
-# nombre → (opciones de llama-server, pedidos a la vez)
+# name → (llama-server options, requests at a time)
 VARIANTS = {
     "base": ([], 8),
-    "base2": ([], 8),  # la misma, al final: cuánto cambian solas las respuestas y los tiempos
+    "base2": ([], 8),  # the same one, at the end: how much the answers and times change on their own
     "one": ([], 1),
     "s16": ([], 16),
     "ub1024": (["-ub", "1024"], 8),
@@ -46,7 +47,7 @@ VARIANTS = {
 
 
 def prompts_of(data: Path, vid: str) -> list[list[dict]]:
-    """Los pedidos de Fitter._revise para el video, con los borradores del traductor (sin tocar la carpeta)."""
+    """The Fitter._revise requests for the video, with the translator's drafts (without touching the folder)."""
     from vt import fit
 
     tr = json.loads((data / "transcripts" / f"{vid}.json").read_text(encoding="utf-8"))
@@ -57,8 +58,8 @@ def prompts_of(data: Path, vid: str) -> list[list[dict]]:
         s.pop("fit", None)
     f = fit.Fitter.__new__(fit.Fitter)
     vault = SimpleNamespace(root=data)
-    # lo que hace falta para la lista de nombres (vt/names.py), leído aquí: abrir la carpeta con Vaults vacía su papelera
-    # vieja, crea carpetas y aparta archivos dañados, y esto solo mira
+    # what the list of names needs (vt/names.py), read here: opening the folder with Vaults empties its old trash,
+    # creates folders and sets damaged files aside, and this only looks
     try:
         vault.glossary = SimpleNamespace(entries=json.loads((data / "glossary.json").read_text(encoding="utf-8")))
     except (OSError, ValueError):
@@ -78,7 +79,7 @@ def vram() -> int:
     return int(o.stdout.split()[0])
 
 
-def run(name: str, prompts, exe: Path, ctx: int) -> dict:  # con --clock, el reloj sostenido (vt/gpuclock.py)
+def run(name: str, prompts, exe: Path, ctx: int) -> dict:  # with --clock, the clock held (vt/gpuclock.py)
     from vt import agent, llm
     from vt.agentsvc import wave_size
 
@@ -121,11 +122,11 @@ def main():
     ap.add_argument("--skip", type=int, default=0)
     ap.add_argument("--ctx", type=int, default=8192)
     ap.add_argument("--out", default=str(ROOT / "data" / "labs" / "revise_speed" / "out.json"))
-    ap.add_argument("--clock", action="store_true", help="con el reloj de la tarjeta sostenido (vt/gpuclock.py)")
+    ap.add_argument("--clock", action="store_true", help="with the card's clock held (vt/gpuclock.py)")
     a = ap.parse_args()
     from vt import gpuclock
     prompts = prompts_of(Path(a.data), a.video)[a.skip:a.skip + a.n]
-    print(f"{len(prompts)} pedidos, {sum(len(p[0]['content']) for p in prompts) // max(1, len(prompts))} letras cada uno", flush=True)
+    print(f"{len(prompts)} requests, {sum(len(p[0]['content']) for p in prompts) // max(1, len(prompts))} characters each", flush=True)
     exe = Path(os.environ["TRANSLAY_LLAMA_SERVER"])
     res, base = [], None
     for v in a.variants:

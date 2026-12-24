@@ -1,7 +1,7 @@
-"""Lo que se dice en vivo, su traducción y la cola de voz de la pestaña: el idioma detectado,
-la traducción en vivo, rehacer lo traducido con otro glosario y doblar primero lo que se va a escuchar.
+"""What's said live, its translation and the tab's voice queue: the detected language,
+live translation, redoing what was translated with another glossary and dubbing first what will be heard.
 
-Parte de Session (vt/session.py): sus métodos usan el estado de la sesión (self)."""
+Part of Session (vt/session.py): its methods use the session's state (self)."""
 
 import asyncio
 from functools import partial
@@ -13,30 +13,30 @@ from . import diag
 
 class DubMixin:
     async def _detected(self, tr: Transcript, ev: Detected):
-        """Idioma detectado al reconocer en vivo: se guarda, decide el modo y avisa."""
-        print(f"[vivo] {tr.data['id']}: idioma detectado {ev.lang} ({ev.prob:.2f})", flush=True)
-        tr.set_detected(ev.lang, self._own_lang(), live=True, prob=ev.prob)  # si la cola ya lo había detectado, queda el suyo
+        """Language detected while recognizing live: it's saved, decides the mode and notifies."""
+        print(f"[live] {tr.data['id']}: detected language {ev.lang} ({ev.prob:.2f})", flush=True)
+        tr.set_detected(ev.lang, self._own_lang(), live=True, prob=ev.prob)  # if the queue detected it first, keep that
         if self.tr is tr:
             self.st.language = tr.lang
-        if self.processor and not tr.ephemeral:  # los subtítulos en vivo no están en la biblioteca
+        if self.processor and not tr.ephemeral:  # live subtitles aren't in the library
             self.processor.lang_changed(tr.data["id"], tr)
-        if tr.translates:  # prepara el traductor de ese idioma y traduce lo que quede pendiente
+        if tr.translates:  # prepares that language's translator and translates whatever is left pending
             if self._backfill:
                 self._backfill.cancel()
             self._backfill = asyncio.create_task(self._translate_stale(tr))
 
     def _own_lang(self) -> str | None:
-        """Idioma propio (Ajustes): lo que se habla en él solo se transcribe."""
+        """Own language (Settings): what's spoken in it is only transcribed."""
         return self.prefs.own_lang if self.prefs else None
 
     async def _live_translation(self, src: str) -> str:
-        """Traduce la frase abierta para el subtítulo en vivo (solo si cambió)."""
+        """Translates the open sentence for the live subtitle (only if it changed)."""
         if not src:
             self._live_src = self._live_es = ""
         elif self.tr is not None and self.tr.transcribe_only:
             self._live_src = self._live_es = src
         elif self.tr is not None and not self.translator.ready(self.tr.lang):
-            self._live_src = self._live_es = ""  # traductor descargándose: nunca en el hilo de la GPU
+            self._live_src = self._live_es = ""  # translator downloading: never on the GPU thread
         elif src != self._live_src:
             loop = asyncio.get_running_loop()
             self._live_es = await loop.run_in_executor(
@@ -46,33 +46,34 @@ class DubMixin:
         return self._live_es
 
     async def _translate_stale(self, tr: Transcript):
-        """Traduce frases guardadas sin traducción (o con otro modelo), por lotes."""
+        """Translates saved sentences without a translation (or with another model), in batches."""
         name = self.translator.name_for(tr.lang)
         if name == "none" or tr.transcribe_only:
             return
         loop = asyncio.get_running_loop()
         try:
-            await loop.run_in_executor(None, self.translator.prepare, tr.lang)  # fuera del hilo de la GPU
-        except Exception as e:  # sin conexión, por ejemplo: se avisa (la cola lo reintenta al procesar)
-            print(f"[traductor] {tr.lang}: {e}", flush=True)
+            await loop.run_in_executor(None, self.translator.prepare, tr.lang)  # off the GPU thread
+        except Exception as e:  # no connection, for example: it's reported (the queue retries when processing)
+            print(f"[translator] {tr.lang}: {e}", flush=True)
             await self.ws.send_json({"type": "yt_error", "error": i18n.t(
-                "No se pudo preparar el traductor de {language}. Revisa la conexión. Se reintentará al procesar el video.",
+                "Couldn’t set up the {language} translator. Check your connection. It will retry when the video is "
+                "processed.",
                 language=langs.name(tr.lang, langs.ui()))})
             return
         tx = partial(self.translator.translate_many, glossary=self._gl(tr), src=tr.lang)
         while self.tr is tr and (todo := tr.stale(name)[:16]):
             target = tr.target
             outs = await loop.run_in_executor(self.gpu, self.res.run, ("mt",), tx, [s["text"] for s in todo])
-            # las que corregiste mientras se traducía el lote quedan como las dejaste
+            # the ones you corrected while the batch was being translated stay as you left them
             done = [(s, es) for s, es in zip(todo, outs) if tr.set_translation(s["id"], es, name, target)]
-            await asyncio.to_thread(tr.save)  # el fsync, fuera del bucle (vt/jsonio.py)
+            await asyncio.to_thread(tr.save)  # the fsync, off the loop (vt/jsonio.py)
             await self.ws.send_json({"type": "translations",
                                      "items": [{"id": s["id"], "translation": es}
                                                for s, es in done]})
 
-    # ---------------------------------------------------------------- doblaje
+    # ---------------------------------------------------------------- dubbing
     def _queue_dub(self, prio: int, tr: Transcript, seg: dict, orig_db: float | None):
-        """prio 0: frase en vivo (modo intérprete, va primero); 1: por delante / guardada."""
+        """prio 0: live sentence (interpreter mode, goes first); 1: ahead / saved."""
         if not self.dubber or not seg.get("translation") or tr.transcribe_only:
             return
         old = self.dub_pending.get(seg["id"])
@@ -80,7 +81,7 @@ class DubMixin:
         self.dub_event.set()
 
     def _next_dub(self):
-        """La frase pendiente que antes se va a escuchar."""
+        """The pending sentence that will be heard soonest."""
         best, best_key = None, None
         for sid, (prio, tr, _) in self.dub_pending.items():
             seg = next((x for x in tr.segments if x["id"] == sid), None)
@@ -97,7 +98,7 @@ class DubMixin:
         return prio, tr, best, orig_db
 
     def _finish_voices(self):
-        """Se cerró la pestaña con una frase corregida a mano que aún suena con la voz anterior: la termina la cola."""
+        """Tab closed with a hand-corrected sentence still playing in the previous voice: the queue finishes it."""
         tr = self.tr
         if tr is None or tr.ephemeral or not self.dubber or not self.processor or tr.transcribe_only:
             return
@@ -137,12 +138,12 @@ class DubMixin:
             try:
                 info = await loop.run_in_executor(self.tts_exec, self.res.run, ("tts",), self.dubber.synthesize, tr, seg,
                                                   seg.get("orig_db"))
-            except Exception:  # una frase fallida no detiene el doblaje
-                diag.exception("sesion.voz")
+            except Exception:  # a failed sentence doesn't stop the dubbing
+                diag.exception("session.voice")
                 continue
             if not info:
                 continue
-            seg["dub"] = info  # con el texto que dijo: si la corregiste mientras tanto, sigue pendiente
+            seg["dub"] = info  # with the text it said: if you corrected it in the meantime, it stays pending
             tr.save()
             await self.ws.send_json({"type": "dub", "id": seg_id, "speaker": seg.get("speaker"),
                                      "url": self._vault_of(tr.data["id"]).url("/audio/" + info["file"])

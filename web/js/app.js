@@ -10,69 +10,69 @@ const state = {
   ready: false,
   videoId: null,
   videoName: "",
-  segments: [],        // [{id,start,end,text,translation}] ordenadas por inicio
-  covered: [],         // [[a,b]] rangos ya procesados
+  segments: [],        // [{id,start,end,text,translation}] sorted by start
+  covered: [],         // [[a,b]] ranges already processed
   live: { committed: "", tentative: "" },
-  lastSeg: null,       // última frase recibida en vivo
+  lastSeg: null,       // last sentence received live
   lastSegAt: 0,
   sending: false,
   audio: null,         // {ctx, node, orig, dub}
   userScrollAt: 0,
-  dubMode: true,       // escuchar en español (voz doblada) u original
-  lang: "en",          // idioma en que se habla el video abierto ("" mientras se detecta)
-  translates: true,    // se traduce y dobla; si no, solo se transcribe (en su idioma, sin voz)
-  ahead: false,        // audio del archivo procesado por delante de la reproducción
-  downloads: {},       // descargas de YouTube en curso: id → {title, stage, pct}
-  comments: {},        // id de frase → [{id, text, created, updated}]
-  people: { names: {}, voices: {}, refs: {} },  // «Personas»: nombre, voz elegida y voz de referencia
-  editing: null,       // comentario en edición: {seg, id (null = nuevo), draft}
+  dubMode: true,       // listen in Spanish (dubbed voice) or the original
+  lang: "en",          // language spoken in the open video ("" while it is being detected)
+  translates: true,    // it is translated and dubbed; otherwise it is only transcribed (in its language, no voice)
+  ahead: false,        // audio of the file processed ahead of playback
+  downloads: {},       // YouTube downloads in progress: id → {title, stage, pct}
+  comments: {},        // sentence id → [{id, text, created, updated}]
+  people: { names: {}, voices: {}, refs: {} },  // "People": name, chosen voice and reference voice
+  editing: null,       // comment being edited: {seg, id (null = new), draft}
 };
 
-// preferencias guardadas en el servidor (vt/prefs.py); valores por defecto hasta recibirlas
-let prefs = { theme_mode: "sistema", layout: "ampliada", audio: "es", duck: "bajo", sub_es: true, sub_orig: true, ready_chip: "auto",
+// preferences saved on the server (vt/prefs.py); default values until they arrive
+let prefs = { theme_mode: "system", layout: "expanded", audio: "es", duck: "low", sub_es: true, sub_orig: true, ready_chip: "auto",
   autoplay: true, autoplay_next: true };
 let prefsAltSections = {};
-let prefsGroups = [];  // bloques del inicio de Ajustes (vt/prefs.py › SECTION_GROUPS)
+let prefsGroups = [];  // blocks of the Settings start page (vt/prefs.py › SECTION_GROUPS)
 let prefsSchema = [];
 let prefsSections = [];
-let prefsVaultKeys = [];  // las que son de cada biblioteca (vt/vaults.py)
+let prefsVaultKeys = [];  // the per-library ones (vt/vaults.py)
 
-/* ------------------------------------------------------------ conexión */
+/* ------------------------------------------------------------ connection */
 function connect() {
-  // /b/<biblioteca>: la página abre esa biblioteca (y es lo único que ve un invitado)
+  // /b/<library>: the page opens that library (and it is all a guest sees)
   const libPath = (location.pathname.match(/^\/b\/([a-z0-9-]+)/) || [])[1];
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws${libPath ? `?lib=${libPath}` : ""}`);
   ws.binaryType = "arraybuffer";
-  setStatus("busy", t("conectando"));
+  setStatus("busy", t("connecting"));
   ws.onmessage = (e) => onMessage(JSON.parse(e.data));
   ws.onclose = () => {
     state.ready = false;
-    setStatus("off", t("sin conexión"));
+    setStatus("off", t("offline"));
     setTimeout(connect, 1000);
   };
   state.ws = ws;
 }
 
-// Lo que se edita se ve al instante: cada tipo de mensaje puede tener su cambio local
-// (OPTIMISTIC[tipo], en library.js y vaults.js); la respuesta del servidor luego lo confirma.
+// Edits show up instantly: each message type can have its own local change
+// (OPTIMISTIC[type], in library.js and vaults.js); the server's reply then confirms it.
 const OPTIMISTIC = {};
-// YouTube o un enlace compartido (Dropbox): el servidor lo descarga
+// YouTube or a shared link (Dropbox): the server downloads it
 const isRemote = (v) => v?.source === "youtube" || v?.source === "link";
-// ¿se espera voz en español? (un video que solo se transcribe no lleva voz)
+// is a Spanish voice expected? (a video that is only transcribed has no voice)
 const wantsVoice = () => !!state.voice && state.voice !== "none" && state.translates;
-// idiomas que reconoce el servidor (vt/langs.py): sus códigos llegan con «ready»; el nombre, langName (i18n.js)
+// languages the server recognizes (vt/langs.py): their codes arrive with "ready"; the name, langName (i18n.js)
 let LANGS = { en: 1, pt: 1, it: 1, ja: 1, ko: 1, es: 1 };
-// Ajustes › Uso: «Transcribir y resumir» quita todo lo de traducción y voz
-const transcribeMode = () => prefs.app_mode === "transcribir";
+// Settings › Usage: "Transcribe and summarize" removes everything about translation and voice
+const transcribeMode = () => prefs.app_mode === "transcribe";
 function applyAppMode() {
   document.body.classList.toggle("app-transcribe", transcribeMode());
   if (typeof syncImportTask === "function") syncImportTask();
-  // exportar: sin traducción, lo marcado por defecto es el texto
+  // export: without translation, the text is what is checked by default
   const kinds = document.querySelectorAll("#export-form input[name=kind]");
   if (transcribeMode()) for (const k of kinds) if (k.value.startsWith("es_") || ["srt_es", "txt_es", "txt"].includes(k.value)) k.checked = false;
   if (transcribeMode() && ![...kinds].some((k) => k.checked)) { const t = [...kinds].find((k) => k.value === "txt_orig"); if (t) t.checked = true; }
 }
-// ¿se traduce y dobla este video de la biblioteca? (como Transcript.translates en vt/store.py)
+// is this library video translated and dubbed? (like Transcript.translates in vt/store.py)
 function translatesV(v) {
   if (transcribeMode()) return false;
   const l = v?.lang || "en";
@@ -81,14 +81,14 @@ function translatesV(v) {
 }
 
 function send(obj) {
-  // sin permiso no se pide (access.js › mayRequest); que la interfaz lo intente es un error suyo y queda registrado
-  if (typeof mayRequest === "function" && !mayRequest(obj)) return clientError("permiso", `${obj.type} sin permiso`);
+  // without permission it isn't requested (access.js › mayRequest); the interface trying is its own bug and gets logged
+  if (typeof mayRequest === "function" && !mayRequest(obj)) return clientError("permission", `${obj.type} not allowed`);
   try { OPTIMISTIC[obj.type]?.(obj); } catch (e) { console.error(e); }
   if (state.ws && state.ws.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(obj));
 }
 
-// Errores de la interfaz al registro del servidor (vt/diag.py › app.log): JavaScript sin atrapar, promesas
-// rechazadas y acciones intentadas sin permiso. Cada uno una vez; las pruebas e2e fallan si aparece uno.
+// Interface errors to the server log (vt/diag.py › app.log): uncaught JavaScript, rejected
+// promises and actions attempted without permission. Each one once; the e2e tests fail if one appears.
 const clientErrors = new Set();
 function clientError(kind, message) {
   const key = `${kind}|${message}`;
@@ -100,7 +100,7 @@ function clientError(kind, message) {
 window.addEventListener("error", (e) => {
   if (e.message) clientError("js", `${e.message} @ ${(e.filename || "").split("/").pop().split("?")[0]}:${e.lineno}`);
 });
-window.addEventListener("unhandledrejection", (e) => clientError("promesa", e.reason?.message || String(e.reason)));
+window.addEventListener("unhandledrejection", (e) => clientError("promise", e.reason?.message || String(e.reason)));
 
 function onMessage(m) {
   switch (m.type) {
@@ -110,15 +110,15 @@ function onMessage(m) {
       renderPower();
       state.voice = m.voice;
       if (m.langs) LANGS = m.langs;
-      state.summaryRec = m.summary?.recommended || "";  // modelo de resumen que entra en este equipo
-      // al reconectar, la pestaña sigue en su biblioteca (la responde con todo: lista, prefs, videos)
+      state.summaryRec = m.summary?.recommended || "";  // summary model that fits on this computer
+      // on reconnect, the tab stays in its library (the reply brings everything: list, prefs, videos)
       if (typeof vaults !== "undefined" && vaults.current) send({ type: "vault_open", id: vaults.current });
       if (state.videoId) send({ type: "open", id: state.videoId, name: state.videoName });
-      // la sesión nueva no sabe qué se está viendo: la cola vuelve a darle prioridad
+      // the new session doesn't know what is being watched: the queue gives it priority again
       if (state.videoId && state.serverSide && canImport() && (currentView() === "player" || lib.mini)) send({ type: "watch", video: state.videoId, t: vEn.currentTime || 0 });
       send({ type: "library" });
       send({ type: "glossary_get" });
-      if (typeof capBackupAgain === "function") capBackupAgain();  // la grabación en curso sigue con su respaldo
+      if (typeof capBackupAgain === "function") capBackupAgain();  // the recording in progress carries on with its backup
       break;
     case "library":
       libraryUpdate(m);
@@ -151,36 +151,36 @@ function onMessage(m) {
     case "webhooks_log":
       hooksLog(m);
       break;
-    case "takes":  // editor de frases: las tomas de una frase (segedit.js)
+    case "takes":  // sentence editor: a sentence's takes (segedit.js)
       segEditTakes(m);
       break;
-    case "diag_report":  // Ajustes › Rendimiento › «Guardar informe» (prefs.js)
+    case "diag_report":  // Settings › Performance › "Save report" (prefs.js)
       diagReportDone(m);
       break;
-    case "repaired":  // archivos dañados por un apagón que se repararon al arrancar (vt/jsonio.py)
+    case "repaired":  // files damaged by a power outage that were repaired at startup (vt/jsonio.py)
       toast(m.items.map((x) => x.kind === "auth"
-        ? t("El archivo de acceso estaba dañado. Por seguridad quedó todo cerrado: vuelve a poner la contraseña de propietario y a crear las claves de API.")
+        ? t("The access file was damaged. Everything was locked for safety: set the owner password again and create the API keys again.")
         : x.kind === "vault_access"
-          ? t("El archivo de la biblioteca «{name}» estaba dañado y se recuperó de su copia. Por seguridad, su acceso volvió a privada: vuelve a elegirlo en Ajustes › Acceso y API.", { name: x.vault })
+          ? t("The file of the library “{name}” was damaged and was recovered from its copy. For safety, its access went back to private: choose it again in Settings › Access & API.", { name: x.vault })
         : x.kind === "library" && x.how === "broken"
-          ? t("La biblioteca «{name}» estaba dañada y se rearmó con los {n} videos de su carpeta. Las colecciones no se pudieron recuperar.", { name: x.vault, n: x.videos })
-          : x.how === "bak" ? t("{file} estaba dañado y se recuperó de su copia.", { file: x.name })
-            : t("{file} estaba dañado y se reinició. La copia dañada quedó junto a él.", { file: x.name })).join(" "), "warn");
+          ? t("The library “{name}” was damaged and was rebuilt with the {n} videos in its folder. Its collections could not be recovered.", { name: x.vault, n: x.videos })
+          : x.how === "bak" ? t("{file} was damaged and was recovered from its copy.", { file: x.name })
+            : t("{file} was damaged and was reset. The damaged copy was kept next to it.", { file: x.name })).join(" "), "warn");
       break;
     case "denied":
-      toast(t("No tienes permiso para esta acción en esta biblioteca"), "warn");
+      toast(t("You don't have permission for this action in this library"), "warn");
       break;
-    case "rec_backup":  // sonido de respaldo de la grabación (capture.js, vt/sysaudio.py)
+    case "rec_backup":  // backup sound of the recording (capture.js, vt/sysaudio.py)
       capBackupState(m);
       break;
-    case "rec_mute":  // «Silenciar las otras apps al grabar una ventana» (capture.js)
-      if (m.error === "no_window") toast(t("No se reconoció la ventana. Las otras apps siguen con sonido."), "warn");
-      else if (m.muted) toast(t("Las otras apps quedan en silencio hasta que termines de grabar"), "ok");
+    case "rec_mute":  // "Mute other apps when recording a window" (capture.js)
+      if (m.error === "no_window") toast(t("The window wasn't recognized. The other apps keep their sound."), "warn");
+      else if (m.muted) toast(t("The other apps stay muted until you finish recording"), "ok");
       break;
     case "vault_folder":
       vaultFolder(m);
       break;
-    case "edit_lost":  // la corrección no se guardó: la frase se rehizo mientras tanto (vt/session_edit.py)
+    case "edit_lost":  // the correction wasn't saved: the sentence was redone in the meantime (vt/session_edit.py)
       toast(m.error, "warn");
       break;
     case "vault_error":
@@ -188,24 +188,24 @@ function onMessage(m) {
       storageError();  // web/js/storage.js
       break;
     case "vault_moved": {
-      const movedMsg = m.moved === 1 ? t("1 video movido a «{to}».", { to: m.to }) : t("{n} videos movidos a «{to}».", { n: m.moved, to: m.to });
-      toast(m.moved ? movedMsg + (m.skipped ? " " + t("{n} siguen en descarga o proceso. Muévelos cuando terminen.", { n: m.skipped }) : "")
-        : t("Los videos siguen en descarga o proceso. Muévelos cuando terminen."), m.moved ? "ok" : "warn");
+      const movedMsg = m.moved === 1 ? t("1 video moved to “{to}”.", { to: m.to }) : t("{n} videos moved to “{to}”.", { n: m.moved, to: m.to });
+      toast(m.moved ? movedMsg + (m.skipped ? " " + t("{n} are still downloading or processing. Move them when they finish.", { n: m.skipped }) : "")
+        : t("The videos are still downloading or processing. Move them when they finish."), m.moved ? "ok" : "warn");
       break;
     }
     case "lib_meta":
       libMeta(m);
       break;
     case "video_fetch":
-      toast(m.count ? (m.count === 1 ? t("Video completo en la cola de descargas, sin volver a traducir.")
-        : t("{n} videos completos en la cola de descargas, sin volver a traducir.", { n: m.count }))
-        : t("Ya tienen el video completo"), m.count ? "ok" : "warn");
+      toast(m.count ? (m.count === 1 ? t("Full video added to the download queue, without translating again.")
+        : t("{n} full videos added to the download queue, without translating again.", { n: m.count }))
+        : t("They already have the full video"), m.count ? "ok" : "warn");
       break;
-    case "retranscribing":  // «Volver a transcribir» (web/js/contextmenu.js)
-      toast(m.ok ? t("El video se transcribe de nuevo en la cola.")
-        : t("Su audio ya no está en el equipo. Descarga el video y vuelve a intentarlo."), m.ok ? "ok" : "warn");
+    case "retranscribing":  // "Transcribe again" (web/js/contextmenu.js)
+      toast(m.ok ? t("The video is being transcribed again in the queue.")
+        : t("Its audio is no longer on this computer. Download the video and try again."), m.ok ? "ok" : "warn");
       break;
-    case "final_queued":  // «Mejorar doblaje» (web/js/library.js)
+    case "final_queued":  // "Improve dubbing" (web/js/library.js)
       finalQueued(m);
       break;
     case "final_state":
@@ -215,17 +215,17 @@ function onMessage(m) {
       if (m.vault === state.videoVault) { state.peopleSaved = m.items; renderPeople(); }
       break;
     case "glossary_applied":
-      if (m.segments) toast(t("Glosario aplicado: {phrases} en {videos} se tradujeron de nuevo; su voz se rehace en la cola.", {
-        phrases: m.segments === 1 ? t("1 frase") : t("{n} frases", { n: m.segments }),
+      if (m.segments) toast(t("Glossary applied: {phrases} in {videos} were translated again; their voice is being redone in the queue.", {
+        phrases: m.segments === 1 ? t("1 phrase") : t("{n} phrases", { n: m.segments }),
         videos: m.videos === 1 ? t("1 video") : t("{n} videos", { n: m.videos }) }), "ok");
       break;
     case "people":
       state.people.names = m.speaker_names || {};
       state.people.voices = m.voice_map || {};
-      if (m.voice_refs) state.people.refs = m.voice_refs;  // la pasada final eligió las voces de nuevo
+      if (m.voice_refs) state.people.refs = m.voice_refs;  // the final pass chose the voices again
       renderTranscript();
       renderPeople();
-      if (m.redub) toast(m.redub === 1 ? t("Se rehace la voz de 1 frase en la cola.") : t("Se rehace la voz de {n} frases en la cola.", { n: m.redub }), "ok");
+      if (m.redub) toast(m.redub === 1 ? t("The voice of 1 phrase is being redone in the queue.") : t("The voice of {n} phrases is being redone in the queue.", { n: m.redub }), "ok");
       break;
     case "comments":
       if (m.video !== state.videoId) break;
@@ -245,16 +245,16 @@ function onMessage(m) {
     case "storage_freed": storageFreed(m); break;
     case "trash_restored": trashRestored(m); break;
     case "yt_blocked":
-      if (canConnectYouTube(m.account) && m.session !== "cuenta")
-        toast(t("YouTube solicitó verificar que no eres un bot. Las descargas se pausan 20 min."), "warn",
-          { label: t("Conectar YouTube"), onClick: () => connectYouTube() });
-      else toast(m.account?.expired ? t("Tu sesión de YouTube expiró. Las descargas se pausan 20 min.") : m.error, "warn",
-        m.account?.expired && canConnectYouTube(m.account) ? { label: t("Volver a conectar"), onClick: () => connectYouTube() } : null);
+      if (canConnectYouTube(m.account) && m.session !== "account")
+        toast(t("YouTube asked to verify you're not a bot. Downloads are paused for 20 min."), "warn",
+          { label: t("Connect YouTube"), onClick: () => connectYouTube() });
+      else toast(m.account?.expired ? t("Your YouTube session expired. Downloads are paused for 20 min.") : m.error, "warn",
+        m.account?.expired && canConnectYouTube(m.account) ? { label: t("Reconnect"), onClick: () => connectYouTube() } : null);
       break;
     case "yt_need_account":
       if (canConnectYouTube(m.account))
-        toast(t("Un video tiene restricción de edad. Conecta tu cuenta de YouTube."), "warn",
-          { label: t("Conectar YouTube"), onClick: () => connectYouTube() });
+        toast(t("A video is age-restricted. Connect your YouTube account."), "warn",
+          { label: t("Connect YouTube"), onClick: () => connectYouTube() });
       break;
     case "library_changed":
       send({ type: "library" });
@@ -262,15 +262,15 @@ function onMessage(m) {
       break;
     case "batch_added": {
       if (m.errors?.length) toast(cap(m.errors[0]) + ".", "warn");
-      if (lib.pendingImport && m.ids) {  // con enlaces de Dropbox: los ids los da el servidor
+      if (lib.pendingImport && m.ids) {  // with Dropbox links: the server assigns the ids
         afterImport(m.ids.filter((id) => id !== state.videoId), lib.pendingImport);
         lib.pendingImport = null;
       }
-      if (m.videos && !m.quiet) toast(m.videos === 1 ? t("1 video agregado a la cola.") : t("{n} videos agregados a la cola.", { n: m.videos }), "ok");
-      // un video vive en una sola biblioteca: los que ya están en otra no se duplican
+      if (m.videos && !m.quiet) toast(m.videos === 1 ? t("1 video added to the queue.") : t("{n} videos added to the queue.", { n: m.videos }), "ok");
+      // a video lives in a single library: those already in another one aren't duplicated
       const away = Object.entries(m.elsewhere || {});
-      if (away.length) toast(away.map(([n, k]) => k === 1 ? t("1 ya estaba en «{n}»", { n }) : t("{k} ya estaban en «{n}»", { k, n })).join(" · ")
-        + ". " + t("Puedes moverlos desde esa biblioteca."), "warn");
+      if (away.length) toast(away.map(([n, k]) => k === 1 ? t("1 was already in “{n}”", { n }) : t("{k} were already in “{n}”", { k, n })).join(" · ")
+        + ". " + t("You can move them from that library."), "warn");
       break;
     }
     case "playlist_added":
@@ -297,14 +297,14 @@ function onMessage(m) {
       state.covered = m.covered;
       state.comments = m.comments || {};
       state.people = { names: m.speaker_names || {}, voices: m.voice_map || {}, refs: m.voice_refs || {} };
-      state.prefix = m.prefix || "";      // archivos de su biblioteca (/v/<id>/…; Principal sin prefijo)
+      state.prefix = m.prefix || "";      // files of its library (/v/<id>/…; Main without prefix)
       applyLang(m.lang, m.translates);
       state.videoVault = m.vault;
       send({ type: "people_get", vault: m.vault });
       state.editing = null;
-      state.segEdit = null;  // el editor de frases es de un video: otro video lo cierra
-      // las voces se bajan a medida que se acercan (cada 80 ms se precargan los próximos 15 s):
-      // bajarlas todas al abrir llenaba las conexiones y el video tardaba en cargar
+      state.segEdit = null;  // the sentence editor belongs to one video: another video closes it
+      // voices are downloaded as they get close (every 80 ms the next 15 s are preloaded):
+      // downloading them all on open filled up the connections and the video was slow to load
       renderTranscript();
       renderTimeline();
       summaryFromTranscript(m);
@@ -322,30 +322,30 @@ function onMessage(m) {
     case "agent_dictated":
       agentEvent(m);   // web/js/agentui.js
       break;
-    case "agent_models":  // Ajustes › Agente › Modelo: cuáles son compatibles con este equipo
+    case "agent_models":  // Settings › Agent › Model: which ones are compatible with this computer
       state.agentModels = m;
-      if (currentView() === "prefs" && lib.prefSec === "agente") renderPrefs();
+      if (currentView() === "prefs" && lib.prefSec === "agent") renderPrefs();
       break;
-    case "video_description": {  // la descripción corta llegó (vt/agentsvc.py)
+    case "video_description": {  // the short description arrived (vt/agentsvc.py)
       const v = lib.videos[m.video];
       if (v) v.description = m.text;
       if (m.video === state.videoId) renderVideoDesc();
       break;
     }
-    case "agent_model_dl": {  // un modelo del agente bajando desde Ajustes
+    case "agent_model_dl": {  // an agent model downloading from Settings
       const x = state.agentModels?.models.find((y) => y.key === m.key);
       if (x) {
-        x.downloading = m.state === "descargando" ? m.pct : null;
-        if (m.state === "listo") x.downloaded = true;
+        x.downloading = m.state === "downloading" ? m.pct : null;
+        if (m.state === "done") x.downloaded = true;
       }
       if (m.state === "error") toast(m.error);
-      if (currentView() === "prefs" && lib.prefSec === "agente") renderPrefs();
+      if (currentView() === "prefs" && lib.prefSec === "agent") renderPrefs();
       break;
     }
     case "agent_context":
       if (m.video === state.agentCopy) {
         state.agentCopy = null;
-        copyText(m.text, t("Contexto del video copiado para tu agente, con marcas de tiempo y texto en pantalla"));
+        copyText(m.text, t("Video context copied for your agent, with timestamps and on-screen text"));
       }
       break;
     case "summary":
@@ -366,12 +366,12 @@ function onMessage(m) {
     case "partial":
       state.live = m;
       break;
-    case "update":  // versión nueva en GitHub (web/js/desktop.js)
+    case "update":  // new version on GitHub (web/js/desktop.js)
       if (DESKTOP) onUpdateInfo(m);
       break;
-    case "lang":  // idioma detectado (o cambiado) del video abierto
+    case "lang":  // detected (or changed) language of the open video
       if (lib.videos[state.videoId]) Object.assign(lib.videos[state.videoId], { lang: m.lang, mode: m.mode });
-      if (m.reset) {  // era otro idioma: lo reconocido se borró y se rehace
+      if (m.reset) {  // it was a different language: what was recognized was erased and is redone
         state.segments = [];
         state.covered = [];
         state.comments = {};
@@ -387,8 +387,8 @@ function onMessage(m) {
         const x = byId.get(s.id);
         if (!x) continue;
         s.translation = x.translation;
-        if (x.fit) s.fit = x.fit;           // acortada para caber en su tiempo (vt/fit.py)
-        else delete s.fit;                  // otra traducción: el ajuste anterior ya no vale
+        if (x.fit) s.fit = x.fit;           // shortened to fit in its time (vt/fit.py)
+        else delete s.fit;                  // different translation: the previous adjustment no longer applies
       }
       renderTranscript();
       renderTimeline();
@@ -415,7 +415,7 @@ function onMessage(m) {
       applyPrefs(m);
       break;
     case "target":
-      // otro idioma de destino: el video abierto vuelve con la traducción y la voz de ese idioma (lo que falte se hace)
+      // another target language: the open video comes back with that language's translation and voice (what is missing gets done)
       if (state.videoId) send({ type: "open", id: state.videoId, name: state.videoName });
       send({ type: "library" });
       break;
@@ -443,20 +443,20 @@ function onMessage(m) {
     case "covered":
       state.covered = m.ranges;
       renderTimeline();
-      if (gapSig(transcriptGaps()) !== state.gapSig) renderTranscript();  // un hueco se llenó o se partió
+      if (gapSig(transcriptGaps()) !== state.gapSig) renderTranscript();  // a gap was filled or split
       break;
     case "stats":
       if (feeder.ack) feeder.ack();
-      state.metrics = t("inferencia {ms} ms · búfer {s} s", { ms: m.infer_ms, s: m.buffer_s.toFixed(1) });
+      state.metrics = t("inference {ms} ms · buffer {s} s", { ms: m.infer_ms, s: m.buffer_s.toFixed(1) });
       break;
   }
   renderCaptions();
 }
 
-let baseStatus = ["off", t("sin conexión")];
-i18nTrack(baseStatus);  // al cambiar de idioma, sus textos también cambian (i18n.js)
-// El estado del encabezado solo se ve sin conexión o con algo puntual (buscando un video, leyendo una
-// playlist): el del trabajo de fondo y el reposo de los modelos van en la Cola (data-base)
+let baseStatus = ["off", t("offline")];
+i18nTrack(baseStatus);  // when the language changes, its texts change too (i18n.js)
+// The header status only shows without a connection or with something specific (looking for a video, reading a
+// playlist): the status of background work and model standby goes in the Queue (data-base)
 function setStatus(kind, text, base = true) {
   if (base) baseStatus = [kind, text];
   const el = $("#status");
@@ -465,9 +465,9 @@ function setStatus(kind, text, base = true) {
   el.querySelector("span").textContent = cap(text);
 }
 
-/* ------------------------------------------------------------ carga de video */
+/* ------------------------------------------------------------ video loading */
 async function fingerprint(file) {
-  // huella del contenido: tamaño + primer y último MB (estable aunque se renombre)
+  // content fingerprint: size + first and last MB (stable even if renamed)
   const MB = 1 << 20;
   const parts = [new TextEncoder().encode(String(file.size)),
     await file.slice(0, MB).arrayBuffer(),
@@ -477,7 +477,7 @@ async function fingerprint(file) {
 
 async function sha256(data) {
   const buf = data instanceof Blob ? await data.arrayBuffer() : new TextEncoder().encode(data);
-  // crypto.subtle solo existe con https o en este equipo; desde otro equipo de la red (http) se calcula aquí
+  // crypto.subtle only exists with https or on this computer; from another computer on the network (http) it is computed here
   const h = window.crypto?.subtle ? await crypto.subtle.digest("SHA-256", buf) : sha256js(new Uint8Array(buf));
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
@@ -525,7 +525,7 @@ function loadVideo(src, id, name, audioSrc, opts = {}) {
   if (state.videoId) send({ type: "stop" });
   state.videoId = id;
   state.videoName = name;
-  if (typeof screenTextLoad === "function") screenTextLoad(null);  // lo del video anterior no queda encima
+  if (typeof screenTextLoad === "function") screenTextLoad(null);  // nothing from the previous video stays on top
   state.segments = [];
   state.covered = [];
   state.live = { committed: "", tentative: "" };
@@ -533,14 +533,14 @@ function loadVideo(src, id, name, audioSrc, opts = {}) {
   state.sending = false;
   vEn.src = src;
   vEs.src = src;
-  // solo audio descargado: se ve su miniatura en lugar del video
+  // audio-only download: its thumbnail is shown instead of the video
   const lv = typeof lib !== "undefined" ? lib.videos[id] : null;
   vEn.poster = vEs.poster = lv?.audio_only ? lv.thumb || "" : "";
   stopDub();
   dubBuf.clear();
-  // videos guardados en el servidor (YouTube o copia en la biblioteca): los procesa
-  // la cola del servidor desde el punto de reproducción. Archivos recién abiertos
-  // (aún sin copia): el navegador envía su audio por delante.
+  // videos saved on the server (YouTube or a copy in the library): the server's queue
+  // processes them from the playback point. Newly opened files
+  // (still without a copy): the browser sends their audio ahead.
   const rel = src.replace(location.origin, "");
   state.serverSide = !!audioSrc || /^\/media\/(yt|lib)\//.test(rel);
   if (state.serverSide) {
@@ -553,7 +553,7 @@ function loadVideo(src, id, name, audioSrc, opts = {}) {
   readiness.hist = [];
   readiness.need = null;
   readiness.ok = false;
-  applyLang(lib.videos[id]?.lang, translatesV(lib.videos[id]));  // al llegar su transcripción se confirma
+  applyLang(lib.videos[id]?.lang, translatesV(lib.videos[id]));  // confirmed when its transcript arrives
   libOnOpen({ id, name, ...opts });
   setView("player");
   $("#file-name").textContent = name;
@@ -564,38 +564,38 @@ function loadVideo(src, id, name, audioSrc, opts = {}) {
   renderTimeline();
   renderCaptions();
   send({ type: "open", id, name });
-  // priorizar en la cola es de quien puede importar: a un invitado que solo ve, el servidor se lo niega
+  // prioritizing in the queue is for whoever can import: the server denies it to a view-only guest
   if (state.serverSide && canImport()) send({ type: "watch", video: id, t: opts.position || 0 });
-  // Ajustes → Video: empieza solo, en cuanto esté listo para reproducirse sin cortes
+  // Settings → Video: starts by itself, as soon as it is ready to play without stops
   state.forcePlay = false;
   state.autoWait = prefs.autoplay !== false;
 }
 
-// uno o varios archivos: se abre el primero; los demás quedan en "Siguientes"
-// (se copian a la biblioteca y la cola los procesa mientras tanto)
+// one or several files: the first one is opened; the rest go to "Next"
+// (they are copied to the library and the queue processes them in the meantime)
 async function openFiles(files) {
-  // un .csv trae enlaces de YouTube: se revisan en el cuadro de varios enlaces
+  // a .csv brings YouTube links: they are reviewed in the several-links dialog
   for (const f of files.filter(isCsv)) importCsvFile(f);
   files = files.filter((x) => /^(video|audio)\//.test(x.type));
   if (!files.length) return;
   const ids = [];
   for (const f of files) ids.push(await fingerprint(f));
   const mode = importMode();
-  if (mode !== "abrir") {  // a la cola (y viendo un video, sin interrumpirlo)
+  if (mode !== "open") {  // to the queue (and while watching a video, without interrupting it)
     files.forEach((f, i) => importLocal(f, ids[i]));
-    if (mode === "siguiente") addedWhileWatching(ids);
-    else toast(ids.length === 1 ? t("Importado y agregado a la cola") : t("{n} archivos importados a la cola", { n: ids.length }), "ok");
+    if (mode === "next") addedWhileWatching(ids);
+    else toast(ids.length === 1 ? t("Imported and added to the queue") : t("{n} files imported to the queue", { n: ids.length }), "ok");
     return;
   }
   if (files.length > 1) {
-    setContext({ name: t("Archivos abiertos"), items: ids, auto: true });
+    setContext({ name: t("Open files"), items: ids, auto: true });
     files.slice(1).forEach((f, i) => importLocal(f, ids[i + 1]));
   }
   loadVideo(URL.createObjectURL(files[0]), ids[0], files[0].name, null, { file: files[0], keepContext: files.length > 1 });
 }
 $("#file").addEventListener("change", (e) => { openFiles([...e.target.files]); e.target.value = ""; });
 
-// arrastrar archivos: toda la ventana los recibe y lo dice mientras están encima
+// drag and drop files: the whole window accepts them and says so while they are over it
 let dragDepth = 0;
 const dragFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
 window.addEventListener("dragenter", (e) => { if (dragFiles(e) && can("import")) { dragDepth++; $("#drop-zone").hidden = false; } });
@@ -608,16 +608,16 @@ window.addEventListener("drop", (e) => {
   openFiles([...e.dataTransfer.files]);
 });
 
-// YouTube o Dropbox: el servidor descarga el video
+// YouTube or Dropbox: the server downloads the video
 function openYouTube(url) {
   if (classify(url)?.link) { importVideos([url]); return true; }
   if (!/(youtube\.com|youtu\.be)\//.test(url) && !/^[\w-]{11}$/.test(url)) return false;
   const list = (url.match(/[?&]list=([\w-]{10,})/) || [])[1];
-  const isList = list && !/^(RD|UL)/.test(list);  // los mix automáticos no son playlists
+  const isList = list && !/^(RD|UL)/.test(list);  // automatic mixes are not playlists
   const hasVideo = /(?:v=|youtu\.be\/|shorts\/)[\w-]{11}/.test(url);
   if (isList && hasVideo && currentView() === "player") { openVideoLink(url); return true; }
   if (isList && hasVideo) {
-    // enlace de un video dentro de una playlist: elegir
+    // link to a video inside a playlist: choose
     const dlg = $("#pl-dlg");
     dlg.returnValue = "";
     dlg.onclose = () => {
@@ -631,56 +631,56 @@ function openYouTube(url) {
   else openVideoLink(url);
   return true;
 }
-// viendo un video y la preferencia no es "Abrirlo": lo nuevo no saca del video
+// watching a video and the preference is not "Open": what's new doesn't leave the video
 function watchingKeep() {
-  return currentView() === "player" && !!state.videoId && prefs.add_while_watching !== "abrir";
+  return currentView() === "player" && !!state.videoId && prefs.add_while_watching !== "open";
 }
 
-// Todo lo importado va directo a la cola del servidor (sobrevive a recargar la página).
-// Fuera del reproductor solo se procesa; viendo un video, según Ajustes → Video.
+// Everything imported goes straight to the server's queue (it survives reloading the page).
+// Outside the player it is only processed; while watching a video, according to Settings → Video.
 function importMode() {
-  return currentView() === "player" && state.videoId ? prefs.add_while_watching || "siguiente" : "fondo";
+  return currentView() === "player" && state.videoId ? prefs.add_while_watching || "next" : "background";
 }
 function importVideos(urls) {
   const mode = importMode();
   const found = urls.map((u) => classify(u)).filter((c) => c?.kind === "video");
   const ids = [...new Set(found.filter((c) => !c.link).map((c) => "yt_" + c.key))].filter((id) => id !== state.videoId);
-  if (found.some((c) => c.link)) lib.pendingImport = mode;  // sigue al responder el servidor (batch_added)
-  send({ type: "yt_batch", urls, coll: $("#multi-coll").value || "", quiet: true, front: mode === "abrir", ...takeImportOpts() });
+  if (found.some((c) => c.link)) lib.pendingImport = mode;  // continues when the server replies (batch_added)
+  send({ type: "yt_batch", urls, coll: $("#multi-coll").value || "", quiet: true, front: mode === "open", ...takeImportOpts() });
   $("#yt-url").value = ""; updateImportBtn();
   if (!lib.pendingImport) afterImport(ids, mode);
 }
 function afterImport(ids, mode) {
   if (!ids.length) return;
-  if (mode === "abrir") {
-    lib.openWhenReady = ids[0];  // se abre apenas termine de descargarse
-    toast(t("Se abrirá cuando termine la descarga"), "ok");
-  } else if (mode === "siguiente") {
+  if (mode === "open") {
+    lib.openWhenReady = ids[0];  // opens as soon as it finishes downloading
+    toast(t("It will open when the download finishes"), "ok");
+  } else if (mode === "next") {
     addedWhileWatching(ids);
   } else {
-    const only = prefs.import_mode === "descargar";
+    const only = prefs.import_mode === "download";
     const tr = transcribeMode();
     const n = ids.length;
-    toast(n === 1 ? (only ? (tr ? t("Importado. Se descargará sin transcribir") : t("Importado. Se descargará sin traducir")) : t("Importado y agregado a la cola"))
-      : only ? (tr ? t("{n} videos importados: se descargan sin transcribir.", { n }) : t("{n} videos importados: se descargan sin traducir.", { n }))
-      : t("{n} videos importados a la cola.", { n }), "ok");
-    // importado desde una colección o categoría: se queda ahí
+    toast(n === 1 ? (only ? (tr ? t("Imported. It will download without transcribing") : t("Imported. It will download without translating")) : t("Imported and added to the queue"))
+      : only ? (tr ? t("{n} videos imported: they download without transcribing.", { n }) : t("{n} videos imported: they download without translating.", { n }))
+      : t("{n} videos imported to the queue.", { n }), "ok");
+    // imported from a collection or category: it stays there
     if (currentView() === "library" && !$("#multi-coll").value) { lib.sel = "home"; renderLibrary(); }
   }
 }
 
-// lo agregado entra a la cola; "a continuación" además va justo después del actual en Siguientes
+// what is added enters the queue; "play next" also goes right after the current one in Next
 function addedWhileWatching(ids) {
-  if (prefs.add_while_watching === "siguiente") {
+  if (prefs.add_while_watching === "next") {
     const items = contextItems().filter((id) => !ids.includes(id));
     const base = items.includes(state.videoId) ? items : [state.videoId];
     const at = base.indexOf(state.videoId) + 1;
-    setContext({ name: lib.ctx?.name || t("A continuación"), items: [...base.slice(0, at), ...ids, ...base.slice(at)], auto: true });
-    lib.showUpNext = true;  // se abre la pestaña en cuanto el video nuevo llegue a la biblioteca
+    setContext({ name: lib.ctx?.name || t("Up next"), items: [...base.slice(0, at), ...ids, ...base.slice(at)], auto: true });
+    lib.showUpNext = true;  // the tab opens as soon as the new video arrives in the library
     renderUpNext();
-    toast(ids.length === 1 ? t("Se reproducirá a continuación.") : t("{n} videos a continuación.", { n: ids.length }), "ok");
+    toast(ids.length === 1 ? t("It will play next.") : t("{n} videos up next.", { n: ids.length }), "ok");
   } else {
-    toast(ids.length === 1 ? t("Agregado a la cola. Se procesará en segundo plano") : t("{n} videos a la cola.", { n: ids.length }), "ok");
+    toast(ids.length === 1 ? t("Added to the queue. It will be processed in the background") : t("{n} videos added to the queue.@@short", { n: ids.length }), "ok");
   }
 }
 
@@ -689,17 +689,17 @@ function openVideoLink(url) {
   $("#file-name").textContent = "";
   $("#file-desc").hidden = true;
   $("#file-desc").textContent = "";
-  setStatus("busy", t("buscando video"), false);
+  setStatus("busy", t("looking for the video"), false);
   send({ type: "youtube", url });
 }
 function addPlaylist(url) {
-  setStatus("busy", t("leyendo la playlist"), false);
+  setStatus("busy", t("reading the playlist"), false);
   send({ type: "playlist", url, ...takeImportOpts() });
 }
-// Traducir y doblar, o solo transcribir lo que se agregue: se elige en el panel o en la portada vacía y se
-// recuerda en este navegador. En «Transcribir y resumir» (Ajustes › Uso) no se elige: todo se transcribe.
+// Translate and dub, or only transcribe what gets added: chosen in the panel or on the empty home page and
+// remembered in this browser. In "Transcribe and summarize" (Settings › Usage) there is no choice: everything is transcribed.
 let importTask = "";
-try { importTask = localStorage.getItem("translay.import-task") || ""; } catch { /* sin almacenamiento */ }
+try { importTask = localStorage.getItem("translay.import-task") || ""; } catch { /* no storage */ }
 function takeImportOpts() { return { lang: "auto", mode: transcribeMode() ? "transcribe" : importTask }; }
 function importTaskSegs() {
   if (transcribeMode()) return null;
@@ -707,25 +707,25 @@ function importTaskSegs() {
     on: { click: (e) => {
       e.stopPropagation();
       importTask = value;
-      try { localStorage.setItem("translay.import-task", value); } catch { /* sin almacenamiento */ }
+      try { localStorage.setItem("translay.import-task", value); } catch { /* no storage */ }
       for (const b of document.querySelectorAll(".import-segs > .seg")) b.classList.toggle("on", b.dataset.task === value);
       if (typeof swapWelcomeTitle === "function") swapWelcomeTitle();
     } } }, icon(ic), text);
-  return el("div", { class: "segs import-segs" }, seg("", "spark", t("Traducir y doblar")), seg("transcribe", "comment", t("Solo transcribir")));
+  return el("div", { class: "segs import-segs" }, seg("", "spark", t("Translate and dub")), seg("transcribe", "comment", t("Transcribe only")));
 }
 function syncImportTask() { const box = $("#import-task"); box.replaceChildren(...[importTaskSegs()].filter(Boolean)); box.hidden = transcribeMode(); }
 syncImportTask();
 
-// un enlace (o varios) desde el panel, la portada o pegado: true si se agregó
+// a link (or several) from the panel, the home page or pasted: true if it was added
 function addFromText(text) {
-  if (!text) { toast(t("Pega un enlace de YouTube o Dropbox"), "warn"); return false; }
+  if (!text) { toast(t("Paste a YouTube or Dropbox link"), "warn"); return false; }
   if (ytLinks(text).length > 1) { openMulti(text); return true; }
   if (!ytLinks(text).length && !/^[\w-]{11}$/.test(text)) {
-    toast(t("El enlace no es de YouTube ni de Dropbox. Copia el enlace del video y pégalo aquí."), "warn");
+    toast(t("That link isn't from YouTube or Dropbox. Copy the video link and paste it here."), "warn");
     return false;
   }
   if (/dropbox\.com\//i.test(text) && !classify(text)) {
-    toast(t("El enlace de Dropbox no corresponde a un video. Abre el video en Dropbox y copia su enlace."), "warn");
+    toast(t("The Dropbox link isn't a video. Open the video in Dropbox and copy its link."), "warn");
     return false;
   }
   return openYouTube(text);
@@ -738,13 +738,13 @@ $("#yt").addEventListener("submit", (e) => {
     $("#import-pop").hidden = true;
   }
 });
-function updateImportBtn() {}  // (antes: «Agregar» deshabilitado sin enlace; ahora avisa al tocarlo)
+function updateImportBtn() {}  // (before: "Add" disabled without a link; now it warns when tapped)
 $("#yt").addEventListener("click", (e) => e.stopPropagation());
 
 document.addEventListener("paste", (e) => {
   if (e.target.closest("textarea, dialog")) return;
   const text = e.clipboardData.getData("text").trim();
-  if (ytLinks(text).length > 1) { e.preventDefault(); openMulti(text); return; }  // varios: cuadro para revisarlos
+  if (ytLinks(text).length > 1) { e.preventDefault(); openMulti(text); return; }  // several: dialog to review them
   if (e.target.closest("input")) return;
   if (openYouTube(text)) e.preventDefault();
 });
@@ -759,8 +759,8 @@ function segmentAt(t) {
   return found;
 }
 
-// Subtítulos de máximo 2 líneas: el texto se parte en bloques de ~capMax()
-// caracteres (cortando de preferencia tras puntuación).
+// Captions of at most 2 lines: the text is split into blocks of ~capMax()
+// characters (preferably cutting after punctuation).
 const capMax = () => (window.innerWidth < 760 ? 50 : 88);
 
 function chunks(text) {
@@ -783,7 +783,7 @@ function chunks(text) {
   return out;
 }
 
-// repetición: el bloque que corresponde al momento t dentro de la frase
+// replay: the block that corresponds to moment t within the sentence
 function chunkAt(text, start, end, t) {
   const cs = chunks(text);
   if (cs.length < 2) return text;
@@ -797,7 +797,7 @@ function chunkAt(text, start, end, t) {
   return cs[cs.length - 1];
 }
 
-// en vivo: el último bloque, separando confirmado / tentativo
+// live: the last block, separating confirmed / tentative
 function liveTail(committed, tentative) {
   const c = committed.trim().replace(/\s+/g, " ");
   const full = [c, tentative.trim().replace(/\s+/g, " ")].filter(Boolean).join(" ");
@@ -808,8 +808,8 @@ function liveTail(committed, tentative) {
   return [last.slice(0, cut), last.slice(cut)];
 }
 
-// ¿El original y la traducción dicen lo mismo? (un video en español marcado con otro idioma: la
-// «traducción» repite el texto). Entonces se muestra uno solo, no dos líneas iguales.
+// Do the original and the translation say the same? (a video in Spanish marked with another language: the
+// "translation" repeats the text). Then only one is shown, not two identical lines.
 const _words = (t) => new Set(String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .split(/[^a-z0-9ñ]+/).filter((w) => w.length > 1));
 function sameText(a, b) {
@@ -839,11 +839,11 @@ function renderCaptions() {
     }
     if (seg) {
       c = chunkAt(seg.text, seg.start, seg.end, at);
-      const shown = state.translates ? seg.translation : seg.text;  // solo transcribir: en su idioma
+      const shown = state.translates ? seg.translation : seg.text;  // transcribe only: in its language
       es = shown ? chunkAt(shown, seg.start, seg.end, at) : "";
     }
   }
-  if (es && state.translates && sameText(`${c} ${tt}`, es)) c = tt = "";  // dos líneas iguales: solo una
+  if (es && state.translates && sameText(`${c} ${tt}`, es)) c = tt = "";  // two identical lines: only one
   capEn.querySelector(".c").textContent = c;
   capEn.querySelector(".t").textContent = c && tt && !tt.startsWith(" ") ? " " + tt : tt;
   capEn.classList.toggle("hidden", !c && !tt);
@@ -864,17 +864,17 @@ function fmt(t) {
 function renderTranscript() {
   const ol = $("#transcript");
   const frag = document.createDocumentFragment();
-  // personas numeradas por orden de aparición
+  // people numbered by order of appearance
   const speakers = new Map();
   for (const s of state.segments) {
     if (s.speaker != null && !speakers.has(s.speaker)) speakers.set(s.speaker, speakers.size + 1);
   }
-  // tramos que aún no se transcribieron, en su lugar entre las frases: así un salto hacia
-  // adelante no parece un error (se transcriben al reproducirlos o cuando llegue la cola)
+  // stretches not yet transcribed, in their place among the sentences: that way a jump
+  // forward doesn't look like an error (they are transcribed when played or when the queue gets there)
   const gaps = state.segments.length || state.covered.length ? transcriptGaps() : [];
   state.gapSig = gapSig(gaps);
   let g = 0;
-  // lo escrito en el video (código, comandos, enlaces…), en su momento entre las frases (web/js/screentext.js)
+  // what is written in the video (code, commands, links…), at its moment among the sentences (web/js/screentext.js)
   const els = state.elements || [];
   let k = 0;
   for (const s of state.segments) {
@@ -891,20 +891,20 @@ function renderTranscript() {
     li.innerHTML = `<div class="cell">${time1}<p></p></div><div class="cell">${time}<p></p></div>`;
     const [en, es] = li.querySelectorAll("p");
     en.textContent = s.text;
-    const shown = state.translates ? s.translation : s.text;  // solo transcribir: una columna, en su idioma
+    const shown = state.translates ? s.translation : s.text;  // transcribe only: one column, in its language
     es.textContent = shown || "—";
     es.classList.toggle("pending", !shown);
-    li.classList.toggle("same", !!(state.translates && shown && sameText(s.text, shown)));  // ya en español: una columna
+    li.classList.toggle("same", !!(state.translates && shown && sameText(s.text, shown)));  // already in Spanish: one column
     const notes = state.comments[String(s.id)] || [];
     const editingHere = state.editing?.seg === s.id;
     li.classList.toggle("has-notes", notes.length > 0);
-    // con comentarios: el botón muestra cuántos (siempre visible) y sirve para agregar otro
+    // with comments: the button shows how many (always visible) and is used to add another
     li.append(n
-      ? el("button", { type: "button", class: "cbtn has", title: n === 1 ? t("1 comentario · agregar otro") : t("{n} comentarios · agregar otro", { n }) },
+      ? el("button", { type: "button", class: "cbtn has", title: n === 1 ? t("1 comment · add another") : t("{n} comments · add another", { n }) },
         icon("comment"), String(n))
-      : el("button", { type: "button", class: "cbtn", title: t("Comentar esta frase"), "aria-label": t("Comentar esta frase") }, icon("plus")));
+      : el("button", { type: "button", class: "cbtn", title: t("Comment on this phrase"), "aria-label": t("Comment on this phrase") }, icon("plus")));
     if (notes.length || editingHere) li.append(renderNotes(s.id, notes));
-    if (state.segEdit?.seg === s.id) li.append(segEditor(s));  // editor de frases (segedit.js)
+    if (state.segEdit?.seg === s.id) li.append(segEditor(s));  // sentence editor (segedit.js)
     frag.appendChild(li);
   }
   while (g < gaps.length) frag.appendChild(gapItem(gaps[g++]));
@@ -912,36 +912,36 @@ function renderTranscript() {
   const focused = document.activeElement?.closest?.(".ceditor") ? state.editing : null;
   const segFocused = !!document.activeElement?.closest?.(".seditor");
   ol.replaceChildren(frag);
-  if (!state.segments.length) ol.append(emptyState("comment", t("Aún no hay transcripción"),
-    t("La transcripción aparece aquí a medida que se reconoce el audio."), "li"));
-  if (focused) {  // al redibujar (llega una frase nueva) el cuadro sigue donde estaba
+  if (!state.segments.length) ol.append(emptyState("comment", t("No transcript yet"),
+    t("The transcript appears here as the audio is recognized."), "li"));
+  if (focused) {  // on redraw (a new sentence arrives) the box stays where it was
     const ta = ol.querySelector(".ceditor .area");
     ta?.focus();
     ta?.setSelectionRange(ta.value.length, ta.value.length);
   }
-  if (segFocused) focusSegEdit(false);  // al redibujar, el cuadro sigue donde estaba
+  if (segFocused) focusSegEdit(false);  // on redraw, the box stays where it was
   renderActive(true);
-  if (typeof lib !== "undefined") updateSideTabs();  // aparece «Personas» cuando hay personas
+  if (typeof lib !== "undefined") updateSideTabs();  // "People" appears when there are people
 }
 
-/* ------------------------------------------------------------ reposo */
-// estado en palabras simples; el detalle técnico queda al pasar el mouse
+/* ------------------------------------------------------------ standby */
+// status in plain words; the technical detail shows on mouse hover
 function renderPower() {
   if (!state.ready) return;
-  const p = state.power || "reposo";
+  const p = state.power || "idle";
   const q = typeof lib !== "undefined" ? lib.queue : null;
-  const run = q?.jobs.find((j) => j.state === "procesando");
+  const run = q?.jobs.find((j) => j.state === "processing");
   const dl = q?.jobs.find((j) => j.dl);
-  if (run) setStatus("ok", t("procesando · {pct} %", { pct: Math.round(run.dub * 100) }));
-  else if (dl) setStatus("busy", dl.dl.speed ? t("descargando · {speed}/s", { speed: fmtBytes(dl.dl.speed) }) : t("descargando"));
-  else if (p === "cargando") setStatus("busy", t("cargando modelos"));
-  else if (p === "reposo") setStatus("sleep", t("en reposo"));
-  else setStatus("ok", t("listo"));
+  if (run) setStatus("ok", t("processing · {pct} %", { pct: Math.round(run.dub * 100) }));
+  else if (dl) setStatus("busy", dl.dl.speed ? t("downloading · {speed}/s", { speed: fmtBytes(dl.dl.speed) }) : t("downloading"));
+  else if (p === "loading") setStatus("busy", t("loading models"));
+  else if (p === "idle") setStatus("sleep", t("idle"));
+  else setStatus("ok", t("ready"));
   $("#status").title = [state.models, state.metrics].filter(Boolean).join(" · ");
-  if (typeof renderQueuePanel === "function" && lib.queue) renderQueuePanel();  // «preparando los modelos» en la Cola
+  if (typeof renderQueuePanel === "function" && lib.queue) renderQueuePanel();  // "preparing the models" in the Queue
 }
 
-// bajo el título: la descripción corta del video (aparece con un fundido cuando llega)
+// below the title: the video's short description (it appears with a fade when it arrives)
 function renderVideoDesc() {
   const p = $("#file-desc");
   const text = lib.videos[state.videoId]?.description || "";
@@ -952,16 +952,16 @@ function renderVideoDesc() {
   if (text) p.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
 }
 
-/* ------------------------------------------------------------ vista ampliada / dividida */
+/* ------------------------------------------------------------ enlarged / split view */
 function setLayout(wide, save = true) {
   document.body.classList.toggle("layout-wide", wide);
-  setBtn($("#layout"), wide ? t("Ver dividido") : t("Ver ampliado"), wide ? "columns" : "expand");
-  if (save) setPref("layout", wide ? "ampliada" : "dividida");
+  setBtn($("#layout"), wide ? t("Split view") : t("Wide view"), wide ? "columns" : "expand");
+  if (save) setPref("layout", wide ? "expanded" : "split");
   renderActive(true);
 }
 $("#layout").addEventListener("click", () => setLayout(!document.body.classList.contains("layout-wide")));
 
-/* ------------------------------------------------------------ comentarios y personas: al instante */
+/* ------------------------------------------------------------ comments and people: instantly */
 OPTIMISTIC.comment_add = (m) => {
   if (m.video !== state.videoId) return;
   const k = String(m.seg);
@@ -987,7 +987,7 @@ OPTIMISTIC.people_set = (m) => {
   renderTranscript();
 };
 
-/* ------------------------------------------- pestañas: transcripción / resumen / siguientes / personas */
+/* ------------------------------------------- tabs: transcript / summary / next / people */
 function setSideTab(tab) {
   for (const b of $("#side-tabs").querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === tab);
   $("#transcript").hidden = tab !== "transcript";
@@ -1000,7 +1000,7 @@ function setSideTab(tab) {
   else renderUpNext(true);
 }
 
-// la barra de pestañas solo aparece si hay algo más que la transcripción
+// the tab bar only appears if there is something besides the transcript
 function updateSideTabs() {
   const up = $('#side-tabs [data-tab="upnext"]');
   const pe = $('#side-tabs [data-tab="people"]');
@@ -1019,68 +1019,68 @@ $("#side-tabs").addEventListener("click", (e) => {
   if (b) setSideTab(b.dataset.tab);
 });
 
-/* ------------------------------------------------------------ descargas */
-const DOWNLOAD_STEPS = [["buscando", t("Buscando")], ["video", t("Video")], ["audio", t("Audio")],
-  ["uniendo", t("Uniendo")], ["preparando", t("Preparando")]];
-i18nTrack(DOWNLOAD_STEPS);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+/* ------------------------------------------------------------ downloads */
+const DOWNLOAD_STEPS = [["searching", t("Searching")], ["video", t("Video")], ["audio", t("Audio")],
+  ["merging", t("Merging")], ["preparing", t("Preparing")]];
+i18nTrack(DOWNLOAD_STEPS);  // when the language changes, its texts change too (i18n.js)
 function downloadText(m) {
-  if (m.stage === "video") return t("descargando video {pct} %", { pct: m.pct });
-  if (m.stage === "audio") return t("descargando audio {pct} %", { pct: m.pct });
-  const name = { buscando: t("buscando"), uniendo: t("uniendo"), preparando: t("preparando") }[m.stage] || m.stage;
+  if (m.stage === "video") return t("downloading video {pct} %", { pct: m.pct });
+  if (m.stage === "audio") return t("downloading audio {pct} %", { pct: m.pct });
+  const name = { searching: t("searching"), merging: t("merging"), preparing: t("preparing") }[m.stage] || m.stage;
   return `${name}…`;
 }
 
-/* ------------------------------------------------------------ avisos */
+/* ------------------------------------------------------------ notices */
 let toastTimer = null;
-// action: { label, onClick } — un botón en el aviso (p. ej. «Deshacer»)
+// action: { label, onClick } — a button in the notice (e.g. "Undo")
 function toast(text, kind = "error", action = null) {
   const t = $("#toast");
   t.replaceChildren(...[el("span", { class: "toast-text", text }),
     action ? btn(action.label, { size: "xs", cls: "toast-act", onClick: (e) => { e.stopPropagation(); hideToast(); action.onClick(); } }) : null]
     .filter(Boolean));
-  t.dataset.kind = kind;  // error (rojo) · ok (verde) · warn (ámbar)
+  t.dataset.kind = kind;  // error (red) · ok (green) · warn (amber)
   t.classList.remove("out");
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(hideToast, action ? 12000 : 15000);
 }
-// se va desvaneciéndose (overlays.css · toast-out) y luego se oculta
+// it fades out (overlays.css · toast-out) and is then hidden
 function hideToast() {
   const t = $("#toast");
   clearTimeout(toastTimer);
-  if (!t || t.hidden || t.classList.contains("out")) return;  // sin él: la pantalla de inicio de sesión ya reemplazó la página
+  if (!t || t.hidden || t.classList.contains("out")) return;  // without it: the sign-in screen already replaced the page
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { t.hidden = true; return; }
   t.classList.add("out");
   t.addEventListener("animationend", () => { if (t.classList.contains("out")) { t.hidden = true; t.classList.remove("out"); } }, { once: true });
 }
 $("#toast").addEventListener("click", hideToast);
 
-/* ------------------------------------------------------------ avisos del navegador */
+/* ------------------------------------------------------------ browser notifications */
 function requestNotify() {
   if (!("Notification" in window)) {
-    toast(t("Este navegador no admite notificaciones"), "warn");
+    toast(t("This browser doesn't support notifications"), "warn");
     setPref("notify", false);
     renderPrefs();
     return;
   }
   Notification.requestPermission().then((p) => {
     if (p !== "granted") {
-      toast(t("El navegador bloqueó las notificaciones"), "warn");
+      toast(t("The browser blocked notifications"), "warn");
       setPref("notify", false);
       renderPrefs();
     } else {
-      notifyUser(t("Notificaciones activadas"), t("Recibirás un aviso cuando termine una descarga, un video o una exportación."), true);
+      notifyUser(t("Notifications on"), t("You'll get an alert when a download, a video or an export finishes."), true);
     }
   });
 }
-// solo con la pestaña en segundo plano (si se está mirando, basta el aviso de la página)
+// only with the tab in the background (if someone is looking at it, the page's notice is enough)
 function notifyUser(title, body, force = false) {
   if (!prefs.notify || !("Notification" in window) || Notification.permission !== "granted") return;
   if (!force && !document.hidden) return;
   const n = new Notification(title, { body, tag: `vt-${title}` });
   n.onclick = () => { window.focus(); n.close(); };
 }
-// varios eventos seguidos se juntan en un solo aviso (con miles en la cola serían demasiados)
+// several events in a row are combined into a single notification (with thousands in the queue there would be too many)
 const notifyBuf = {};
 function notifyLater(kind, name) {
   const b = (notifyBuf[kind] ||= { names: [], timer: null });
@@ -1088,16 +1088,16 @@ function notifyLater(kind, name) {
   clearTimeout(b.timer);
   b.timer = setTimeout(() => {
     const n = b.names.length;
-    // kind es un identificador que manda library.js («traducidos», «descargados»): cada uno tiene sus frases
-    const one = { traducidos: t("Traducido: {name}", { name: b.names[0] }), descargados: t("Descargado: {name}", { name: b.names[0] }) }[kind];
-    const many = { traducidos: t("{n} videos traducidos", { n }), descargados: t("{n} videos descargados", { n }) }[kind];
+    // kind is an identifier library.js sends ("translated", "downloaded"): each one has its own phrases
+    const one = { translated: t("Translated: {name}", { name: b.names[0] }), downloaded: t("Downloaded: {name}", { name: b.names[0] }) }[kind];
+    const many = { translated: t("{n} videos translated", { n }), downloaded: t("{n} videos downloaded", { n }) }[kind];
     notifyUser(n === 1 ? one || `${kind[0].toUpperCase() + kind.slice(1)}: ${b.names[0]}` : many || `${n} videos ${kind}`,
       n === 1 ? "" : b.names.slice(0, 3).join(" · ") + (n > 3 ? "…" : ""));
     b.names = [];
   }, 4000);
 }
 
-// Enter en un cuadro de texto de un diálogo acepta (el envío implícito tomaría «Cancelar», el primero)
+// Enter in a dialog's text box accepts (implicit submission would take "Cancel", the first one)
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.isComposing) return;
   const inp = e.target.closest?.("dialog form[method=dialog] input");

@@ -35,7 +35,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - resources.py idle mode and GPU turns (and recent timings of each computation)
   - hardware.py what machine this is: GPU, VRAM, RAM, CPU (and a lab's machine with TRANSLAY_EMULATE)
   - profiles.py performance profiles with the speeds measured in the labs
-  - perf.py Settings › Rendimiento: profile, limits, warnings and restart
+  - perf.py Settings › Performance: profile, limits, warnings and restart
   - limits.py RAM and CPU limits with a Windows Job Object
   - trash.py 30-day trash (deleted videos and libraries)
   - jsonio.py JSON that survives a power cut (temp file + fsync + replace, .bak copy, damaged files kept aside)
@@ -55,6 +55,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - auth.py access and API keys
   - api.py HTTP API v1 and file guard
   - clean.py checks what a library's folder brings
+  - values.py reads the values that versions before 1.20 saved in Spanish
   - uploads.py files, thumbnails and recordings the page sends
   - events.py event catalog
   - webhooks.py sending events to other apps
@@ -82,6 +83,8 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
   - make_dialogue.py generates test dialogues with Kokoro and noise
   - make_sample.ps1 generates a test video with the Windows voices
   - samples/ scripts of the test videos
+  - i18n.py looks for texts that are missing in the language catalogs
+  - language_guard.py keeps the code in English (run by `.githooks/` and before a release)
 - tests/
   - test_core.py tests without a GPU
   - test_langs.py language registry, detection, modes, translator routes and per-language text rules
@@ -99,7 +102,7 @@ import { Aside, FileTree } from "@astrojs/starlight/components";
 - samples/ test videos and their ground truth; not in git
 - .venvs/ one environment per voice engine (`omnivoice`, `chatterbox`, `voxcpm`, `kokoro`); not in git
 - run.py starts the server (`python run.py`)
-- iniciar.bat the same with a double click on Windows; passes arguments to `run.py`
+- start.bat the same with a double click on Windows; passes arguments to `run.py`
 - requirements.txt server dependencies
 - Dockerfile image with CUDA, the server and the voice engine (see [Docker](../../getting-started/docker/))
 - docker-compose.yml service with GPU, `data/` and the models volume

@@ -1,51 +1,51 @@
 "use strict";
-// Grabar pantalla: una pestaña, una ventana o toda la pantalla (el selector del navegador),
-// toda la imagen o una zona, y a la biblioteca como un video más.
+// Record screen: a tab, a window or the whole screen (the browser's picker),
+// the whole image or an area, and into the library like any other video.
 //
-// Nada se pierde aunque se corte la red o se cierre la pestaña:
-//   - MediaRecorder entrega una parte por segundo; cada una se guarda en IndexedDB
-//     antes de subirla (PUT /api/capture/<id>/<n>, vt/capture.py) y se borra cuando
-//     el servidor la confirma. Sin conexión se sigue grabando y se sube al volver.
-//   - Al abrir la app, lo que quedó sin subir (pestaña cerrada, equipo apagado) se
-//     termina de subir y se arma solo. Un solo dueño por grabación (navigator.locks).
-//   - En vivo, el audio va por un WebSocket propio (otra sesión: no choca con lo que
-//     se está viendo) para tener transcripción y traducción mientras se graba. Lo no
-//     confirmado («covered») se guarda y se reenvía al reconectar. Si algo no llegó a
-//     procesarse en vivo, la cola lo completa con el archivo final.
+// Nothing is lost even if the network drops or the tab is closed:
+//   - MediaRecorder delivers one part per second; each one is stored in IndexedDB
+//     before uploading it (PUT /api/capture/<id>/<n>, vt/capture.py) and deleted when
+//     the server confirms it. Without a connection recording continues and uploads on return.
+//   - When the app opens, what was left to upload (tab closed, computer off) is
+//     finished uploading and assembled by itself. A single owner per recording (navigator.locks).
+//   - Live, the audio goes through its own WebSocket (another session: it doesn't clash with what
+//     is being watched) to have transcript and translation while recording. What isn't
+//     confirmed ("covered") is stored and resent on reconnect. If something didn't get
+//     processed live, the queue completes it with the final file.
 //
-// La fuente puede cambiar a mitad (se comparte otra pantalla, un celular que gira): sus tamaños se anotan
-// (record.sizes) y el servidor arma el video en un lienzo que entra a todos, sin deformar nada. Si la
-// fuente deja de enviar imagen o se desconecta, la barra lo dice y la grabación se guarda sola.
+// The source can change midway (another screen is shared, a phone that rotates): its sizes are noted
+// (record.sizes) and the server builds the video on a canvas that fits them all, without distorting anything. If
+// the source stops sending an image or disconnects, the bar says so and the recording is saved by itself.
 //
-// Sonido: el navegador trae el de la salida predeterminada de Windows y nada más. Lo que suena en otra salida
-// (Zoom en los audífonos) no llega, y un dispositivo que se desconecta deja la pista muda. Al grabar una ventana
-// o la pantalla en este equipo, el servidor graba además la salida de cada dispositivo (vt/sysaudio.py) y la
-// usa donde la grabación quedó muda. La barra avisa cuando no llega sonido (capBar).
+// Sound: the browser brings that of the default Windows output and nothing else. What plays on another output
+// (Zoom on the headphones) doesn't arrive, and a device that disconnects leaves the track silent. When recording a
+// window or the screen on this computer, the server also records each device's output (vt/sysaudio.py) and
+// uses it where the recording went silent. The bar warns when no sound is arriving (capBar).
 //
-// Zona: al pasar el cursor sobre la vista previa se resaltan los recuadros detectados
-// (detectBoxes): donde la imagen se mueve sin parar (un video) y las cajas de bordes
-// rectos (ventanas, paneles, reproductores). Clic elige, la rueda pasa al recuadro que
-// lo contiene y arrastrar marca una zona a mano. El recorte lo hace el servidor.
+// Area: hovering over the preview highlights the detected boxes
+// (detectBoxes): where the image moves nonstop (a video) and straight-edged
+// boxes (windows, panels, players). A click chooses, the wheel moves to the box that
+// contains it and dragging marks an area by hand. The server does the cropping.
 
 const CAP_DB = "translay-capture";
-// altura y tope de video (kbit/s) a 30 cuadros: los mismos de vt/capture.py (QUALITY)
+// height and video cap (kbit/s) at 30 frames: the same as in vt/capture.py (QUALITY)
 const CAP_Q = {
-  alta: { label: t("Alta"), h: 1080, kbps: 4000 },
-  media: { label: t("Media"), h: 720, kbps: 2000 },
-  ligera: { label: t("Ligera"), h: 480, kbps: 900 },
-  audio: { label: t("Solo audio"), h: 0, kbps: 0 },
+  high: { label: t("High@@feminine"), h: 1080, kbps: 4000 },
+  medium: { label: t("Medium@@feminine"), h: 720, kbps: 2000 },
+  low: { label: t("Light@@feminine"), h: 480, kbps: 900 },
+  audio: { label: t("Audio only"), h: 0, kbps: 0 },
 };
-i18nTrack(CAP_Q);  // al cambiar de idioma, sus textos también cambian (i18n.js)
+i18nTrack(CAP_Q);  // when the language changes, its texts change too (i18n.js)
 const CAP_PART_MS = 1000;
-const CAP_LIVE_KEEP = 600;  // segundos de audio sin confirmar que se guardan para reenviar
-const CAP_NO_DATA_MS = 3000;  // sin ninguna parte en este tiempo, el grabador está trabado (startRecording)
-const CAP_QUIET_DB = -60;    // un tramo más bajo que esto (dBFS) es silencio: no llega sonido
-const CAP_QUIET_S = 20;      // sin sonido por este tiempo, la barra lo dice
-const CAP_QUIET_WARN_S = 60; // y sin respaldo que lo cubra, también un aviso
+const CAP_LIVE_KEEP = 600;  // seconds of unconfirmed audio kept for resending
+const CAP_NO_DATA_MS = 3000;  // without any part in this time, the recorder is stuck (startRecording)
+const CAP_QUIET_DB = -60;    // a stretch lower than this (dBFS) is silence: no sound is arriving
+const CAP_QUIET_S = 20;      // without sound for this long, the bar says so
+const CAP_QUIET_WARN_S = 60; // and without a backup covering it, also a notice
 
-const capOpts = { q: "media", fps: 30 };
-try { Object.assign(capOpts, JSON.parse(localStorage.getItem("capOpts") || "{}")); } catch { /* sin almacenamiento */ }
-if (!CAP_Q[capOpts.q]) capOpts.q = "media";
+const capOpts = { q: "medium", fps: 30 };
+try { Object.assign(capOpts, JSON.parse(localStorage.getItem("capOpts") || "{}")); } catch { /* no storage */ }
+if (!CAP_Q[capOpts.q]) capOpts.q = "medium";
 
 /* ------------------------------------------------------------ IndexedDB */
 // captures: {id, title, lib, q, fps, crop, sizes, parts, ended, started}; parts: {id, seq, blob}
@@ -83,15 +83,15 @@ const capDrop = (id) => capTx(["captures", "parts"], "readwrite", (c, p) => {
   p.delete(IDBKeyRange.bound([id, 0], [id, Infinity]));
 });
 
-/* ------------------------------------------------------------ estimación del peso */
-// Lo que mide el archivo final: la zona (o toda la imagen) a la altura de la calidad
+/* ------------------------------------------------------------ size estimate */
+// What the final file measures: the area (or the whole image) at the quality's height
 function capOutSize(w, h, q) {
   const H = CAP_Q[q].h;
   if (!H || !w || !h) return null;
   const s = Math.min(1, H / h);
   return { w: Math.floor((w * s) / 2) * 2, h: Math.floor((h * s) / 2) * 2 };
 }
-// kbit/s de video: el tope de la calidad, proporcional a los píxeles (una zona chica pesa menos)
+// video kbit/s: the quality's cap, proportional to the pixels (a small area weighs less)
 function capKbps(out, q, fps) {
   const { h: H, kbps } = CAP_Q[q];
   if (!H || !out) return 0;
@@ -110,8 +110,8 @@ const fmtClock = (s) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
 };
 
-/* ------------------------------------------------------------ detección de recuadros */
-// Sobre una copia chica de la imagen (DW de ancho). Todo en coordenadas 0..1.
+/* ------------------------------------------------------------ box detection */
+// On a small copy of the image (DW wide). Everything in 0..1 coordinates.
 const DW = 480, CELL = 8;
 const det = { w: 0, h: 0, prev: null, act: null, boxes: [], rects: [], motion: [], t: 0 };
 
@@ -132,7 +132,7 @@ function detGray(video, canvas) {
   return { g, w, h };
 }
 
-// Movimiento: cada celda guarda qué tan seguido cambia; las que cambian casi siempre son video
+// Motion: each cell stores how often it changes; those that change almost always are video
 function detMotion({ g, w, h }) {
   const cw = Math.floor(w / CELL), ch = Math.floor(h / CELL);
   if (!det.prev || det.w !== w || det.h !== h) {
@@ -146,11 +146,11 @@ function detMotion({ g, w, h }) {
         for (let x = cx * CELL; x < cx * CELL + CELL; x += 2) diff += Math.abs(g[y * w + x] - det.prev[y * w + x]);
       }
       const k = cy * cw + cx;
-      det.act[k] = det.act[k] * 0.9 + (diff / 16 > 2.5 ? 0.1 : 0);  // ~3 s de memoria
+      det.act[k] = det.act[k] * 0.9 + (diff / 16 > 2.5 ? 0.1 : 0);  // ~3 s of memory
     }
   }
   det.prev = g;
-  // celdas activas → grupos conectados (con un hueco de una celda) → sus rectángulos
+  // active cells → connected groups (with a gap of one cell) → their rectangles
   const on = (x, y) => x >= 0 && y >= 0 && x < cw && y < ch && det.act[y * cw + x] > 0.18;
   const seen = new Uint8Array(cw * ch), out = [];
   for (let y = 0; y < ch; y++) {
@@ -177,9 +177,9 @@ function detMotion({ g, w, h }) {
   det.motion = out;
 }
 
-// Cajas: segmentos largos de borde horizontales y verticales que se cierran en rectángulo
+// Boxes: long horizontal and vertical edge segments that close into a rectangle
 function detRects({ g, w, h }) {
-  const T = 10, GAP = 2, MINH = 28, MINV = 18;  // T: bordes suaves de interfaces claras (gris sobre blanco)
+  const T = 10, GAP = 2, MINH = 28, MINV = 18;  // T: soft edges of light interfaces (gray on white)
   const hs = [], vs = [];
   for (let y = 1; y < h; y++) {
     let s = -1, miss = 0;
@@ -201,7 +201,7 @@ function detRects({ g, w, h }) {
       }
     }
   }
-  // los más largos primero; un borde de 2 px de grosor cuenta una vez
+  // the longest first; a 2 px thick edge counts once
   const thin = (list, key) => {
     list.sort((p, q) => (q.b - q.a) - (p.b - p.a));
     const kept = [];
@@ -243,15 +243,15 @@ function iou(a, b) {
 }
 const inside = (r, px, py) => px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 
-// Lo de m que cae dentro de r (0..1)
+// The part of m that falls inside r (0..1)
 function covered(r, m) {
   const x = Math.max(0, Math.min(r.x + r.w, m.x + m.w) - Math.max(r.x, m.x));
   const y = Math.max(0, Math.min(r.y + r.h, m.y + m.h) - Math.max(r.y, m.y));
   return (x * y) / (m.w * m.h || 1);
 }
 
-// Una pasada: movimiento siempre; cajas cada segundo. Lo que se mueve se ajusta a la caja más
-// chica que lo contiene (un video con partes quietas igual toma todo su reproductor).
+// One pass: motion always; boxes every second. What moves is fitted to the smallest
+// box that contains it (a video with still parts still takes its whole player).
 function detectBoxes(video, canvas) {
   const f = detGray(video, canvas);
   if (!f) return;
@@ -267,7 +267,7 @@ function detectBoxes(video, canvas) {
   det.boxes = [...videos, ...det.rects.filter((r) => !videos.some((v) => iou(v, r) > 0.88))];
 }
 
-// Recuadros bajo el cursor, del más chico al más grande (un video primero si está ahí)
+// Boxes under the cursor, from smallest to largest (a video first if there is one)
 function boxesAt(px, py) {
   const list = det.boxes.filter((b) => inside(b, px, py)).sort((a, b) => a.w * a.h - b.w * b.h);
   const vid = list.findIndex((b) => b.video);
@@ -275,17 +275,17 @@ function boxesAt(px, py) {
   return list;
 }
 
-/* ------------------------------------------------------------ elegir fuente y zona */
+/* ------------------------------------------------------------ choose source and area */
 const capUI = { stream: null, zone: null, hover: null, level: 0, drag: null, raf: 0, timer: 0 };
 const capDlg = $("#cap-dlg"), capPrev = $("#cap-preview"), capBoxes = $("#cap-boxes");
 const capWork = document.createElement("canvas");
 
 const canCapture = () => !!navigator.mediaDevices?.getDisplayMedia && window.isSecureContext;
 
-// Audio de una sola ventana: Chromium lo graba con la captura por proceso de Windows, que existe desde la
-// compilación 20348 (Windows 11; platformVersion 13 o más). Allí se pide `windowAudio: "window"` y una
-// ventana trae solo el sonido de su aplicación; en Windows 10 el sistema no lo permite y se pide lo de
-// siempre (el audio del equipo), para no quedarse sin sonido.
+// Audio of a single window: Chromium records it with Windows per-process capture, which exists since
+// build 20348 (Windows 11; platformVersion 13 or higher). There `windowAudio: "window"` is requested and a
+// window brings only its application's sound; on Windows 10 the system doesn't allow it and the usual one is
+// requested (the computer's audio), so as not to end up without sound.
 let capWinAudio = false;
 navigator.userAgentData?.getHighEntropyValues?.(["platformVersion"]).then((d) => {
   capWinAudio = navigator.userAgentData.platform === "Windows" && parseInt(d.platformVersion, 10) >= 13;
@@ -293,9 +293,9 @@ navigator.userAgentData?.getHighEntropyValues?.(["platformVersion"]).then((d) =>
 $("#cap-btn").hidden = $("#rec-btn").hidden = !canCapture();
 
 async function pickSource() {
-  // al elegir una ventana o una pestaña, el navegador la pasa al frente y Translay quedaba detrás (como si ya
-  // grabara o se hubiera cerrado): CaptureController pide no cambiar el foco; en la app de escritorio,
-  // además, la ventana vuelve al frente
+  // when a window or tab is chosen, the browser brings it to the front and Translay was left behind (as if it were
+  // already recording or had closed): CaptureController asks not to change focus; in the desktop app,
+  // the window also comes back to the front
   const controller = typeof CaptureController === "function" ? new CaptureController() : null;
   try {
     const s = await navigator.mediaDevices.getDisplayMedia({
@@ -305,11 +305,11 @@ async function pickSource() {
       ...(capWinAudio ? { windowAudio: "window" } : {}),
       ...(controller ? { controller } : {}),
     });
-    try { controller?.setFocusBehavior("no-focus-change"); } catch { /* la pantalla completa no cambia el foco */ }
+    try { controller?.setFocusBehavior("no-focus-change"); } catch { /* full screen doesn't change focus */ }
     if (DESKTOP) desktopWindow().setFocus().catch(() => {});
     return s;
   } catch (e) {
-    if (e?.name !== "NotAllowedError" && e?.name !== "AbortError") toast(t("No se pudo compartir la pantalla."));
+    if (e?.name !== "NotAllowedError" && e?.name !== "AbortError") toast(t("Couldn't share the screen."));
     return null;
   }
 }
@@ -318,7 +318,7 @@ function capStopStream(s) { s?.getTracks().forEach((t) => t.stop()); }
 
 async function openCapture() {
   $("#import-pop").hidden = true;
-  if (capRec.rec) return toast(t("Ya hay una grabación en curso"), "warn");
+  if (capRec.rec) return toast(t("A recording is already in progress"), "warn");
   const s = await pickSource();
   if (!s) return;
   capUseStream(s);
@@ -342,25 +342,25 @@ function capSrcSize() {
   return { w: capPrev.videoWidth || 0, h: capPrev.videoHeight || 0 };
 }
 
-// la zona elegida en píxeles del video
+// the chosen area in video pixels
 function capCropPx() {
   const z = capUI.zone, { w, h } = capSrcSize();
   if (!z || !w) return null;
-  const even = (n) => Math.floor(n / 2) * 2;  // como la recorta el servidor (H.264: lados pares)
+  const even = (n) => Math.floor(n / 2) * 2;  // as the server crops it (H.264: even sides)
   return { x: even(z.x * w), y: even(z.y * h), w: even(z.w * w), h: even(z.h * h) };
 }
 
 function capRender() {
   const hasAudio = !!capUI.stream?.getAudioTracks().length;
   const hasVideo = !!capUI.stream?.getVideoTracks().length;
-  // la pantalla (y una ventana en Windows 10) traen el sonido de todo el equipo (una llamada,
-  // notificaciones…); una pestaña, y una ventana en Windows 11, traen solo el suyo
+  // the screen (and a window on Windows 10) bring the sound of the whole computer (a call,
+  // notifications…); a tab, and a window on Windows 11, bring only their own
   const surface = capUI.stream?.getVideoTracks()[0]?.getSettings?.().displaySurface;
   $("#cap-warn").textContent = !hasAudio
-    ? t("Esta fuente no tiene audio y no se puede transcribir. Comparte una pestaña o la pantalla completa con «Compartir audio» activado.")
+    ? t("This source has no audio and can't be transcribed. Share a tab or the full screen with “Share audio” turned on.")
     : surface && surface !== "browser" && !(surface === "window" && capWinAudio)
-      ? (DESKTOP ? t("Se graba todo el audio del equipo, incluidas llamadas y notificaciones.")
-        : t("Se graba todo el audio del equipo, incluidas llamadas y notificaciones. Para grabar solo un video, comparte su pestaña."))
+      ? (DESKTOP ? t("All of the computer's audio is recorded, including calls and notifications.")
+        : t("All of the computer's audio is recorded, including calls and notifications. To record just one video, share its tab."))
       : "";
   $("#cap-go").disabled = !hasAudio;
   const audioOnly = capOpts.q === "audio";
@@ -371,13 +371,13 @@ function capRender() {
   for (const b of $("#cap-fps").children) b.classList.toggle("on", Number(b.dataset.fps) === capOpts.fps);
   const src = capSrcSize(), crop = capCropPx();
   const out = capOutSize(crop?.w || src.w, crop?.h || src.h, capOpts.q);
-  $("#cap-zone").textContent = !src.w ? "" : crop ? t("Zona · {w} × {h}", { w: crop.w, h: crop.h }) : t("Área completa · {w} × {h}", { w: src.w, h: src.h });
+  $("#cap-zone").textContent = !src.w ? "" : crop ? t("Area · {w} × {h}", { w: crop.w, h: crop.h }) : t("Full area · {w} × {h}", { w: src.w, h: src.h });
   $("#cap-all").hidden = !crop;
   const mb = capMBperMin(capKbps(out, capOpts.q, capOpts.fps), capOpts.q);
-  $("#cap-size").textContent = (out ? `${out.w} × ${out.h} · ` : "") + t("hasta {min} por minuto, {hour} por hora", { min: fmtMB(mb), hour: fmtMB(mb * 60) });
+  $("#cap-size").textContent = (out ? `${out.w} × ${out.h} · ` : "") + t("up to {min} per minute, {hour} per hour", { min: fmtMB(mb), hour: fmtMB(mb * 60) });
 }
 
-// el video ocupa la caja con «contain»: dónde quedó dibujado
+// the video fills the box with "contain": where it was drawn
 function capFit() {
   const r = capBoxes.getBoundingClientRect(), { w, h } = capSrcSize();
   if (!w) return null;
@@ -403,7 +403,7 @@ function capDraw() {
   const px = (b) => [f.ox + b.x * f.dw, f.oy + b.y * f.dh, b.w * f.dw, b.h * f.dh];
   const accent = getComputedStyle(capDlg).getPropertyValue("--cap-mark").trim() || "#4c8dff";
   const sel = capUI.drag?.box || capUI.zone;
-  if (sel) {  // fuera de la zona, atenuado
+  if (sel) {  // outside the area, dimmed
     const [x, y, w, h] = px(sel);
     c.fillStyle = "rgba(0, 0, 0, .5)";
     c.fillRect(f.ox, f.oy, f.dw, f.dh);
@@ -439,7 +439,7 @@ capBoxes.addEventListener("pointermove", (e) => {
   capDraw();
 });
 capBoxes.addEventListener("pointerleave", () => { capUI.hover = null; capUI.level = 0; capDraw(); });
-// la rueda sube al recuadro que contiene al actual (o baja)
+// the wheel goes up to the box that contains the current one (or down)
 capBoxes.addEventListener("wheel", (e) => {
   if (!capUI.list?.length) return;
   e.preventDefault();
@@ -458,7 +458,7 @@ capBoxes.addEventListener("pointerup", (e) => {
   capUI.drag = null;
   if (!d) return;
   const f = capFit();
-  // arrastrar marca la zona; un clic (sin moverse) elige el recuadro resaltado
+  // dragging marks the area; a click (without moving) chooses the highlighted box
   const big = d.box && f && d.box.w * f.dw > 12 && d.box.h * f.dh > 12;
   capUI.zone = big ? d.box : capUI.hover || capUI.zone;
   if (capUI.zone && capUI.zone.w > 0.985 && capUI.zone.h > 0.985) capUI.zone = null;
@@ -486,7 +486,7 @@ $("#cap-fps").addEventListener("click", (e) => {
   capRender();
 });
 function capSaveOpts() {
-  try { localStorage.setItem("capOpts", JSON.stringify(capOpts)); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem("capOpts", JSON.stringify(capOpts)); } catch { /* no storage */ }
 }
 capPrev.addEventListener("loadedmetadata", capRender);
 capPrev.addEventListener("resize", capRender);
@@ -494,14 +494,14 @@ $("#cap-q").replaceChildren(...Object.entries(CAP_Q).map(([k, v]) => el("button"
 
 capDlg.addEventListener("close", () => {
   clearInterval(capUI.timer);
-  const s = capUI.stream, crop = capCropPx();  // antes de soltar la vista previa (de ella sale el tamaño)
+  const s = capUI.stream, crop = capCropPx();  // before releasing the preview (the size comes from it)
   capUI.stream = null;
   capPrev.srcObject = null;
   if (capDlg.returnValue === "ok" && s) startRecording(s, crop);
   else capStopStream(s);
 });
 
-/* ------------------------------------------------------------ grabar */
+/* ------------------------------------------------------------ record */
 const capRec = { rec: null, id: null, t0: 0, tick: 0, seq: 0, kbps: 0, chain: null, track: null, mutedAt: 0, record: null,
   backup: false, backupSound: false, soundAt: 0, audioLost: false, warned: false };
 
@@ -516,7 +516,7 @@ async function startRecording(stream, crop) {
   const src = { w: stream.getVideoTracks()[0]?.getSettings().width || 0, h: stream.getVideoTracks()[0]?.getSettings().height || 0 };
   const out = capOutSize(crop?.w || src.w, crop?.h || src.h, q);
   const kbps = capKbps(out, q, fps);
-  // lo grabado lleva toda la imagen: margen para que la zona conserve su calidad al recortarla
+  // what is recorded carries the whole image: margin so the area keeps its quality when cropped
   const share = crop && src.w ? Math.max(1, (src.w * src.h) / (crop.w * crop.h)) : 1;
   const recKbps = audioOnly ? 0 : Math.min(16000, Math.round(kbps * 1.5 * share));
   const tracks = audioOnly ? stream.getAudioTracks() : stream.getTracks();
@@ -525,11 +525,11 @@ async function startRecording(stream, crop) {
     rec = new MediaRecorder(new MediaStream(tracks), { mimeType: capMime(audioOnly), videoBitsPerSecond: recKbps * 1000 || undefined, audioBitsPerSecond: 128000 });
   } catch {
     capStopStream(stream);
-    return toast(t("Este navegador no puede grabar la pantalla."));
+    return toast(t("This browser can't record the screen."));
   }
   const id = "cap_" + [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const when = new Date();
-  const title = t("Grabación de pantalla {date} {time}", { date: when.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }),
+  const title = t("Screen recording {date} {time}", { date: when.toLocaleDateString(LOCALE, { day: "numeric", month: "short" }),
     time: when.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }) });
   const record = { id, title, lib: vaults.current || "", q, fps, crop: crop ? [crop.x, crop.y, crop.w, crop.h].join(",") : "",
     sizes: src.w ? [`${src.w}x${src.h}`] : [], parts: 0, ended: false, started: Date.now() };
@@ -537,14 +537,14 @@ async function startRecording(stream, crop) {
     await capPut(record);
   } catch {
     capStopStream(stream);
-    return toast(t("No se puede guardar la grabación en este navegador (sin espacio o en modo privado)."));
+    return toast(t("The recording can't be saved in this browser (no space, or private mode)."));
   }
   const track = audioOnly ? null : stream.getVideoTracks()[0] || null;
   Object.assign(capRec, { rec, id, t0: performance.now(), seq: 0, kbps: kbps + capAudioKbps(q), track, mutedAt: 0, record,
     backup: false, backupSound: false, soundAt: 0, audioLost: false, warned: false });
-  // el dueño de esta grabación es esta pestaña mientras viva (otra no la sube a la vez)
+  // this tab owns this recording as long as it lives (another one doesn't upload it at the same time)
   capOwn(id, () => new Promise((done) => { capRec.release = done; }));
-  // cada parte se guarda en orden (y antes de subirla)
+  // each part is stored in order (and before uploading it)
   capRec.chain = Promise.resolve();
   const onData = (e) => {
     if (!e.data.size) return;
@@ -555,16 +555,16 @@ async function startRecording(stream, crop) {
         record.parts = seq + 1;
         await capPut(record);
       } catch {
-        toast(t("El navegador no tiene espacio suficiente. La grabación se detuvo."));
+        toast(t("The browser doesn't have enough space. The recording stopped."));
         stopRecording();
         return;
       }
       capUpload(record);
     });
   };
-  // el grabador se cae (la fuente se desconectó de golpe): lo grabado ya está guardado por partes
+  // the recorder goes down (the source disconnected suddenly): what was recorded is already saved in parts
   const onError = () => {
-    toast(t("La grabación se interrumpió. Se guardó lo grabado hasta ese momento."), "warn");
+    toast(t("The recording was interrupted. What was recorded up to that point was saved."), "warn");
     stopRecording();
   };
   const onStop = async () => {
@@ -574,16 +574,16 @@ async function startRecording(stream, crop) {
     capRec.track = null;
     clearInterval(capRec.tick);
     liveStop();
-    await capRec.chain;  // la última parte se guarda primero
+    await capRec.chain;  // the last part is saved first
     record.ended = true;
     await capPut(record).catch(() => {});
     capRec.rec = null;
     capUpload(record);
   };
   Object.assign(rec, { ondataavailable: onData, onerror: onError, onstop: onStop });
-  // La pista de audio no entrega nada (una salida que no envía datos): MediaRecorder espera a todas las pistas y
-  // no graba ni la imagen; la grabación quedaría vacía. Si no llegó ninguna parte, sigue con la imagen sola (el
-  // sonido lo pone el respaldo, si lo hay) y la barra avisa que no hay sonido
+  // The audio track delivers nothing (an output that sends no data): MediaRecorder waits for all the tracks and
+  // records not even the image; the recording would end up empty. If no part arrived, it continues with the image
+  // alone (the backup provides the sound, if there is one) and the bar warns there is no sound
   if (!audioOnly && stream.getAudioTracks().length && stream.getVideoTracks().length) {
     setTimeout(() => {
       if (capRec.rec !== rec || capRec.seq > 0 || rec.state !== "recording") return;
@@ -596,21 +596,21 @@ async function startRecording(stream, crop) {
       Object.assign(only, { ondataavailable: onData, onerror: onError, onstop: onStop });
       capRec.rec = only;
       only.start(CAP_PART_MS);
-      record.t0 = Date.now();  // el video empieza aquí: el respaldo se alinea con esto
+      record.t0 = Date.now();  // the video starts here: the backup is aligned with this
       capPut(record).catch(() => {});
       capRec.audioLost = true;
       capBar();
     }, CAP_NO_DATA_MS);
   }
-  // «Dejar de compartir» del navegador, o la ventana o el dispositivo que se grababa ya no existe
+  // the browser's "Stop sharing", or the window or device being recorded no longer exists
   stream.getVideoTracks()[0]?.addEventListener("ended", () => {
-    if (capRec.rec?.state === "recording") toast(t("Se dejó de compartir la fuente. La grabación se guardó."), "ok");
+    if (capRec.rec?.state === "recording") toast(t("The source stopped being shared. The recording was saved."), "ok");
     stopRecording();
   });
-  // sin imagen un rato (ventana minimizada, celular bloqueado o desconectado): se avisa en la barra
+  // no image for a while (window minimized, phone locked or disconnected): the bar warns about it
   track?.addEventListener("mute", () => { capRec.mutedAt = performance.now(); capBar(); });
   track?.addEventListener("unmute", () => { capRec.mutedAt = 0; capBar(); });
-  // la pista de audio se cae (se desconectó la salida que se grababa): sin respaldo, el resto quedaría mudo
+  // the audio track drops (the output being recorded was disconnected): without a backup, the rest would be silent
   stream.getAudioTracks()[0]?.addEventListener("ended", () => {
     if (audioOnly) return stopRecording();
     capRec.audioLost = true;
@@ -618,7 +618,7 @@ async function startRecording(stream, crop) {
   });
   capBackupStart(stream, record);
   rec.start(CAP_PART_MS);
-  record.t0 = Date.now();  // con esto el servidor alinea el respaldo con lo grabado
+  record.t0 = Date.now();  // with this the server aligns the backup with what was recorded
   capPut(record).catch(() => {});
   capMuteOthers(stream);
   liveStart(id, title, record.lib, stream);
@@ -626,10 +626,10 @@ async function startRecording(stream, crop) {
   capBar();
 }
 
-// «Silenciar las otras apps al grabar una ventana» (Ajustes › Agregar y descargar): en Windows 10 una
-// ventana trae el sonido de todo el equipo; el servidor (vt/appmute.py) silencia las demás aplicaciones
-// mientras dura la grabación y les devuelve el sonido al detenerla o si esta pestaña se cierra.
-// En Windows 11 la ventana ya trae solo el suyo (capWinAudio) y no hace falta.
+// "Mute other apps when recording a window" (Settings › Add and download): on Windows 10 a
+// window brings the sound of the whole computer; the server (vt/appmute.py) mutes the other applications
+// while the recording lasts and gives them their sound back when it stops or if this tab closes.
+// On Windows 11 the window already brings only its own (capWinAudio) and it isn't needed.
 function capMuteOthers(stream) {
   const track = stream.getVideoTracks()[0];
   if (!prefs.rec_mute_others || capWinAudio || !stream.getAudioTracks().length) return;
@@ -638,9 +638,9 @@ function capMuteOthers(stream) {
   send({ type: "rec_mute", on: true, label: track.label });
 }
 
-// Sonido de respaldo (vt/sysaudio.py): solo cuando lo grabado trae el sonido de todo el equipo (la pantalla, o una
-// ventana en Windows 10) y Translay corre en este equipo. Una pestaña (o una ventana en Windows 11) trae solo el
-// suyo: el respaldo le metería el de otras aplicaciones.
+// Backup sound (vt/sysaudio.py): only when what is recorded brings the sound of the whole computer (the screen, or a
+// window on Windows 10) and Translay runs on this computer. A tab (or a window on Windows 11) brings only its
+// own: the backup would add that of other applications.
 function capBackupStart(stream, record) {
   const surface = stream.getVideoTracks()[0]?.getSettings?.().displaySurface;
   if (!stream.getAudioTracks().length || !surface || surface === "browser" || (surface === "window" && capWinAudio)) return;
@@ -648,7 +648,7 @@ function capBackupStart(stream, record) {
   capRec.backup = true;
   send({ type: "rec_backup", on: true, id: record.id, lib: record.lib });
 }
-// el servidor se reinició a mitad: la sesión nueva no sabe del respaldo, se pide otra vez (sigue en otro archivo)
+// the server restarted midway: the new session doesn't know about the backup, it is requested again (continues in another file)
 function capBackupAgain() {
   if (capRec.rec && capRec.backup) send({ type: "rec_backup", on: true, id: capRec.id, lib: capRec.record?.lib || "" });
 }
@@ -659,7 +659,7 @@ function capBackupState(m) {
   capBar();
 }
 
-// ¿Cuánto hace que no llega sonido de la fuente? (0: llega). Se mide en livePcm; sin esa medida, no se sabe.
+// How long has no sound been arriving from the source? (0: it is arriving). Measured in livePcm; without that measurement, unknown.
 function capQuietFor() {
   if (!capRec.rec || !live.node) return 0;
   if (capRec.audioLost) return Infinity;
@@ -671,22 +671,22 @@ function stopRecording() {
   if (capRec.rec && capRec.rec.state !== "inactive") capRec.rec.stop();
 }
 
-// ¿Se graba o queda algo por subir? La app de escritorio no se cierra sola mientras tanto (desktop.js)
+// Recording, or something left to upload? The desktop app doesn't close by itself in the meantime (desktop.js)
 function capBusy() {
   return !!capRec.rec || [...capUp.values()].some((u) => u.state !== "error");
 }
 
-// Antes de cerrar la app de escritorio: se detiene la grabación y se espera (hasta `ms`) a que lo grabado
-// quede guardado y subido. Lo que no alcance a subir lo termina el servidor o la próxima apertura.
+// Before closing the desktop app: the recording is stopped and it waits (up to `ms`) until what was recorded
+// is saved and uploaded. Whatever doesn't get uploaded is finished by the server or by the next launch.
 async function capSettle(ms = 6000) {
   if (!capBusy()) return;
   stopRecording();
   const t0 = Date.now();
-  const pending = () => capRec.rec || [...capUp.values()].some((u) => u.state === "subiendo" && u.next < u.record.parts);
+  const pending = () => capRec.rec || [...capUp.values()].some((u) => u.state === "uploading" && u.next < u.record.parts);
   while (pending() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 200));
 }
 
-// La fuente cambió de tamaño (otra pantalla, un celular que gira): se anota para armar el video final
+// The source changed size (another screen, a phone that rotates): it is noted to build the final video
 function capTrackSize() {
   const r = capRec.record, s = capRec.track?.getSettings?.();
   if (!r || !s?.width || !s?.height) return;
@@ -696,17 +696,17 @@ function capTrackSize() {
   capPut(r).catch(() => {});
 }
 
-/* ------------------------------------------------------------ subir (reanudable) */
+/* ------------------------------------------------------------ upload (resumable) */
 const capUp = new Map();  // id → {record, busy, next, delay, state}
 
-// Un solo dueño por grabación entre pestañas; sin Web Locks, la pestaña que la empezó
+// A single owner per recording across tabs; without Web Locks, the tab that started it
 function capOwn(id, fn) {
   if (!navigator.locks) return fn();
   return navigator.locks.request("translay-cap-" + id, { ifAvailable: true }, (lock) => (lock ? fn() : null));
 }
 
 async function capUpload(record) {
-  const u = capUp.get(record.id) || { record, busy: false, next: 0, delay: 1000, state: "subiendo" };
+  const u = capUp.get(record.id) || { record, busy: false, next: 0, delay: 1000, state: "uploading" };
   capUp.set(record.id, u);
   if (u.busy) { u.again = true; return; }
   u.busy = true;
@@ -717,25 +717,25 @@ async function capUpload(record) {
       Object.assign(record, fresh);
       while (u.next < record.parts) {
         const part = await capPartGet(record.id, u.next);
-        if (!part) { u.next++; continue; }  // ya confirmada antes de recargar
+        if (!part) { u.next++; continue; }  // already confirmed before reloading
         const r = await fetch(`/api/capture/${record.id}/${u.next}?${capQs(record)}`, { method: "PUT", body: part.blob });
         const body = await r.text();
         const next = Number((body.match(/next=(\d+)/) || [])[1]);
-        // el servidor rechaza la parte (no es la red): reintentar no lo arregla
+        // the server rejects the part (it isn't the network): retrying doesn't fix it
         if (r.status >= 400 && r.status < 500 && r.status !== 409 && r.status !== 408 && r.status !== 429) {
           throw Object.assign(new Error(body || String(r.status)), { fatal: true });
         }
-        // el disco del servidor llegó a su reserva: se reintenta igual que sin conexión, lo grabado sigue aquí
+        // the server's disk reached its reserve: it is retried just like without a connection, what was recorded stays here
         if (r.status === 507) throw Object.assign(new Error(body), { space: true });
         if (!r.ok && r.status !== 409) throw new Error(String(r.status));
-        if (Number.isNaN(next)) throw new Error("sin respuesta");
+        if (Number.isNaN(next)) throw new Error("no response");
         if (next > u.next) await capPartsDrop(record.id, next);
-        else if (next < u.next) {  // el servidor perdió partes ya confirmadas: no hay forma de reponerlas
-          throw Object.assign(new Error("perdida"), { fatal: true });
+        else if (next < u.next) {  // the server lost parts already confirmed: there is no way to restore them
+          throw Object.assign(new Error("lost"), { fatal: true });
         }
         u.next = next;
         u.delay = 1000;
-        u.state = "subiendo";
+        u.state = "uploading";
         capBar();
       }
       if (record.ended && !u.again) {
@@ -748,12 +748,12 @@ async function capUpload(record) {
     if (e.fatal) {
       u.state = "error";
       capBar();
-      toast(e.message === "perdida" ? t("No se encontró la copia de la grabación en el servidor. No se pudo completar.")
-        : t("No se pudo guardar la grabación. {error}", { error: e.message }));
+      toast(e.message === "lost" ? t("The recording's copy wasn't found on the server. It couldn't be completed.")
+        : t("Couldn't save the recording. {error}", { error: e.message }));
       return;
     }
-    // sin conexión: lo grabado sigue en este equipo y se reintenta con espera creciente
-    u.state = e.space ? "sin espacio" : "sin conexión";
+    // no connection: what was recorded stays on this computer and is retried with a growing wait
+    u.state = e.space ? "no-space" : "offline";
     capBar();
     clearTimeout(u.retry);
     u.retry = setTimeout(() => capUpload(record), u.delay);
@@ -763,9 +763,9 @@ async function capUpload(record) {
   }
 }
 
-// Las opciones de la grabación van con cada parte: si la página no vuelve (se cerró el navegador o la app,
-// o se abre Translay por otra dirección), el servidor la termina solo con ellas (vt/capture.py, sweep).
-// Otra forma de fuente a mitad de la grabación: la zona elegida ya no corresponde (el servidor arma un lienzo).
+// The recording options go with each part: if the page doesn't come back (the browser or the app was closed,
+// or Translay is opened at another address), the server finishes it by itself with them (vt/capture.py, sweep).
+// Another source shape midway through the recording: the chosen area no longer applies (the server builds a canvas).
 function capQs(record, extra = {}) {
   const sizes = record.sizes || [];
   return new URLSearchParams({ q: record.q, fps: record.fps, crop: sizes.length > 1 ? "" : record.crop,
@@ -773,15 +773,15 @@ function capQs(record, extra = {}) {
 }
 
 async function capFinish(record, u) {
-  u.state = "armando";
+  u.state = "assembling";
   capBar();
   const r = await fetch(`/api/capture/${record.id}/end?${capQs(record, { parts: record.parts })}`, { method: "PUT" });
   const text = await r.text();
-  if (r.status === 409) { u.next = Number((text.match(/next=(\d+)/) || [])[1]) || 0; throw new Error("faltan partes"); }
+  if (r.status === 409) { u.next = Number((text.match(/next=(\d+)/) || [])[1]) || 0; throw new Error("missing parts"); }
   if (!r.ok) {
     u.state = "error";
     capBar();
-    toast(r.status === 400 ? t("La grabación está vacía y no se guardó") : `${text}.`);
+    toast(r.status === 400 ? t("The recording is empty and wasn't saved") : `${text}.`);
     if (r.status === 400) await capDrop(record.id).catch(() => {});
     return;
   }
@@ -789,13 +789,13 @@ async function capFinish(record, u) {
   capUp.delete(record.id);
   capRec.release?.();
   send({ type: "library" });
-  if (prefs.import_mode !== "descargar") send({ type: "queue_add", video: record.id });
+  if (prefs.import_mode !== "download") send({ type: "queue_add", video: record.id });
   capBar();
-  toast(prefs.import_mode !== "descargar" ? t("Grabación guardada y agregada a la cola") : t("Grabación guardada en la biblioteca"), "ok",
-    { label: t("Ver"), onClick: () => playItem(record.id) });
+  toast(prefs.import_mode !== "download" ? t("Recording saved and added to the queue") : t("Recording saved to the library"), "ok",
+    { label: t("View@@action"), onClick: () => playItem(record.id) });
 }
 
-// Al abrir la app: lo que quedó a medias (pestaña cerrada, sin conexión, equipo apagado)
+// When the app opens: what was left half done (tab closed, no connection, computer off)
 async function capResume() {
   let list = [];
   try { list = await capGetAll(); } catch { return; }
@@ -804,17 +804,17 @@ async function capResume() {
     capOwn(r.id, async () => {
       if (!r.ended) { r.ended = true; await capPut(r).catch(() => {}); }
       await capUpload(r);
-      // se queda con la grabación hasta terminarla (o hasta cerrar la pestaña)
+      // keeps the recording until it is finished (or until the tab is closed)
       while (capUp.has(r.id) && capUp.get(r.id).state !== "error") await new Promise((res) => setTimeout(res, 2000));
     });
   }
 }
-// volvió la red: no se espera al próximo reintento
+// the network came back: don't wait for the next retry
 window.addEventListener("online", () => {
-  for (const u of capUp.values()) if (u.state === "sin conexión" || u.state === "sin espacio") { clearTimeout(u.retry); capUpload(u.record); }
+  for (const u of capUp.values()) if (u.state === "offline" || u.state === "no-space") { clearTimeout(u.retry); capUpload(u.record); }
 });
 
-/* ------------------------------------------------------------ en vivo */
+/* ------------------------------------------------------------ live */
 const live = { ws: null, id: null, title: "", lib: "", ctx: null, node: null, pending: [], covered: 0, samples: 0, open: false, closed: true, text: "" };
 
 function liveStart(id, title, libId, stream) {
@@ -828,7 +828,7 @@ function liveStart(id, title, libId, stream) {
     const node = new AudioWorkletNode(ctx, "capture", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       processorOptions: { target: SR, chunk: 1600 } });
     const mute = ctx.createGain();
-    mute.gain.value = 0;  // ya se escucha en la fuente: aquí solo se analiza
+    mute.gain.value = 0;  // it is already heard at the source: here it is only analyzed
     ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(node);
     node.connect(mute).connect(ctx.destination);
     node.port.onmessage = (e) => livePcm(e.data);
@@ -837,7 +837,7 @@ function liveStart(id, title, libId, stream) {
 }
 
 function livePcm(pcm) {
-  // ¿hay sonido? (para el aviso de la barra): una muestra de cada 8 alcanza
+  // is there sound? (for the bar's notice): one sample out of every 8 is enough
   let sum = 0, n = 0;
   for (let i = 0; i < pcm.length; i += 8, n++) sum += pcm[i] * pcm[i];
   if (n && 20 * Math.log10(Math.sqrt(sum / n) / 32768 || 1e-9) > CAP_QUIET_DB) capRec.soundAt = performance.now();
@@ -847,7 +847,7 @@ function livePcm(pcm) {
   new DataView(buf).setFloat64(0, t, true);
   new Int16Array(buf, 8).set(pcm);
   live.pending.push({ t, end: live.samples / SR, buf });
-  // lo que no se confirma en 10 min queda para la cola (con el archivo final)
+  // what isn't confirmed within 10 min is left for the queue (with the final file)
   while (live.pending.length && live.pending[0].end < live.samples / SR - CAP_LIVE_KEEP) live.pending.shift();
   if (live.open && live.ws.readyState === WebSocket.OPEN) live.ws.send(buf);
 }
@@ -885,7 +885,7 @@ function liveConnect() {
   };
 }
 
-// la sesión nueva abre la transcripción y recibe lo que no se confirmó (en orden)
+// the new session opens the transcript and receives what wasn't confirmed (in order)
 function liveOpen() {
   live.ws.send(JSON.stringify({ type: "open", id: live.id, name: live.title }));
   for (const p of live.pending) live.ws.send(p.buf);
@@ -896,30 +896,30 @@ function liveOpen() {
 function liveStop() {
   live.closed = true;
   if (live.ws?.readyState === WebSocket.OPEN) live.ws.send(JSON.stringify({ type: "end" }));
-  setTimeout(() => live.ws?.close(), 3000);  // tiempo para cerrar la última frase
+  setTimeout(() => live.ws?.close(), 3000);  // time to close the last sentence
   live.node?.disconnect();
   live.ctx?.close().catch(() => {});
   live.node = live.ctx = null;
 }
 
-/* ------------------------------------------------------------ barra de grabación */
+/* ------------------------------------------------------------ recording bar */
 function capBar() {
   const bar = $("#cap-bar");
   const recording = !!capRec.rec;
   const ups = [...capUp.values()].filter((u) => u.state !== "error");
   bar.hidden = !recording && !ups.length;
   if (bar.hidden) return;
-  // «sin conexión» es solo cuando no se puede subir lo grabado (la transcripción en vivo no cuenta:
-  // si no llega, la cola la completa con el archivo final)
-  const offline = ups.some((x) => x.state === "sin conexión");
-  const full = ups.some((x) => x.state === "sin espacio");
+  // "no connection" is only when what was recorded can't be uploaded (the live transcript doesn't count:
+  // if it doesn't arrive, the queue completes it with the final file)
+  const offline = ups.some((x) => x.state === "offline");
+  const full = ups.some((x) => x.state === "no-space");
   const noImage = recording && capRec.mutedAt && performance.now() - capRec.mutedAt > 2000;
   const quiet = recording ? capQuietFor() : 0;
-  const covered = quiet && capRec.backup && capRec.backupSound;  // el respaldo sí tiene sonido: se usa ese
+  const covered = quiet && capRec.backup && capRec.backupSound;  // the backup does have sound: that one is used
   if (quiet && !covered && !capRec.warned && (capRec.audioLost || quiet >= CAP_QUIET_WARN_S)) {
     capRec.warned = true;
-    toast(capRec.audioLost ? t("Se perdió el sonido de la grabación. Detenla y vuelve a elegir la fuente para recuperarlo.")
-      : t("La grabación no recibe sonido. Revisa que lo que grabas se escuche en este equipo."), "warn");
+    toast(capRec.audioLost ? t("The recording lost its sound. Stop it and choose the source again to get it back.")
+      : t("The recording isn't getting any sound. Check that what you're recording can be heard on this computer."), "warn");
   }
   bar.classList.toggle("quiet", !!quiet && !covered);
   bar.classList.toggle("rec", recording);
@@ -928,17 +928,17 @@ function capBar() {
     capTrackSize();
     const secs = (performance.now() - capRec.t0) / 1000;
     $("#cap-time").textContent = fmtClock(secs);
-    $("#cap-meta").textContent = noImage ? t("La fuente no envía imagen")
-      : offline ? t("Sin conexión. Guardando en este equipo") : full ? t("Sin espacio en el disco. Guardando en este equipo")
-      : covered ? t("Sin sonido de la fuente: se graba el del equipo")
-      : quiet ? (capRec.audioLost ? t("Se perdió el sonido de la fuente") : t("Sin sonido desde hace {time}", { time: fmtClock(quiet) }))
-      : t("hasta {size}", { size: fmtMB((capRec.kbps * secs) / 8 / 1000) });
+    $("#cap-meta").textContent = noImage ? t("The source isn't sending video")
+      : offline ? t("Offline. Saving on this computer") : full ? t("Disk full. Saving on this device")
+      : covered ? t("No sound from the source: recording the computer's")
+      : quiet ? (capRec.audioLost ? t("The source's sound was lost") : t("No sound for {time}", { time: fmtClock(quiet) }))
+      : t("up to {size}", { size: fmtMB((capRec.kbps * secs) / 8 / 1000) });
   } else {
-    const done = ups.find((x) => x.state === "armando"), u = ups[0];
-    $("#cap-time").textContent = done ? t("Generando el video") : offline ? t("Sin conexión") : full ? t("Sin espacio en el disco")
-      : t("Guardando la grabación");
-    $("#cap-meta").textContent = done ? "" : offline ? t("Se subirá al restablecer la conexión")
-      : full ? t("Se guardará al liberar espacio")
+    const done = ups.find((x) => x.state === "assembling"), u = ups[0];
+    $("#cap-time").textContent = done ? t("Building the video") : offline ? t("Offline") : full ? t("Disk full")
+      : t("Saving the recording");
+    $("#cap-meta").textContent = done ? "" : offline ? t("It will upload when the connection is back")
+      : full ? t("It will be saved once there is free space")
       : u.record.parts ? `${Math.min(99, Math.round((u.next / u.record.parts) * 100))} %` : "";
   }
   $("#cap-live").textContent = recording ? live.text : "";
@@ -947,7 +947,7 @@ function capBar() {
 $("#cap-btn").addEventListener("click", openCapture);
 $("#cap-stop").addEventListener("click", stopRecording);
 window.addEventListener("beforeunload", (e) => {
-  // cerrar mientras graba corta la grabación (lo grabado se sube al volver a abrir la app)
+  // closing while recording cuts the recording (what was recorded is uploaded when the app is opened again)
   if (capRec.rec) e.preventDefault();
 });
 if (window.indexedDB) capResume();

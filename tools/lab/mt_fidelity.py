@@ -30,7 +30,7 @@ sys.path.insert(0, str(ROOT))
 
 from vt import llm  # noqa: E402
 
-# traductores hechos para traducir (Tencent, Apache-2.0), solo para este lab: perdieron (ver docs, development/testing)
+# translators built for translating (Tencent, Apache-2.0), only for this lab: they lost (see docs, development/testing)
 for _m in (llm.Model("hy-mt2-1.8b", "Hy-MT2 1.8B", "tencent/Hy-MT2-1.8B-GGUF", "6c541cd9ce", "Hy-MT2-1.8B-Q4_K_M.gguf",
                      1.13, "Apache-2.0"),
            llm.Model("hy-mt2-7b", "Hy-MT2 7B", "tencent/Hy-MT2-7B-GGUF", "0924f827be", "Hy-MT2-7B-Q4_K_M.gguf", 4.62,
@@ -122,7 +122,7 @@ def run(rows: list[dict], systems: list[str], build: str):
                     t = res["text"].strip().strip('"').strip()
                     r[name] = t.splitlines()[0].strip() if t else ""
                     r[name + "_ms"] = round(res["total_s"] * 1000)
-                print(f"  {name}: mediana {statistics.median(r[name + '_ms'] for r in rows)} ms/frase", flush=True)
+                print(f"  {name}: median {statistics.median(r[name + '_ms'] for r in rows)} ms/sentence", flush=True)
         finally:
             srv.stop()
 
@@ -174,17 +174,17 @@ def main():
     if a.score:
         return score(d)
     d.mkdir(parents=True, exist_ok=True)
-    if a.reuse:  # las mismas frases (y lo ya traducido) de otra corrida
+    if a.reuse:  # the same sentences (and what was already translated) from another run
         rows = json.loads((OUT / a.reuse / "outputs.json").read_text(encoding="utf-8"))
     else:
         rows = sample(a.videos, a.every, json.loads(a.ids))
-    print(f"{len(rows)} frases", flush=True)
+    print(f"{len(rows)} sentences", flush=True)
     t0 = time.time()
     run(rows, a.systems, a.build)
     (d / "outputs.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     shown = a.systems + [k for k in a.keep if k not in a.systems]
     (d / "blind.json").write_text(json.dumps(blind(rows, shown), ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"listo en {time.time() - t0:.0f}s → {d}", flush=True)
+    print(f"done in {time.time() - t0:.0f}s → {d}", flush=True)
 
 
 if __name__ == "__main__":

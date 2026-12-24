@@ -1,7 +1,7 @@
-"""Estado en JSON que aguanta un apagón (vt/jsonio.py) y biblioteca que se rearma sola (vt/librepair.py).
+"""State in JSON that survives a power cut (vt/jsonio.py) and a library that rebuilds itself (vt/librepair.py).
 
-El 2026-12-12 un cuelgue del equipo dejó library.json lleno de ceros: Windows había anotado el reemplazo en el disco
-pero no los datos. Estas pruebas reproducen ese archivo (y otros dañados) y lo que la app hace con cada uno.
+On 2026-12-12 a computer hang left library.json full of zeros: Windows had recorded the replacement on disk
+but not the data. These tests reproduce that file (and other damaged ones) and what the app does with each.
 
     python -m pytest tests/test_durable.py
 """
@@ -20,7 +20,7 @@ from vt.jsonio import load, read_json, write_json  # noqa: E402
 
 
 def zero(f: Path, n: int = 6188):
-    """Lo que dejó el apagón: el tamaño correcto, todo en ceros."""
+    """What the power cut left: the right size, all zeros."""
     f.write_bytes(b"\x00" * n)
 
 
@@ -38,7 +38,7 @@ def test_write_goes_to_disk_before_replacing(tmp_path, monkeypatch):
     f = tmp_path / "library.json"
     write_json(f, {"videos": {}})
     write_json(f, {"videos": {"a": 1}})
-    assert len(synced) == 2  # cada escritura baja el temporal al disco antes del reemplazo
+    assert len(synced) == 2  # each write flushes the temporary to disk before the replacement
     assert read_json(f) == {"videos": {"a": 1}} and read_json(f.with_name("library.json.bak")) == {"videos": {}}
     assert not list(tmp_path.glob("*.tmp"))
 
@@ -47,24 +47,24 @@ def test_a_good_backup_is_never_replaced_by_a_broken_file(tmp_path):
     f, bak = tmp_path / "library.json", tmp_path / "library.json.bak"
     write_json(f, {"v": 1})
     write_json(f, {"v": 2})
-    zero(f)  # el archivo quedó en ceros; el .bak (v1) es lo único bueno
+    zero(f)  # the file was left full of zeros; the .bak (v1) is the only good thing
     write_json(f, {"v": 3})
-    assert json.loads(bak.read_text(encoding="utf-8")) == {"v": 1}  # antes, el .bak pasaba a ser los ceros
+    assert json.loads(bak.read_text(encoding="utf-8")) == {"v": 1}  # before, the .bak became the zeros
     assert read_json(f) == {"v": 3}
     write_json(f, {"v": 4})
-    assert json.loads(bak.read_text(encoding="utf-8")) == {"v": 3}  # con un archivo bueno, la rotación sigue
+    assert json.loads(bak.read_text(encoding="utf-8")) == {"v": 3}  # with a good file, the rotation goes on
 
 
 def test_truncated_file_comes_back_from_its_backup(tmp_path):
     f = tmp_path / "prefs.json"
     write_json(f, {"v": 1})
-    write_json(f, {"v": 2, "texto": "x" * 200})
-    f.write_bytes(f.read_bytes()[:40])  # cortado a la mitad
+    write_json(f, {"v": 2, "subtitles": "x" * 200})
+    f.write_bytes(f.read_bytes()[:40])  # cut halfway
     data, how = load(f)
     assert (data, how) == ({"v": 1}, "bak")
-    assert read_json(f) == {"v": 1} and load(f)[1] == "ok"  # el respaldo vuelve a ser el archivo…
-    assert read_json(f.with_name("prefs.json.bak")) == {"v": 1}  # … y sigue también de respaldo
-    assert len(list(tmp_path.glob("prefs.json.broken-*"))) == 1  # el dañado queda aparte, no se borra
+    assert read_json(f) == {"v": 1} and load(f)[1] == "ok"  # the backup becomes the file again…
+    assert read_json(f.with_name("prefs.json.bak")) == {"v": 1}  # … and also remains the backup
+    assert len(list(tmp_path.glob("prefs.json.broken-*"))) == 1  # the damaged one is set aside, not deleted
     assert jsonio.repairs[0]["how"] == "bak"
 
 
@@ -86,8 +86,8 @@ def test_missing_file_is_left_alone(tmp_path):
 
 
 def _library_folder(root: Path):
-    """Una biblioteca con dos videos de YouTube (uno solo con audio), un archivo del equipo, un enlace y una
-    transcripción cuyo archivo ya se liberó."""
+    """A library with two YouTube videos (one with audio only), a file from the computer, a link and a
+    transcript whose file has already been freed."""
     yt, tr, lib = root / "youtube", root / "transcripts", root / "library"
     for d in (yt, tr, lib, root / "audio" / "yt_AAAAAAAAAAA"):
         d.mkdir(parents=True)
@@ -100,7 +100,7 @@ def _library_folder(root: Path):
     (yt / "BBBBBBBBBBB.json").write_text(json.dumps({
         "id": "BBBBBBBBBBB", "video": "", "audio": "/media/yt/BBBBBBBBBBB.m4a", "audio_only": True,
         "title": "Solo audio", "duration": 30}), encoding="utf-8")
-    zero(yt / "CCCCCCCCCCC.json", 300)  # sus datos también se dañaron: vuelve por su transcripción
+    zero(yt / "CCCCCCCCCCC.json", 300)  # its data was damaged too: it comes back from its transcript
     (root / "audio" / "yt_AAAAAAAAAAA" / "fondo.m4a").write_bytes(b"")
     (lib / "5683f09bf1e1c4acc98b18ab3ee16f44.mp4").write_bytes(b"")
     (lib / "5683f09bf1e1c4acc98b18ab3ee16f44.jpg").write_bytes(b"")
@@ -134,7 +134,7 @@ def test_library_rebuilds_itself_when_it_and_its_backup_are_zeroed(tmp_path):
     assert (a["lang"], a["summarized"], a["bg"]) == ("en", True, "/audio/yt_AAAAAAAAAAA/fondo.m4a")
     b = v["yt_BBBBBBBBBBB"]
     assert (b["media"], b["audio_only"]) == ("/media/yt/BBBBBBBBBBB.m4a", True)
-    c = v["yt_CCCCCCCCCCC"]  # sin archivo ni datos de YouTube: vuelve con su transcripción, sin `media`
+    c = v["yt_CCCCCCCCCCC"]  # no file or YouTube data: it comes back with its transcript, without `media`
     assert (c["title"], c["lang"], c["mode"], c["duration"], c["thumb"]) == \
         ("Liberado", "pt", "transcribe", 58.5, "/thumb/yt/CCCCCCCCCCC.jpg") and "media" not in c
     f = v["5683f09bf1e1c4acc98b18ab3ee16f44"]
@@ -144,7 +144,7 @@ def test_library_rebuilds_itself_when_it_and_its_backup_are_zeroed(tmp_path):
     assert (k["source"], k["url"], k["media"], k["audio_only"]) == \
         ("link", "https://x.test/a.mp3", "/media/lib/lk_0123456789abcdef.m4a", True)
     assert lib.data["collections"] == [] and lib.repaired["videos"] == 5
-    # lo dañado quedó aparte y la biblioteca rearmada ya está guardada
+    # the damaged one was set aside and the rebuilt library is already saved
     assert len(list(tmp_path.glob("library.json*.broken-*"))) == 2
     assert len(Library(tmp_path / "library.json").data["videos"]) == 5
     assert [r.get("kind") for r in jsonio.repairs] == ["library"]
@@ -160,7 +160,7 @@ def test_library_uses_its_backup_and_starts_clean_when_new(tmp_path):
     lib.register("yt_AAAAAAAAAAA", title="Uno")
     zero(tmp_path / "library.json")
     again = Library(tmp_path / "library.json")
-    assert [c["name"] for c in again.data["collections"]] == ["Favoritos"]  # el .bak tenía la colección
+    assert [c["name"] for c in again.data["collections"]] == ["Favoritos"]  # the .bak had the collection
     assert again.repaired is None and jsonio.repairs[0]["how"] == "bak"
 
 
@@ -180,7 +180,7 @@ def test_zeroed_transcript_is_kept_aside_and_redone(tmp_path):
     store = Store(tmp_path)
     zero(tmp_path / "yt_AAAAAAAAAAA.json", 1000)
     t = store.open("yt_AAAAAAAAAAA", "Uno")
-    assert t.segments == [] and t.covered == []  # la cola la vuelve a transcribir
+    assert t.segments == [] and t.covered == []  # the queue transcribes it again
     assert len(list(tmp_path.glob("yt_AAAAAAAAAAA.json.broken-*"))) == 1
     t.add_covered(0, 5)
     t.save()
@@ -212,10 +212,10 @@ def test_zeroed_prefs_queue_and_voices_start_with_defaults(tmp_path):
     d = tmp_path / "voices" / "yt_AAAAAAAAAAA"
     d.mkdir(parents=True)
     zero(d / "voices.json", 500)
-    assert VideoVoices(tmp_path / "voices", "yt_AAAAAAAAAAA", None).meta == {}  # las voces se vuelven a elegir
+    assert VideoVoices(tmp_path / "voices", "yt_AAAAAAAAAAA", None).meta == {}  # the voices are chosen again
 
 
-# ------------------------------------------------------------- seguridad: falla cerrado
+# ------------------------------------------------------------- security: fails closed
 
 
 def _req(peer="192.168.1.5", **h):
@@ -225,22 +225,22 @@ def _req(peer="192.168.1.5", **h):
 
 
 def test_zeroed_auth_fails_closed_and_never_revives_an_old_copy(tmp_path):
-    """auth.json en ceros: nadie entra como dueño desde otro equipo, ninguna clave de API sirve, el acceso desde la
-    red queda apagado, y un respaldo viejo (con una clave ya revocada) nunca se usa."""
+    """auth.json full of zeros: nobody gets in as owner from another computer, no API key works, access from the
+    network is turned off, and an old backup (with an already revoked key) is never used."""
     from vt.auth import Auth
     from vt.vaults import Vaults
 
     vs = Vaults(tmp_path)
     auth = Auth(tmp_path / "auth.json", vs)
     auth.set_owner_password("clave-larga")
-    _, token = auth.create_key("script", "all", "escritura")
+    _, token = auth.create_key("script", "all", "write")
     auth.data["network"] = True
     owner_tok = auth.login("clave-larga")
     auth._save()
     assert auth.access(_req(authorization=f"Bearer {token}")).can_import("principal")
-    assert not (tmp_path / "auth.json.bak").exists()  # sin respaldo: una versión anterior no puede volver
+    assert not (tmp_path / "auth.json.bak").exists()  # without a backup: a previous version can't come back
     old = (tmp_path / "auth.json").read_bytes()
-    (tmp_path / "auth.json.bak").write_bytes(old)  # aunque alguien deje uno
+    (tmp_path / "auth.json.bak").write_bytes(old)  # even if someone leaves one
     zero(tmp_path / "auth.json", len(old))
 
     auth = Auth(tmp_path / "auth.json", vs)
@@ -250,10 +250,10 @@ def test_zeroed_auth_fails_closed_and_never_revives_an_old_copy(tmp_path):
     cookie_req = Request("GET", "/", {}, {"host": "127.0.0.1:8765", "cookie": f"vt_s={owner_tok}"}, "192.168.1.5")
     assert not auth.access(cookie_req).owner
     assert auth.login("clave-larga") is None
-    assert auth.access(_req("127.0.0.1")).owner  # en este equipo el dueño sigue entrando para arreglarlo
+    assert auth.access(_req("127.0.0.1")).owner  # on this computer the owner still gets in to fix it
     assert len(list(tmp_path.glob("auth.json.broken-*"))) == 1
     assert jsonio.repairs[-1]["kind"] == "auth"
-    # basura que sí es JSON pero no tiene la forma: también cerrado
+    # junk that is JSON but doesn't have the shape: also closed
     (tmp_path / "auth.json").write_text('{"owner": "x", "keys": [1]}', encoding="utf-8")
     assert Auth(tmp_path / "auth.json", vs).broken
 
@@ -265,16 +265,16 @@ def test_vault_restored_from_backup_keeps_the_access_of_this_computer(tmp_path):
     vs = Vaults(tmp_path)
     sci = vs.create("Ciencia")
     auth = Auth(tmp_path / "auth.json", vs)
-    auth.set_vault_access("ciencia", "publica", "ver")
-    auth.set_vault_access("ciencia", "clave", "importar", "secreta1")
+    auth.set_vault_access("ciencia", "public", "view")
+    auth.set_vault_access("ciencia", "password", "import", "secreta1")
     vs.update("ciencia", icon="star")
     meta = sci.root / "vault.json"
-    assert "access" not in meta.read_text("utf-8")  # ni el acceso ni el hash de su contraseña van en la carpeta
+    assert "access" not in meta.read_text("utf-8")  # neither the access nor its password hash goes in the folder
     zero(meta, 400)
     vs = Vaults(tmp_path)
     v = vs.get("ciencia")
-    assert v.name == "Ciencia"  # nombre, color e ícono vuelven del respaldo…
-    assert (v.meta["access"]["mode"], v.meta["access"]["perm"]) == ("clave", "importar")  # … y el acceso, de libraries.json
+    assert v.name == "Ciencia"  # name, color and icon come back from the backup…
+    assert (v.meta["access"]["mode"], v.meta["access"]["perm"]) == ("password", "import")  # … and the access, from libraries.json
     assert not Auth(tmp_path / "auth.json", vs).access(_req()).any
 
 
@@ -290,16 +290,16 @@ def test_zeroed_webhooks_and_library_list_do_not_revive_old_copies(tmp_path):
     vs.create("Ciencia")
     zero(tmp_path / "libraries.json", 300)
     vs = Vaults(tmp_path)
-    assert [v.id for v in vs.all()] == ["principal"]  # se vuelve a abrir con «Abrir carpeta»
+    assert [v.id for v in vs.all()] == ["principal"]  # it is opened again with "Open folder"
     assert jsonio.repairs[-1]["kind"] == "libraries"
-    assert (tmp_path / "libraries" / "ciencia" / "library.json").exists()  # sus archivos siguen ahí
+    assert (tmp_path / "libraries" / "ciencia" / "library.json").exists()  # its files are still there
 
 
-# ------------------------------------------------------- revisión: archivos tomados, rearmado, seguridad
+# ------------------------------------------------------- review: files in use, rebuilding, security
 
 
 class _Locked:
-    """Otro programa con el archivo tomado (como un antivirus o una sincronización): nadie más lo puede leer."""
+    """Another program with the file locked (like an antivirus or a sync): nobody else can read it."""
 
     def __init__(self, path: Path):
         import msvcrt
@@ -328,14 +328,14 @@ def test_a_locked_file_never_falls_back_to_its_older_backup(tmp_path, monkeypatc
     jsonio._good.clear()
     lock = _Locked(f)
     try:
-        assert load(f, "DEF") == ("DEF", "unreadable")  # antes: ({"v": 1}, "bak") y un aviso de «dañado»
+        assert load(f, "DEF") == ("DEF", "unreadable")  # before: ({"v": 1}, "bak") and a "damaged" notice
         assert not jsonio.repairs and not list(tmp_path.glob("*.broken-*"))
-        with pytest.raises(jsonio.Unreadable):  # lo que hay en memoria no se guarda encima del que no se leyó
+        with pytest.raises(jsonio.Unreadable):  # what is in memory isn't saved over what couldn't be read
             write_json(f, {"v": "por defecto"})
     finally:
         lock.close()
     assert load(f) == ({"v": 2}, "ok")
-    write_json(f, {"v": 3})  # leído bien: ya se puede guardar
+    write_json(f, {"v": 3})  # read fine: it can be saved now
     assert read_json(f.with_name("prefs.json.bak")) == {"v": 2}
 
 
@@ -356,7 +356,7 @@ def test_locked_startup_files_stop_the_start_with_a_clear_message(tmp_path, monk
             assert name in str(e.value) and "otro programa" in str(e.value)
         finally:
             lock.close()
-    # libraries.json tomado: no arranca (antes arrancaba solo con Principal y la guardaba así encima)
+    # libraries.json locked: it doesn't start (before, it started with only Main and saved it that way on top)
     vs = Vaults(tmp_path)
     vs.create("Ciencia")
     lock = _Locked(tmp_path / "libraries.json")
@@ -365,12 +365,12 @@ def test_locked_startup_files_stop_the_start_with_a_clear_message(tmp_path, monk
             Vaults(tmp_path)
     finally:
         lock.close()
-    # una biblioteca que no se pudo abrir sigue en la lista guardada
+    # a library that couldn't be opened stays in the saved list
     lock = _Locked(tmp_path / "libraries" / "ciencia" / "vault.json")
     try:
         vs = Vaults(tmp_path)
         assert [v.id for v in vs.all()] == ["principal"]
-        vs._save()  # cualquier guardado de la lista (cambiar de biblioteca, crear otra)
+        vs._save()  # any save of the list (switching library, creating another)
     finally:
         lock.close()
     assert [v.id for v in Vaults(tmp_path).all()] == ["principal", "ciencia"]
@@ -382,31 +382,31 @@ def test_vault_access_closed_from_backup_stays_closed_after_restart(tmp_path):
     root = tmp_path / "lib"
     root.mkdir()
     (root / "vault.json.bak").write_text(json.dumps(
-        {"name": "X", "access": {"mode": "publica", "perm": "importar", "pw": {"salt": "00", "hash": "h"}, "pv": 1}}))
+        {"name": "X", "access": {"mode": "public", "perm": "import", "pw": {"salt": "00", "hash": "h"}, "pv": 1}}))
     zero(root / "vault.json", 50)
     v = Vault("x", root, tmp_path / "cookies.txt")
-    assert v.meta["access"] == {"mode": "privada", "perm": "ver", "pv": 2}
-    again = Vault("x", root, tmp_path / "cookies.txt")  # antes: el disco seguía con la pública
-    assert again.meta["access"] == {"mode": "privada", "perm": "ver", "pv": 2} and again.name == "X"
+    assert v.meta["access"] == {"mode": "private", "perm": "view", "pv": 2}
+    again = Vault("x", root, tmp_path / "cookies.txt")  # before: the disk still had the public one
+    assert again.meta["access"] == {"mode": "private", "perm": "view", "pv": 2} and again.name == "X"
     assert [r.get("kind") for r in jsonio.repairs] == ["vault_access"]
 
 
 def test_an_old_access_never_reaches_the_disk_even_if_saving_fails(tmp_path, monkeypatch):
-    """El respaldo decía «pública»: si la app se corta o no puede guardar al cerrarla, el próximo arranque no la abre."""
+    """The backup said "public": if the app is cut off or can't save when closing it, the next start doesn't open it."""
     from vt.vaults import Vault
 
     root = tmp_path / "lib"
     root.mkdir()
-    (root / "vault.json.bak").write_text(json.dumps({"name": "X", "access": {"mode": "publica", "perm": "importar", "pv": 1}}))
+    (root / "vault.json.bak").write_text(json.dumps({"name": "X", "access": {"mode": "public", "perm": "import", "pv": 1}}))
     zero(root / "vault.json", 50)
     with monkeypatch.context() as m:
         def full(*a, **k):
             raise PermissionError("tomado")
         m.setattr(jsonio, "write_json", full)
         m.setattr(jsonio, "write_atomic", full)
-        assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "privada"
-    assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "privada"
-    assert json.loads((root / "vault.json").read_text(encoding="utf-8"))["access"]["mode"] == "privada"
+        assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "private"
+    assert Vault("x", root, tmp_path / "cookies.txt").meta["access"]["mode"] == "private"
+    assert json.loads((root / "vault.json").read_text(encoding="utf-8"))["access"]["mode"] == "private"
 
 
 def test_rebuild_is_retried_when_saving_it_fails(tmp_path, monkeypatch):
@@ -422,7 +422,7 @@ def test_rebuild_is_retried_when_saving_it_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(library_mod, "write_json", full)
     with pytest.raises(OSError):
         Library(tmp_path / "library.json")
-    assert (tmp_path / "library.json").exists() and (tmp_path / "library.json.bak").exists()  # siguen para reintentar
+    assert (tmp_path / "library.json").exists() and (tmp_path / "library.json.bak").exists()  # they stay for retrying
     monkeypatch.undo()
     lib = Library(tmp_path / "library.json")
     assert len(lib.data["videos"]) == 5 and not (tmp_path / "library.json.bak").exists()
@@ -441,7 +441,7 @@ def test_odd_transcripts_never_stop_the_rebuild(tmp_path):
     (tr / "yt_BBBBBBBBBBB.json").write_text(json.dumps({"name": "Bien", "covered": [[0, 9]]}), encoding="utf-8")
     v = rebuild(tmp_path)["videos"]
     assert v["yt_BBBBBBBBBBB"]["title"] == "Bien" and v["yt_BBBBBBBBBBB"]["duration"] == 9
-    assert len(v) == 5  # la lista ([]) no es una transcripción; las demás vuelven con lo que se pudo leer
+    assert len(v) == 5  # the list ([]) isn't a transcript; the others come back with what could be read
 
 
 def test_deleting_a_library_takes_its_damaged_copies_and_temp_files(tmp_path):
@@ -465,6 +465,6 @@ def test_a_library_file_lost_with_its_copy_is_reported_to_the_owner(tmp_path):
         (root / name).write_bytes(bytes(40))
     jsonio.repairs.clear()
     v = Vault("ciencia", root, tmp_path / "cookies.txt")
-    assert (v.meta.get("access") or {}).get("mode", "privada") == "privada"  # cerrada, y avisada
+    assert (v.meta.get("access") or {}).get("mode", "private") == "private"  # closed, and notified
     assert [(r["name"], r["how"]) for r in jsonio.repairs] == [("vault.json", "broken")] and jsonio.repairs[0]["aside"]
     jsonio.repairs.clear()

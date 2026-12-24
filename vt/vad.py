@@ -1,9 +1,9 @@
-"""Detector de voz por energía con piso de ruido adaptativo.
+"""Energy-based voice detector with an adaptive noise floor.
 
-Trabaja en tramas de 30 ms a 16 kHz. Su función es evitar que el ASR corra
-sobre silencio (donde Whisper alucina) y detectar pausas que cierran frases.
-Es deliberadamente simple: la interfaz `process(pcm) -> flags` permite cambiarlo
-luego por un VAD neuronal sin tocar el resto.
+It works on 30 ms frames at 16 kHz. Its job is to keep the ASR from running
+over silence (where Whisper hallucinates) and to detect pauses that close sentences.
+It is deliberately simple: the `process(pcm) -> flags` interface allows replacing it
+later with a neural VAD without touching the rest.
 """
 
 import numpy as np
@@ -27,7 +27,7 @@ class EnergyVAD:
         self._rem = np.zeros(0, np.float32)
 
     def process(self, pcm: np.ndarray) -> np.ndarray:
-        """Devuelve un flag de voz por cada trama completa de 30 ms."""
+        """Returns a voice flag for each complete 30 ms frame."""
         buf = np.concatenate([self._rem, pcm]) if len(self._rem) else pcm
         n = len(buf) // FRAME
         self._rem = buf[n * FRAME:].copy()
@@ -37,7 +37,7 @@ class EnergyVAD:
         db = 10.0 * np.log10(np.mean(frames * frames, axis=1) + 1e-10)
         flags = np.empty(n, bool)
         for i, d in enumerate(db):
-            # el piso baja rápido y sube lento (constante ~10 s)
+            # the floor drops fast and rises slowly (~10 s constant)
             if d < self.floor:
                 self.floor = 0.7 * self.floor + 0.3 * d
             else:

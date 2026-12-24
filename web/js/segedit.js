@@ -1,7 +1,7 @@
 "use strict";
-// Editor de frases (vt/session_edit.py): corregir la traducción de una frase ahí mismo en la transcripción, rehacer su
-// voz y elegir entre tres tomas. Se abre con doble clic en la traducción o con «Editar traducción» del clic derecho;
-// solo el dueño. Comparte el ámbito global con app.js.
+// Sentence editor (vt/session_edit.py): fix a sentence's translation right in the transcript, redo its
+// voice and choose among three takes. Opens by double-clicking the translation or with right click «Edit translation»;
+// owner only. Shares the global scope with app.js.
 //   state.segEdit = { seg, draft, busy, takes: [{url, dur}], pick }
 
 state.segEdit = null;
@@ -11,7 +11,7 @@ const hasVoice = () => !!state.voice && state.voice !== "none";
 function openSegEdit(id) {
   const s = state.segments.find((x) => x.id === id);
   if (!s || !canEditSeg()) return;
-  state.editing = null;  // un cuadro a la vez (comentario o traducción)
+  state.editing = null;  // one box at a time (comment or translation)
   state.segEdit = { seg: id, video: state.videoId, draft: s.translation || "", busy: false, takes: [], pick: null };
   renderTranscript();
   focusSegEdit(true);
@@ -31,7 +31,7 @@ function focusSegEdit(selectAll) {
   else ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 
-// Rehacer voz: guarda el texto (si cambió) y pide tres tomas en el mismo pedido, así salen del texto nuevo
+// Redo voice: saves the text (if changed) and asks for three takes in the same request, so they come from the new text
 function redoSegVoice() {
   const ed = state.segEdit;
   const text = ed.draft.trim();
@@ -40,7 +40,7 @@ function redoSegVoice() {
   ed.takes = [];
   ed.pick = null;
   send({ type: "seg_edit", video: state.videoId, seg: ed.seg, translation: text, takes: hasVoice() ? 3 : 0 });
-  if (!hasVoice()) state.segEdit = null;  // sin motor de voz solo se guarda el texto
+  if (!hasVoice()) state.segEdit = null;  // without a voice engine only the text is saved
   renderTranscript();
 }
 
@@ -61,14 +61,14 @@ function segEditTakes(m) {
   if (!ed || ed.seg !== m.id || ed.video !== state.videoId) return;
   ed.busy = false;
   ed.takes = m.items || [];
-  ed.pick = ed.takes.length ? 0 : null;  // la primera toma ya suena como voz de la frase
+  ed.pick = ed.takes.length ? 0 : null;  // the first take already plays as the sentence's voice
   renderTranscript();
 }
 
-// El cuadro dentro de la fila de la frase (renderTranscript lo agrega bajo la traducción)
+// The box inside the sentence row (renderTranscript appends it below the translation)
 function segEditor(s) {
   const ed = state.segEdit;
-  const ta = el("textarea", { class: "area", rows: 2, maxlength: 600, "aria-label": t("Traducción") });
+  const ta = el("textarea", { class: "area", rows: 2, maxlength: 600, "aria-label": t("Translation") });
   ta.value = ed.draft;
   ta.addEventListener("input", () => { ed.draft = ta.value; });
   ta.addEventListener("keydown", (e) => {
@@ -77,15 +77,15 @@ function segEditor(s) {
   });
   const takes = el("div", { class: "stakes" });
   if (ed.busy) {
-    takes.append(el("span", { class: "stakes-busy", text: t("Generando tomas…") }));
+    takes.append(el("span", { class: "stakes-busy", text: t("Generating takes…") }));
   } else {
     ed.takes.forEach((tk, k) => takes.append(
       el("button", { type: "button", class: "btn xs ghost take" + (ed.pick === k ? " on" : ""),
-        on: { click: () => playTake(k) } }, icon("play"), t("Toma {n}", { n: k + 1 }))));
+        on: { click: () => playTake(k) } }, icon("play"), t("Take {n}", { n: k + 1 }))));
   }
   const acts = el("div", { class: "cacts" },
-    btn(ed.takes.length ? t("Cerrar") : t("Cancelar"), { variant: "ghost", size: "xs", onClick: closeSegEdit }),
-    btn(hasVoice() ? t("Rehacer voz") : t("Guardar"), { icon: hasVoice() ? "reload" : "check", variant: "dark", size: "xs",
+    btn(ed.takes.length ? t("Close") : t("Cancel"), { variant: "ghost", size: "xs", onClick: closeSegEdit }),
+    btn(hasVoice() ? t("Redo voice") : t("Save"), { icon: hasVoice() ? "reload" : "check", variant: "dark", size: "xs",
       disabled: ed.busy, onClick: redoSegVoice }));
   return el("div", { class: "seditor", on: { click: (e) => e.stopPropagation() } }, ta,
     ed.takes.length || ed.busy ? takes : null, acts);
@@ -95,7 +95,7 @@ $("#transcript").addEventListener("dblclick", (e) => {
   const li = e.target.closest("li[data-id]");
   if (!li || e.target.closest(".notes, .seditor") || !canEditSeg()) return;
   const cells = li.querySelectorAll(":scope > .cell");
-  if (e.target.closest(".cell") !== cells[cells.length - 1]) return;  // la traducción, no el original
+  if (e.target.closest(".cell") !== cells[cells.length - 1]) return;  // the translation, not the original
   e.preventDefault();
   getSelection()?.removeAllRanges();
   openSegEdit(Number(li.dataset.id));

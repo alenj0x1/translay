@@ -1,5 +1,5 @@
-// Dibuja una escena del inicio (web/js/scenes.js) como texto, para revisarla sin navegador:
-//   node tools/scene_preview.js web/js/scenes.js mar 160 40 3   (escena, columnas, filas, segundo)
+// Draws a scene of the home page (web/js/scenes.js) as text, to check it without a browser:
+//   node tools/scene_preview.js web/js/scenes.js mar 160 40 3   (scene, columns, rows, second)
 const fs = require("fs"), vm = require("vm");
 const [file, name, cols = "160", rows = "40", t = "3"] = process.argv.slice(2);
 const ctx = { Math, console };

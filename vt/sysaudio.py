@@ -1,24 +1,24 @@
-"""Respaldo del sonido del equipo mientras se graba la pantalla (Windows).
+"""Backup of the computer's sound while the screen is being recorded (Windows).
 
-Al grabar una ventana o la pantalla completa, el navegador trae el sonido de todo el equipo, pero solo
-el de la salida predeterminada de Windows (la captura «loopback» de ese dispositivo). Lo que suena en
-otra salida no llega: una clase de Zoom con audífonos elegidos en Zoom (o como dispositivo de
-comunicaciones), unos parlantes que se conectan a mitad, un dispositivo que se desconecta y deja la pista
-de audio muerta. El video queda entero y sin sonido.
+When recording a window or the full screen, the browser brings the sound of the whole computer, but only
+that of Windows' default output (the «loopback» capture of that device). What plays on
+another output doesn't arrive: a Zoom class with headphones chosen in Zoom (or as the communications
+device), speakers that connect halfway through, a device that disconnects and leaves the audio
+track dead. The video comes out complete and without sound.
 
-Por eso, mientras dura esa grabación, el servidor graba también la salida de **cada** dispositivo activo
-(uno por archivo, con su hora de inicio) y revisa cada 2 s si aparece otro. Al armar el video
-(vt/capture.py) se compara segundo a segundo: donde el audio del navegador está mudo y el respaldo tiene
-sonido, se usa el respaldo. Una pestaña no lleva respaldo: trae solo su propio sonido y el respaldo
-metería el de otras aplicaciones.
+That's why, while that recording lasts, the server also records the output of **each** active device
+(one per file, with its start time) and checks every 2 s whether another one appears. When building the video
+(vt/capture.py) they are compared second by second: where the browser's audio is silent and the backup has
+sound, the backup is used. A tab has no backup: it brings only its own sound and the backup
+would add that of other applications.
 
-Cada dispositivo: WASAPI en modo loopback (Core Audio por ctypes, como vt/appmute.py) → los bytes tal
-cual a ffmpeg, que los comprime en Opus (Ogg: si el servidor se cae, lo escrito sigue sirviendo). Sin
-nada sonando, loopback no entrega paquetes: se rellena con silencio según el reloj para que el tiempo del
-archivo siga al real.
+Each device: WASAPI in loopback mode (Core Audio via ctypes, like vt/appmute.py) → the bytes as
+they are to ffmpeg, which compresses them to Opus (Ogg: if the server crashes, what was written is still usable). With
+nothing playing, loopback delivers no packets: it is filled with silence following the clock so that the file's
+time tracks the real one.
 
-<carpeta captures>/<id>.sys<n>.ogg    el sonido de un dispositivo
-<carpeta captures>/<id>.sys<n>.json   {"start": hora de inicio (time.time()), "device": id, "rate": Hz}
+<captures folder>/<id>.sys<n>.ogg    the sound of one device
+<captures folder>/<id>.sys<n>.json   {"start": start time (time.time()), "device": id, "rate": Hz}
 """
 
 import ctypes
@@ -41,9 +41,9 @@ IID_IAudioClient = "1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"
 IID_IAudioCaptureClient = "C8ADBD64-E71E-48A0-A4DE-185C395CD317"
 AUDCLNT_STREAMFLAGS_LOOPBACK = 0x00020000
 AUDCLNT_BUFFERFLAGS_SILENT = 0x2
-SCAN_S = 2.0          # cada cuánto se buscan dispositivos nuevos
-GAP_S = 0.25          # sin paquetes por este tiempo: nada suena, se rellena con silencio
-SOUND_DB = -50.0      # más fuerte que esto cuenta como «hay sonido» (para el aviso de la página)
+SCAN_S = 2.0          # how often new devices are looked for
+GAP_S = 0.25          # no packets for this long: nothing is playing, filled with silence
+SOUND_DB = -50.0      # louder than this counts as «there is sound» (for the page notice)
 
 
 class WAVEFORMATEX(ctypes.Structure):
@@ -60,7 +60,7 @@ class WAVEFORMATEXTENSIBLE(ctypes.Structure):
 
 
 def _sample_fmt(fmt_ptr) -> tuple[str, int, int, int] | None:
-    """(formato de ffmpeg, canales, Hz, bytes por cuadro) del formato de mezcla, o None si no se conoce."""
+    """(ffmpeg format, channels, Hz, bytes per frame) of the mix format, or None if unknown."""
     f = ctypes.cast(fmt_ptr, POINTER(WAVEFORMATEX)).contents
     tag = f.wFormatTag
     if tag == 0xFFFE and f.cbSize >= 22:
@@ -72,7 +72,7 @@ def _sample_fmt(fmt_ptr) -> tuple[str, int, int, int] | None:
 
 
 def _devices() -> list[str]:
-    """Ids de las salidas de audio activas."""
+    """Ids of the active audio outputs."""
     out: list[str] = []
     enum, coll = c_void_p(), c_void_p()
     try:
@@ -102,18 +102,18 @@ def _devices() -> list[str]:
 
 
 class _Device(threading.Thread):
-    """La salida de un dispositivo, a un archivo, hasta que se detiene la grabación o el dispositivo se va."""
+    """The output of one device, into a file, until the recording stops or the device goes away."""
 
     def __init__(self, rec: "Recorder", device: str, n: int):
         super().__init__(name=f"sysaudio-{n}", daemon=True)
         self.rec, self.device, self.n = rec, device, n
-        self.loud_at = 0.0   # última vez que tuvo sonido (time.monotonic())
+        self.loud_at = 0.0   # last time it had sound (time.monotonic())
         self.error = ""
 
     def run(self):
         try:
             _with_com(self._capture)
-        except Exception as e:  # noqa: BLE001  un dispositivo que falla no frena a los demás ni a la grabación
+        except Exception as e:  # noqa: BLE001  a failing device doesn't hold up the others or the recording
             self.error = str(e)[:200]
 
     def _capture(self):
@@ -128,7 +128,7 @@ class _Device(threading.Thread):
             _call(client, 8, byref(fmt), argtypes=(POINTER(c_void_p),))  # GetMixFormat
             sf = _sample_fmt(fmt)
             if not sf:
-                raise OSError("formato de audio no compatible")
+                raise OSError("unsupported audio format")
             name, channels, rate, block = sf
             _call(client, 3, 0, AUDCLNT_STREAMFLAGS_LOOPBACK, 2_000_000, 0, fmt, None,
                   argtypes=(c_uint, wintypes.DWORD, c_int64, c_int64, c_void_p, c_void_p))  # Initialize (200 ms)
@@ -164,7 +164,7 @@ class _Device(threading.Thread):
                     written += n
                     last = time.monotonic()
                     _call(cap, 5, byref(size), argtypes=(POINTER(c_uint),))
-                # nada suena: loopback calla y el archivo se quedaría atrás del reloj (100 ms de margen)
+                # nothing playing: loopback goes quiet and the file would fall behind the clock (100 ms margin)
                 now = time.monotonic()
                 if now - last > GAP_S:
                     target = int((now - t0) * rate)
@@ -188,7 +188,7 @@ class _Device(threading.Thread):
 
 
 def _loud(chunk: bytes, name: str) -> bool:
-    """¿Este paquete tiene sonido (más que SOUND_DB)? Una muestra cada 64, para no gastar CPU."""
+    """Does this packet have sound (above SOUND_DB)? One sample every 64, so as not to waste CPU."""
     dt = {"f32le": np.float32, "s16le": np.int16, "s32le": np.int32}.get(name)
     if dt is None:
         return True
@@ -201,15 +201,15 @@ def _loud(chunk: bytes, name: str) -> bool:
 
 
 class Recorder:
-    """El respaldo de una grabación: un hilo que busca salidas y uno por cada salida."""
+    """The backup of one recording: a thread that looks for outputs and one for each output."""
 
     def __init__(self, folder: Path, cid: str):
         self.folder, self.cid = folder, cid
         folder.mkdir(parents=True, exist_ok=True)
         self.stopped = threading.Event()
         self.devices: dict[str, _Device] = {}
-        # numeración de los archivos: sigue la de un respaldo anterior de la misma grabación (el servidor se
-        # reinició y la página lo pidió de nuevo)
+        # file numbering: continues that of an earlier backup of the same recording (the server
+        # restarted and the page asked for it again)
         nums = [int(f.name[len(cid) + 4:].split(".")[0]) for f in folder.glob(f"{cid}.sys*.*")
                 if f.name[len(cid) + 4:].split(".")[0].isdigit()]
         self._n = max(nums, default=-1) + 1
@@ -222,7 +222,7 @@ class Recorder:
         while not self.stopped.is_set():
             for dev in _with_com(_devices):
                 cur = self.devices.get(dev)
-                if cur is None or not cur.is_alive():  # nuevo, o volvió tras desconectarse: otro archivo
+                if cur is None or not cur.is_alive():  # new, or back after disconnecting: another file
                     t = self.devices[dev] = _Device(self, dev, self._n)
                     self._n += 1
                     t.start()
@@ -234,16 +234,16 @@ class Recorder:
             t.join(timeout=35)
 
     def sound(self, within: float = 5.0) -> bool:
-        """¿Alguna salida tuvo sonido en los últimos `within` segundos?"""
+        """Did any output have sound in the last `within` seconds?"""
         now = time.monotonic()
         return any(now - d.loud_at < within for d in self.devices.values() if d.loud_at)
 
 
 class SysAudio:
-    """Los respaldos en curso (uno por grabación) y quién pidió cada uno (la pestaña que graba)."""
+    """The backups in progress (one per recording) and who asked for each (the tab that is recording)."""
 
     def __init__(self, folder_of):
-        self.folder_of = folder_of  # (id, biblioteca) → carpeta captures/ de esa grabación
+        self.folder_of = folder_of  # (id, library) → captures/ folder of that recording
         self._recs: dict[str, tuple[Recorder, object]] = {}
         self._lock = threading.Lock()
 
@@ -260,7 +260,7 @@ class SysAudio:
         return True
 
     def stop(self, cid: str | None = None, owner=None) -> int:
-        """Detiene el respaldo de `cid`, o todos los de `owner` (la pestaña se cerró)."""
+        """Stops the backup of `cid`, or all those of `owner` (the tab was closed)."""
         with self._lock:
             ids = [k for k, (_, o) in self._recs.items() if (cid is None or k == cid) and (owner is None or o is owner)]
             recs = [self._recs.pop(k)[0] for k in ids]
@@ -277,7 +277,7 @@ class SysAudio:
 
 
 def files(folder: Path, cid: str) -> list[tuple[Path, float]]:
-    """(archivo, hora de inicio) de cada respaldo de una grabación, con algo grabado."""
+    """(file, start time) of each backup of a recording that has something recorded."""
     out = []
     for meta in sorted(folder.glob(f"{cid}.sys*.json")):
         ogg = meta.with_suffix(".ogg")

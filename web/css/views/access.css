@@ -1,8 +1,8 @@
 /* =====================================================================
-   Acceso: inicio de sesión, vista de invitado y Preferencias → Acceso y API
-   body.guest        no es el dueño: sin lo que solo hace el dueño (.owner-only)
-   body.can-import   puede importar en la biblioteca abierta (.import-only)
-   body.locked       sin acceso: solo el inicio de sesión
+   Access: sign-in, guest view and Preferences → Access and API
+   body.guest        not the owner: without what only the owner does (.owner-only)
+   body.can-import   can import into the open library (.import-only)
+   body.locked       no access: only the sign-in
    ===================================================================== */
 
 body.guest .owner-only, body.guest .save-wrap, body.guest .vault-foot, body.guest #prefs-btn,
@@ -11,7 +11,7 @@ body:not(.can-import) .import-only, body:not(.can-import) #yt, body:not(.can-imp
 body:not(.can-import) .welcome .field, body:not(.can-import) .welcome label,
 body:not(.can-import) .welcome small { display: none !important; }
 
-/* ------------------------------------------------------------ inicio de sesión */
+/* ------------------------------------------------------------ sign-in */
 .login { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--s4); background: var(--bg); }
 .login[hidden] { display: none; }
 body.locked > :not(.login):not(script):not(dialog):not(.toast) { visibility: hidden; }
@@ -30,7 +30,7 @@ body.locked > :not(.login):not(script):not(dialog):not(.toast) { visibility: hid
 .login-public:empty { display: none; }
 .login-public h4 { margin: var(--s2) 0 var(--s1); font: 700 var(--fs-xs)/1.2 var(--font); color: var(--fg-faint); }
 
-/* --------------------------------------------------- Preferencias: acceso y API */
+/* --------------------------------------------------- Preferences: access and API */
 .acc .pref-ctl { width: 100%; justify-items: stretch; gap: var(--s3); }
 .acc .inline-form { display: flex; gap: var(--s2); margin: 0; }
 .acc .inline-form .input { flex: 1; min-width: 0; }
@@ -65,7 +65,7 @@ body.locked > :not(.login):not(script):not(dialog):not(.toast) { visibility: hid
   .acc-row .vacts { justify-content: flex-start; }
 }
 
-/* acceso a cada biblioteca: una fila por biblioteca con su patrón en la esquina y el acceso en un desplegable */
+/* access to each library: one row per library with its pattern in the corner and the access in a dropdown */
 .acc-libs { display: grid; gap: var(--s2); }
 .acc-lib { display: grid; gap: var(--s2); border-radius: var(--r-md); background: var(--surface-2); overflow: hidden; }
 .acc-lib-row { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--s3); min-height: 60px; padding: var(--s3) var(--s3) var(--s3) var(--s4); }

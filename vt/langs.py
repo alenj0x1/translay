@@ -1,16 +1,16 @@
-"""Registro de idiomas: todo lo que cambia de un idioma a otro, como datos.
+"""Language registry: everything that changes from one language to another, as data.
 
-Cada idioma dice cómo lo llaman los motores (Whisper, Opus-MT, FFmpeg) y cómo
-se nombra en la interfaz. Agregar un idioma es agregar una entrada aquí (y sus
-reglas de texto en `vt/textproc.py`, si las tiene); el resto del código no nombra
-idiomas.
+Each language says what the engines call it (Whisper, Opus-MT, FFmpeg) and how
+it's named in the interface. Adding a language means adding an entry here (and its
+text rules in `vt/textproc.py`, if it has any); the rest of the code doesn't name
+languages.
 
-  SOURCES   idiomas que se reconocen en un video (lo que se habla)
-  TARGETS   idiomas a los que se traduce y dobla (y en los que se ve la interfaz)
-  target()  el destino elegido en Ajustes («Traducir a»; por defecto, el idioma de la app)
+  SOURCES   languages recognized in a video (what's spoken)
+  TARGETS   languages translated and dubbed into (and in which the interface is shown)
+  target()  the target chosen in Settings («Translate to»; by default, the app's language)
 
-Se traduce cuando el idioma del video no es el destino y la persona no eligió «solo
-transcribir» (ver `vt/store.py`).
+It translates when the video's language isn't the target and the person didn't choose «transcribe
+only» (see `vt/store.py`).
 """
 
 from dataclasses import dataclass
@@ -18,10 +18,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Lang:
-    code: str   # ISO 639-1: el de Whisper, la API y los datos guardados
-    name: str   # en español («inglés»); para otros idiomas de interfaz, ver NAMES
-    iso3: str   # ISO 639-2/B: metadatos de FFmpeg y etiqueta de Opus-MT multilingüe (>>spa<<)
-    tts: str    # nombre que esperan los motores de voz
+    code: str   # ISO 639-1: the one used by Whisper, the API and the saved data
+    name: str   # in Spanish («inglés»); for other interface languages, see NAMES
+    iso3: str   # ISO 639-2/B: FFmpeg metadata and the multilingual Opus-MT tag (>>spa<<)
+    tts: str    # name the voice engines expect
 
 
 LANGS: dict[str, Lang] = {
@@ -33,23 +33,23 @@ LANGS: dict[str, Lang] = {
     "ko": Lang("ko", "coreano", "kor", "Korean"),
 }
 SOURCES = ("en", "pt", "it", "ja", "ko", "es")
-# su traductor no se baja con el perfil (vt/modelset.py) sino con el primer video en ese idioma:
-# el japonés y el coreano usan MADLAD-400 3B (~3 GB), que nadie más necesita
+# their translator isn't downloaded with the profile (vt/modelset.py) but with the first video in that language:
+# Japanese and Korean use MADLAD-400 3B (~3 GB), which nobody else needs
 ON_DEMAND = ("ja", "ko")
 TARGETS = ("es", "en", "pt")
-DEFAULT_TARGET = "es"  # el de antes de los idiomas: lo guardado sin idioma de destino está en español
-DEFAULT_SOURCE = "en"  # idioma de un video cuando no se sabe (datos de antes de los idiomas)
+DEFAULT_TARGET = "es"  # the one from before languages: what was saved without a target language is in Spanish
+DEFAULT_SOURCE = "en"  # a video's language when it's unknown (data from before languages)
 
-# nombre de cada idioma en cada idioma de interfaz: NAMES[interfaz][idioma]
+# each language's name in each interface language: NAMES[interface][language]
 NAMES = {
     "es": {"en": "inglés", "es": "español", "pt": "portugués", "it": "italiano", "ja": "japonés", "ko": "coreano"},
     "en": {"en": "English", "es": "Spanish", "pt": "Portuguese", "it": "Italian", "ja": "Japanese", "ko": "Korean"},
     "pt": {"en": "inglês", "es": "espanhol", "pt": "português", "it": "italiano", "ja": "japonês", "ko": "coreano"},
 }
-# cómo se llama cada idioma a sí mismo (para elegirlo sin entender el actual)
+# what each language calls itself (so it can be chosen without understanding the current one)
 NATIVE = {"es": "Español", "en": "English", "pt": "Português", "it": "Italiano", "ja": "日本語", "ko": "한국어"}
 
-# cómo se le pide a un modelo de lenguaje que responda en cada idioma (los prompts están en inglés)
+# how a language model is asked to answer in each language (the prompts are in English)
 PROMPT = {"es": "Latin American Spanish", "en": "English", "pt": "Brazilian Portuguese"}
 
 _target = DEFAULT_TARGET
@@ -57,7 +57,7 @@ _ui = DEFAULT_TARGET
 
 
 def ui() -> str:
-    """Idioma de la app (Ajustes › Idioma): la interfaz, el agente y los resúmenes."""
+    """The app's language (Settings › Language): the interface, the agent and the summaries."""
     return _ui
 
 
@@ -70,12 +70,12 @@ def set_ui(code: str) -> bool:
 
 
 def target() -> str:
-    """Idioma al que se traduce y dobla ahora (Ajustes › «Traducir a»)."""
+    """Language currently translated and dubbed into (Settings › «Translate to»)."""
     return _target
 
 
 def set_target(code: str) -> bool:
-    """Cambia el destino. True si cambió."""
+    """Changes the target. True if it changed."""
     global _target
     if code not in TARGETS or code == _target:
         return False
@@ -96,12 +96,12 @@ def is_source(code) -> bool:
 
 
 def name(code: str | None, ui: str = "es") -> str:
-    """Nombre del idioma en el idioma de la interfaz `ui` (en minúscula donde se escribe así)."""
+    """Name of the language in the interface language `ui` (lowercase where it's written that way)."""
     return NAMES.get(ui, NAMES["es"]).get(code) or get(code).name
 
 
 def system() -> str:
-    """Idioma del sistema, si es uno de la interfaz (si no, inglés). En Windows, el de la interfaz de Windows."""
+    """The system's language, if it's one of the interface's (else English). On Windows, its display language."""
     import locale
     import sys
 

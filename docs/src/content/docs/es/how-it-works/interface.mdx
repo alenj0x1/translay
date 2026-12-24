@@ -72,7 +72,7 @@ La tipografía es Plus Jakarta Sans en la interfaz, con tamaños de 12 a 28 px d
 
 ### Modo claro y grafito
 
-`tokens.css` tiene dos bloques de colores: `[data-theme="light"]` (también `:root`) y `[data-theme="dark"]`, el oscuro «grafito». La preferencia `theme_mode` (`sistema`, `claro`, `oscuro`) decide cuál; con `sistema`, `theme.js` sigue a `prefers-color-scheme` y cambia en vivo si cambia el sistema.
+`tokens.css` tiene dos bloques de colores: `[data-theme="light"]` (también `:root`) y `[data-theme="dark"]`, el oscuro «grafito». La preferencia `theme_mode` (`system`, `light`, `dark`) decide cuál; con `system`, `theme.js` sigue a `prefers-color-scheme` y cambia en vivo si cambia el sistema.
 
 Para que no haya un destello claro al cargar en modo oscuro, un script en el `<head>` aplica el último bloque usado, que `applyTheme` guarda en `localStorage` (`vt-theme-block`). Después manda la preferencia que llega del servidor. Con «Color de cada biblioteca» (`accent_lib`), `home.js` reemplaza el color de acento por el de la biblioteca abierta.
 
@@ -89,10 +89,6 @@ La estrella tiene estados (`components/star.css`): duerme con el modelo apagado,
 ### Idioma de la interfaz
 
 Todo texto se busca con `t()` en `i18n.js` y cambiar el idioma de la app no recarga la página: el servidor entrega el catálogo antes que los scripts (`/i18n.js`), `translateDom` traduce los textos fijos de `index.html` y las listas de opciones armadas con `t()` (como `STAR_PARTS`) se registran con `i18nTrack` para rehacerse. Cómo funcionan los catálogos y cómo agregar un idioma: [Idiomas](../languages/#idioma-de-la-interfaz).
-
-### El botón «Agregar»
-
-El botón dividido del encabezado (`#import-split`) tiene una parte principal cuya acción cambia: `addAction()` en `home.js` elige la más usada (`link`, `files`, `capture` o `multi`) con un conteo guardado en `localStorage` (`translay.add-uses`), solo cuando tiene al menos 3 usos; con un empate queda `link`, y `capture` solo cuenta donde el navegador puede grabar la pantalla. Con la preferencia `add_button` en `agregar` siempre es `link`. La parte ▾ siempre abre el panel completo (`#import-pop`).
 
 ## Componentes JS
 
@@ -132,8 +128,8 @@ Ni el menú contextual ni las listas desplegables son los del navegador.
 | `#/` | Inicio de la biblioteca |
 | `#/c/<colección>` | Una colección, playlist, canal o categoría |
 | `#/video/<id>` | El reproductor con ese video |
-| `#/cola` | La pantalla de la Cola |
-| `#/preferencias/<sección>` | Una página de Ajustes |
+| `#/queue` | La pantalla de la Cola |
+| `#/settings/<sección>` | Una página de Ajustes |
 
 La primera vez que llega la biblioteca, `routeRestore` aplica el hash pedido. Después, cada cambio de vista llama a `syncRoute`, que agrega una entrada al historial. La biblioteca va en la ruta de la página, no en el hash: `/b/<biblioteca>` abre esa biblioteca.
 
@@ -202,13 +198,13 @@ Las preferencias tienen un solo origen: `SCHEMA` en `vt/prefs.py`. La pantalla d
 1. Suma una entrada a `SCHEMA`. Por ejemplo, una preferencia para el tamaño de los subtítulos:
 
    ```python
-   {"key": "sub_size", "section": "audio", "label": "Tamaño de los subtítulos", "type": "choice",
-    "default": "normal", "options": [["chico", "Chico"], ["normal", "Normal"], ["grande", "Grande"]]},
+   {"key": "sub_size", "section": "audio", "label": "Subtitle size", "type": "choice",
+    "default": "normal", "options": [["small", "Small"], ["normal", "Normal"], ["large", "Large"]]},
    ```
 
    `section` es una de las claves de `SECTIONS`; `type` es `bool` (un interruptor) o `choice` (botones con las `options`, cada una `[valor, texto]`).
 
-2. Suma su grupo y su descripción a `DETAILS`: `"sub_size": ("Subtítulos", "Qué tan grandes se ven sobre el video.")`. Las opciones del mismo grupo se muestran juntas en su página.
+2. Suma su grupo y su descripción a `DETAILS`: `"sub_size": ("Subtitles", "How large they look over the video.")`. Las opciones del mismo grupo se muestran juntas en su página.
 
 3. Si debe guardarse por biblioteca y no en general, agrega la clave a `VAULT_PREFS` en `vt/vaults.py`: se guarda en `vault.json` de la biblioteca abierta.
 

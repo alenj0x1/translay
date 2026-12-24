@@ -1,11 +1,11 @@
-"""¿Se nota alargar un poco una frase doblada que quedó corta para su espacio?
+"""Is it noticeable to lengthen a little a dubbed sentence that came out short for its space?
 
-Cuando la traducción a ritmo natural dura mucho menos que lo que habla la persona, el doblaje calla mientras ella
-sigue hablando. Alargarla con WSOLA (vt/audiofx.time_stretch, sin cambiar el tono) llena parte de ese hueco; este
-laboratorio toma frases dobladas reales de una carpeta de datos, escribe cada una a su ritmo y alargada a cada ritmo
-pedido, y compara la naturalidad (UTMOS22, 1–5) frase por frase.
+When the translation at a natural pace lasts much less than the person speaks, the dubbing goes quiet while they are
+still talking. Lengthening it with WSOLA (vt/audiofx.time_stretch, without changing the pitch) fills part of that gap;
+this lab takes real dubbed sentences from a data folder, writes each one at its pace and lengthened to each requested
+rate, and compares naturalness (UTMOS22, 1–5) sentence by sentence.
 
-    python tools/lab/slow_dub.py --data <carpeta de datos> --videos yt_x yt_y --rates 0.92 0.85 --n 40
+    python tools/lab/slow_dub.py --data <data folder> --videos yt_x yt_y --rates 0.92 0.85 --n 40
 """
 import argparse
 import json
@@ -49,14 +49,14 @@ def main():
             paths[r].append(p)
     mos = utmos([p for ps in paths.values() for p in ps])
     if not mos:
-        sys.exit("sin UTMOS: falta el modelo (ver tools/lab/dub_quality.py --utmos)")
+        sys.exit("no UTMOS: the model is missing (see tools/lab/dub_quality.py --utmos)")
     base = np.array([mos[str(p)] for p in paths[1.0]])
-    print(f"{len(files)} frases · ritmo natural: UTMOS {base.mean():.2f}")
+    print(f"{len(files)} sentences · natural pace: UTMOS {base.mean():.2f}")
     for r in a.rates:
         x = np.array([mos[str(p)] for p in paths[r]])
         d = x - base
-        print(f"  ritmo {r:.2f}: UTMOS {x.mean():.2f} · diferencia {d.mean():+.3f} "
-              f"(peor en {np.mean(d < -0.1):.0%} de las frases por más de 0,1)")
+        print(f"  rate {r:.2f}: UTMOS {x.mean():.2f} · difference {d.mean():+.3f} "
+              f"(worse in {np.mean(d < -0.1):.0%} of the sentences by more than 0.1)")
     for ps in paths.values():
         for p in ps:
             p.unlink(missing_ok=True)

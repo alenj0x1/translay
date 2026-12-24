@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --prerelease --title "Lab: $GITHUB_REF_NAME" \
-            --notes "Archivos del laboratorio de CPU y gráfica integrada (tools/lab/laptop.ps1). whisper.cpp $WHISPER_CPP con Vulkan." \
+            --notes "Files of the CPU and integrated graphics lab (tools/lab/laptop.ps1). whisper.cpp $WHISPER_CPP with Vulkan." \
             whisper-vulkan-x64.zip tools/lab/cpu.py tools/lab/laptop.ps1
-          # la muestra vive en samples/ (fuera del repositorio): se sube aparte con
-          # gh release upload <etiqueta> samples/podcast.mp4 samples/podcast.truth.json
+          # the sample lives in samples/ (outside the repository): it is uploaded separately with
+          # gh release upload <tag> samples/podcast.mp4 samples/podcast.truth.json

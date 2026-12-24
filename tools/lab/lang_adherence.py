@@ -1,19 +1,20 @@
-"""Laboratorio de adherencia al idioma: ¿los modelos del agente responden en el idioma de la app?
+"""Language adherence lab: do the agent's models answer in the app's language?
 
-Los prompts (vt/agent.py, vt/digest.py, vt/agent.describe_messages) están en inglés y piden escribir en el
-idioma elegido (es, en o pt). Aquí se mide, por modelo e idioma, qué parte de las salidas sale en ese idioma:
+The prompts (vt/agent.py, vt/digest.py, vt/agent.describe_messages) are in English and ask to write in the chosen
+language (es, en or pt). Here it is measured, per model and language, what share of the outputs comes out in that
+language:
 
-  respuestas   preguntas de tools/lab/agent_questions.json (escritas en español: para en y pt es el caso más
-               difícil, la pregunta en otro idioma) sobre videos en inglés con su traducción al español
-  descripción  la descripción corta de cada video
-  resumen      una parte del resumen (capítulos y términos, JSON) y su cierre
+  answers      questions from tools/lab/agent_questions.json (written in Spanish: for en and pt that is the hardest
+               case, the question in another language) about videos in English with their Spanish translation
+  descriptions each video's short description
+  resumen      one part of the summary (chapters and terms, JSON) and its wrap-up
 
-    python tools/lab/lang_adherence.py                              los modelos por defecto de cada equipo
+    python tools/lab/lang_adherence.py                              the default models of each computer
     python tools/lab/lang_adherence.py --models qwen3.5-0.8b --langs pt
     python tools/lab/lang_adherence.py --report
 
-El idioma de cada salida se decide por palabras frecuentes exclusivas de cada idioma (detect()). Resultados en
-data/labs/languages/adherence/<modelo>.jsonl y la tabla en adherence.md.
+Each output's language is decided by frequent words exclusive to each language (detect()). Results in
+data/labs/languages/adherence/<model>.jsonl and the table in adherence.md.
 """
 
 import argparse
@@ -33,10 +34,10 @@ from agent import QUESTIONS, VIDEOS, load_video  # noqa: E402
 
 OUT = ROOT / "data" / "labs" / "languages" / "adherence"
 LAB = ROOT / "data" / "labs" / "agent"
-# los que elige la app según el equipo (vt/agentsvc.py) y el de la descripción corta
+# the ones the app picks according to the computer (vt/agentsvc.py) and the short description's one
 DEFAULT_MODELS = ["qwen3.5-4b", "gemma4-e2b", "qwen3.5-2b", "qwen3.5-0.8b"]
 
-# palabras frecuentes que casi no aparecen en los otros dos idiomas
+# frequent words that hardly appear in the other two languages
 MARKERS = {
     "es": set("el los del las y pero muy esto eso hay también cómo qué cuando donde puede porque sobre "
               "una unos este esta están según usted ustedes hace explica".split()),
@@ -45,14 +46,14 @@ MARKERS = {
     "en": set("the of and to in is you that it was for on are with this have from or by but not what all "
               "were when your can which their if will about how explains uses video".split()),
 }
-# compartidas entre español y portugués: no deciden entre ellos
+# shared between Spanish and Portuguese: they do not decide between them
 for _w in ("como", "quando", "onde", "pode", "porque", "sobre", "explica", "também", "está"):
     MARKERS["es"].discard(_w)
     MARKERS["pt"].discard(_w)
 
 
 def detect(text: str) -> str:
-    """'es', 'en' o 'pt' (o '' si no hay texto). Sin bloques de código ni marcas de tiempo."""
+    """'es', 'en' or 'pt' (or '' if there is no text). Without code blocks or timestamps."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"\[\d+:\d{2}(:\d{2})?\]", " ", text)
     words = re.findall(r"[a-záéíóúâêôãõçàñü]+", text.lower())
@@ -63,7 +64,7 @@ def detect(text: str) -> str:
 
 
 def json_text(raw: str) -> str:
-    """El texto legible de una salida JSON del resumen (títulos, puntos, explicaciones)."""
+    """The readable text of a summary's JSON output (titles, points, explanations)."""
     d = digest._json(raw)
     parts = []
 
@@ -94,7 +95,7 @@ def run(models: list[str], ui_langs: list[str], n_questions: int, build: str, de
         srv = llm.Server(exe, path, ctx=16384, gpu_layers=99, device=device, log=OUT / f"{key}.log")
         srv.start()
         out = (OUT / f"{key}.jsonl").open("a", encoding="utf-8")
-        print(f"== {llm.MODELS[key].name}: cargó en {srv.load_s:.1f} s", flush=True)
+        print(f"== {llm.MODELS[key].name}: loaded in {srv.load_s:.1f} s", flush=True)
         try:
             for lang in ui_langs:
                 rows = []
@@ -111,12 +112,12 @@ def run(models: list[str], ui_langs: list[str], n_questions: int, build: str, de
                     info, tr, screen = load_video(q["video"])
                     msgs, _ = agent.messages(info, tr, screen, q["q"], position=q.get("position"), budget=10000, lang=lang)
                     r = srv.chat(msgs, max_tokens=260, temperature=0.2, chat_template_kwargs={"enable_thinking": False})
-                    record("respuesta", agent.clean(r["text"]), {"video": q["video"], "q": q["q"]})
+                    record("answers", agent.clean(r["text"]), {"video": q["video"], "q": q["q"]})
                 for v in vids:
                     info, tr, screen = load_video(v)
                     r = srv.chat(agent.describe_messages(info, tr, lang=lang), max_tokens=160, temperature=0.3,
                                  chat_template_kwargs={"enable_thinking": False})
-                    record("descripción", agent.clean_description(r["text"]), {"video": v})
+                    record("descriptions", agent.clean_description(r["text"]), {"video": v})
                 for v in vids[:2]:
                     info, tr, screen = load_video(v)
                     lines = digest._lines(tr, screen)
@@ -127,16 +128,16 @@ def run(models: list[str], ui_langs: list[str], n_questions: int, build: str, de
                                   {"role": "user", "content": user}], max_tokens=1600, temperature=0.2,
                                  chat_template_kwargs={"enable_thinking": False},
                                  response_format={"type": "json_schema", "json_schema": {"schema": digest.SECTION_SCHEMA}})
-                    record("resumen", json_text(r["text"]), {"video": v})
+                    record("summaries", json_text(r["text"]), {"video": v})
                     outline = json_text(r["text"])[:3000]
                     r = srv.chat([{"role": "system", "content": digest.FINAL_SYSTEM.format(language=language)},
                                   {"role": "user", "content": f"Video: {info['title']}\n\n{outline}"}], max_tokens=900,
                                  temperature=0.3, chat_template_kwargs={"enable_thinking": False},
                                  response_format={"type": "json_schema", "json_schema": {"schema": digest.FINAL_SCHEMA}})
-                    record("cierre", json_text(r["text"]), {"video": v})
+                    record("closing", json_text(r["text"]), {"video": v})
                 ok = sum(r["ok"] for r in rows)
                 bad = [f"{r['task']}→{r['got'] or '?'}" for r in rows if not r["ok"]]
-                print(f"  {lang}: {ok}/{len(rows)} en el idioma pedido" + (f" · fallas: {', '.join(bad)}" if bad else ""),
+                print(f"  {lang}: {ok}/{len(rows)} in the requested language" + (f" · failures: {', '.join(bad)}" if bad else ""),
                       flush=True)
         finally:
             srv.stop()
@@ -147,9 +148,9 @@ def report():
     rows = []
     for f in sorted(OUT.glob("*.jsonl")):
         rows += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
-    tasks = ["respuesta", "descripción", "resumen", "cierre"]
-    md = ["# Adherencia al idioma pedido", "",
-          "| Modelo | Idioma | " + " | ".join(tasks) + " | Total |", "|---|---|" + "---|" * (len(tasks) + 1)]
+    tasks = ["answers", "descriptions", "summaries", "closing"]
+    md = ["# Adherence to the requested language", "",
+          "| Model | Language | " + " | ".join(tasks) + " | Total |", "|---|---|" + "---|" * (len(tasks) + 1)]
     by = {}
     for r in rows:
         by.setdefault((r["model"], r["lang"]), []).append(r)
@@ -167,7 +168,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--models", nargs="+", default=DEFAULT_MODELS)
     ap.add_argument("--langs", nargs="+", default=list(langs.TARGETS))
-    ap.add_argument("-n", type=int, default=10, help="preguntas por idioma (repartidas entre los videos)")
+    ap.add_argument("-n", type=int, default=10, help="questions per language (spread across the videos)")
     ap.add_argument("--build", default="vulkan")
     ap.add_argument("--device", default="Vulkan0")
     ap.add_argument("--report", action="store_true")

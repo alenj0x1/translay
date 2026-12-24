@@ -1,5 +1,5 @@
-// Cuánto cuesta cada escena del fondo (web/js/scenes.js) con el tamaño de celda real: ms por cuadro, cuadros por segundo
-// que deja el tope de uso y % de un núcleo. Uso: node tools/scene_bench.js web/js/scenes.js
+// What each background scene (web/js/scenes.js) costs at the real cell size: ms per frame, frames per second under the
+// usage cap and % of a core. Usage: node tools/scene_bench.js web/js/scenes.js
 const fs = require("fs"), vm = require("vm");
 const ctx = { Math, console, performance };
 vm.createContext(ctx);

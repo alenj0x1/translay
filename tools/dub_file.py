@@ -1,11 +1,10 @@
-"""Dobla un video completo sin navegador y exporta <nombre>.es.mp4.
+"""Dubs a whole video without a browser and exports <name>.es.mp4.
 
-Usa exactamente el pipeline del servidor (streaming ASR → traducción →
-diarización → voz clonada → ajuste de duración) y arma la pista doblada:
-voz en español en el momento de cada frase + original de fondo atenuado.
+Uses exactly the server's pipeline (streaming ASR → translation → diarization → cloned voice → duration fitting)
+and builds the dubbed track: the Spanish voice at the time of each sentence + the original lowered in the background.
 
-Reporta por frase: persona, compresión aplicada y, con la cadencia en vivo,
-cuánto después del final de la frase original estaría lista la voz.
+Reports per sentence: person, compression applied and, at the live pace, how long after the end of the original
+sentence the voice would be ready.
 
     python tools/dub_file.py samples/podcast.mp4 --voice omnivoice
 """
@@ -37,11 +36,11 @@ DUCK = 0.14
 
 def produce(media: Path, voice: str, data: Path, translator: str = "opus-big", log=print, asr=None, mt=None, tts=None,
             ref: str = "persona", ref_min_s: float = 2.5):
-    """El pipeline del servidor sobre un archivo: reconoce, traduce, identifica a cada persona y dobla cada
-    frase. Devuelve (filas [(segmento, frase guardada, info de la voz)], transcripción, audio a 16 kHz, redobladas).
-    ref="frase": cada frase de al menos ref_min_s segundos se clona con su propio audio original como referencia (lleva su
-    entonación); las más cortas, con la referencia de la persona.
-    tools/lab/dub_quality.py lo usa para medir el doblaje."""
+    """The server's pipeline over a file: recognizes, translates, identifies each person and dubs each sentence.
+    Returns (rows [(segment, stored sentence, voice info)], transcript, 16 kHz audio, redubbed).
+    ref="frase": each sentence of at least ref_min_s seconds is cloned with its own original audio as the reference
+    (it carries its intonation); shorter ones use the person's reference.
+    tools/lab/dub_quality.py uses it to measure the dubbing."""
     asr = asr or WhisperASR()
     asr.warmup()
     mt = mt or load_translator(translator, tgt="es")
@@ -49,9 +48,9 @@ def produce(media: Path, voice: str, data: Path, translator: str = "opus-big", l
     store = Store(data / "transcripts")
     vid = ("off_" + media.stem.replace(".", "_"))[:60].ljust(8, "_")
     for f in (data / "transcripts").glob(f"{vid}.json"):
-        f.unlink()  # cada corrida empieza limpia
+        f.unlink()  # each run starts clean
     tr = store.open(vid, media.name)
-    tr.set_lang("en")  # en inglés (sin detectar el idioma)
+    tr.set_lang("en")  # in English (without detecting the language)
     audio16 = decode(media, 16000)
     refs = data / "refs"
 
@@ -69,7 +68,7 @@ def produce(media: Path, voice: str, data: Path, translator: str = "opus-big", l
     for s, es in zip(segs, texts):
         seg, _ = tr.add_segment(s.start, s.end, s.text, es, mt.name)
         seg["speaker"] = dub.identify(tr, seg, s.audio)
-        for fixed in dub.relabel(tr):  # persona corregida: se vuelve a doblar al final
+        for fixed in dub.relabel(tr):  # corrected person: it is dubbed again at the end
             redo.add(fixed["id"])
         info = dub.synthesize(tr, seg, dub.loudness(s.audio), ref_override=own_ref(s, seg))
         seg["dub"] = info
@@ -98,8 +97,8 @@ def main():
     rows, tr, audio16, redo = produce(media, a.voice, data)
     segs = [s for s, _, _ in rows]
     labels = [seg["speaker"] for _, seg, _ in rows]
-    print(f"frases con persona corregida y redobladas: {len(redo)} ({time.perf_counter() - t0:.0f}s)")
-    # pista doblada: cada frase en su momento; si se pisan, la siguiente espera
+    print(f"sentences with a corrected person, redubbed: {len(redo)} ({time.perf_counter() - t0:.0f}s)")
+    # dubbed track: each sentence at its time; if two overlap, the next one waits
     orig = decode(media, OUT_SR)
     track = orig * DUCK
     cursor, drift = 0.0, []
@@ -120,8 +119,8 @@ def main():
                     "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", str(out)], check=True)
     wav.unlink()
 
-    # simulación en vivo: la voz de una frase queda lista cuando termina su
-    # reconocimiento (+1.5 s típico) y la síntesis de las frases anteriores
+    # live simulation: a sentence's voice is ready once its recognition finishes
+    # (+1.5 s typical) and the previous sentences have been synthesized
     ready, busy = [], 0.0
     for s, seg, info in rows:
         start = max(s.end + 1.5, busy)
@@ -130,15 +129,15 @@ def main():
     rates = [info["rate"] for _, _, info in rows]
     gpu = sum(info["gpu"] for _, _, info in rows)
     dur = len(audio16) / 16000
-    msg = (f"\n{out.name}: {len(rows)} frases · personas {len(set(labels))} · GPU voz {gpu:.0f}s "
-           f"para {dur:.0f}s de video (RTF {gpu / dur:.2f}) · comprimidas {sum(r > 1.01 for r in rates)} "
-           f"(máx ×{max(rates):.2f}) · desfase máx {max(drift):.1f}s · voz lista tras la frase: "
-           f"mediana {np.median(ready):.1f}s, máx {max(ready):.1f}s")
+    msg = (f"\n{out.name}: {len(rows)} sentences · people {len(set(labels))} · voice GPU {gpu:.0f}s "
+           f"for {dur:.0f}s of video (RTF {gpu / dur:.2f}) · compressed {sum(r > 1.01 for r in rates)} "
+           f"(max ×{max(rates):.2f}) · max drift {max(drift):.1f}s · voice ready after the sentence: "
+           f"median {np.median(ready):.1f}s, max {max(ready):.1f}s")
     truth_p = media.parent / (media.stem.split("_")[0] + ".truth.json")
     if truth_p.exists():
         truth = json.loads(truth_p.read_text(encoding="utf-8"))
         acc, nf, nr, _ = score_diarization(segs, labels, truth)
-        msg += f" · diarización {acc:.0%} ({nf}/{nr})"
+        msg += f" · diarization {acc:.0%} ({nf}/{nr})"
     print(msg)
 
 

@@ -1,21 +1,21 @@
-"""Lab: ¿el doblaje sigue las pausas de la persona? Sobre los doblajes ya hechos de un video (sin volver a sintetizar),
-compara dos formas de ubicar cada frase doblada:
+"""Lab: does the dubbing follow the person's pauses? On a video's already made dubbing (without synthesizing again),
+compares two ways of placing each dubbed sentence:
 
-  base     el audio tal cual, desde el inicio de la frase original (lo que suena hoy)
-  follow   follow_pauses (aquí): el tiempo que sobra se reparte en las pausas del propio doblaje, para que cada
-           tramo empiece cuando la persona retoma
+  base     the audio as is, from the start of the original sentence (what plays today)
+  follow   follow_pauses (here): the spare time is spread over the dubbing's own pauses, so that each stretch starts
+           when the person resumes
 
-Mide, en tramas de 20 ms sobre todo el video:
-  sin_doblaje   de lo que la persona original habla, qué parte queda sin voz doblada (el «silencio» que se oye)
-  en_su_pausa   de lo que suena el doblaje, qué parte cae donde la persona original está callada
-  pausa_extra   segundos agregados por pausa (mediana y p90) y frases cambiadas
+Measures, in 20 ms frames over the whole video:
+  undubbed       of what the original person says, what part is left without a dubbed voice (the «silence» you hear)
+  in_their_pause of what the dubbing plays, what part falls where the original person is quiet
+  extra_pause    seconds added per pause (median and p90) and sentences changed
 
-Y escribe pares para escuchar (original de fondo + doblaje, base y follow) de las frases que más cambian, en
-data/labs/follow_pauses/<video>/.
+And writes pairs to listen to (original in the background + dubbing, base and follow) of the sentences that change the
+most, in data/labs/follow_pauses/<video>/.
 
-Con --slowdowns (usa la gráfica: espera a que esté libre) vuelve a sintetizar las --n frases con más hueco pidiéndole
-al motor de voz más tiempo que su ritmo natural (×1,15, ×1,3…, sin pasar del espacio), con y sin follow_pauses, y
-compara su naturalidad (UTMOS22) y lo que queda sin doblar en esas frases.
+With --slowdowns (uses the graphics card: waits for it to be free) it synthesizes again the --n sentences with the
+largest gap, asking the voice engine for more time than its natural pace (×1.15, ×1.3…, without exceeding the slot),
+with and without follow_pauses, and compares their naturalness (UTMOS22) and what remains undubbed in those sentences.
 
   python tools/lab/follow_pauses.py --data C:/Users/me/Videos/Translay --videos yt_MN9dGgmLyso
   python tools/lab/follow_pauses.py --data ... --videos yt_MN9dGgmLyso --slowdowns 1.15 1.3 --n 40
@@ -41,11 +41,12 @@ FR = 0.02
 
 def follow_pauses(y: np.ndarray, sr: int, runs: list, room: float, max_extra: float = 1.0,
                   snap: float = 0.6) -> tuple[np.ndarray, float]:
-    """Reparte el tiempo que le sobra a una frase doblada en sus propias pausas (comas, puntos), para que cada tramo
-    empiece cuando la persona original retoma: una persona que habla lento hace pausas largas, y el doblaje a su ritmo
-    natural terminaba segundos antes y quedaba callado mientras ella seguía (este laboratorio: ayuda poco una vez que el motor habla más lento, y quedó fuera de la app). La voz no se
-    estira: solo se alargan sus silencios, hasta max_extra cada uno, sin pasar de room. runs: los tramos con voz de la
-    frase original, desde su inicio. Devuelve el audio y los segundos agregados."""
+    """Spreads a dubbed sentence's spare time over its own pauses (commas, periods), so that each stretch starts when
+    the original person resumes: a person who speaks slowly makes long pauses, and the dubbing at its natural pace
+    ended seconds earlier and stayed quiet while they went on (this lab: it helps little once the engine speaks more
+    slowly, and it was left out of the app). The voice is not stretched: only its silences are lengthened, up to
+    max_extra each, without exceeding room. runs: the stretches with voice of the original sentence, from its start.
+    Returns the audio and the seconds added."""
     mine = speech_runs(y, sr)
     total = len(y) / sr
     if len(mine) < 2 or not runs or room - total < 0.3:
@@ -53,12 +54,12 @@ def follow_pauses(y: np.ndarray, sr: int, runs: list, room: float, max_extra: fl
     said = sum(b - a for a, b in runs)
     mine_len = sum(b - a for a, b in mine)
 
-    def when(frac: float) -> float:  # cuándo la persona original ya dijo esa fracción de lo que dice en la frase
+    def when(frac: float) -> float:  # when the original person had already said that fraction of what they say in the sentence
         need, acc = frac * said, 0.0
         for i, (a, b) in enumerate(runs):
             if acc + (b - a) >= need:
-                if need - acc > (b - a) - 0.1 and i + 1 < len(runs):  # cae al final del tramo: lo que sigue
-                    return runs[i + 1][0]                              # empieza cuando la persona retoma
+                if need - acc > (b - a) - 0.1 and i + 1 < len(runs):  # falls at the end of the stretch: what follows
+                    return runs[i + 1][0]                              # starts when the person resumes
                 return a + (need - acc)
             acc += b - a
         return runs[-1][1]
@@ -68,7 +69,7 @@ def follow_pauses(y: np.ndarray, sr: int, runs: list, room: float, max_extra: fl
     for j in range(1, len(mine)):
         acc += mine[j - 1][1] - mine[j - 1][0]
         target = when(acc / mine_len)
-        near = [a for a in starts if abs(a - target) <= snap]  # mejor justo cuando retoma, si está cerca
+        near = [a for a in starts if abs(a - target) <= snap]  # better right when they resume, if it is close
         if near:
             target = min(near, key=lambda a: abs(a - target))
         extra = min(target - (mine[j][0] + shift), max_extra, room - total - shift)
@@ -91,7 +92,7 @@ def media_of(data: Path, vid: str) -> Path:
     for p in (data / "youtube").glob(f"{raw}.*"):
         if p.suffix in (".m4a", ".webm", ".mp4", ".opus"):
             return p
-    raise SystemExit(f"sin audio original para {vid}")
+    raise SystemExit(f"no original audio for {vid}")
 
 
 def decode(path: Path) -> np.ndarray:
@@ -137,9 +138,9 @@ def run(data: Path, vid: str, out: Path, max_extra: float, samples: int) -> dict
            "added_median_s": round(st.median(added), 2) if added else 0,
            "added_p90_s": round(float(np.percentile(added, 90)), 2) if added else 0}
     for k, d in dub.items():
-        res[k] = {"sin_doblaje": round(float((voice & ~d).sum() / said), 3),
-                  "en_su_pausa": round(float((d & ~voice).sum() / max(d.sum(), 1)), 3)}
-    # pares para escuchar: el original bajo (−14 dB) y encima el doblaje, de las frases que más cambian
+        res[k] = {"undubbed": round(float((voice & ~d).sum() / said), 3),
+                  "in_their_pause": round(float((d & ~voice).sum() / max(d.sum(), 1)), 3)}
+    # pairs to listen to: the original low (−14 dB) and the dubbing on top, of the sentences that change the most
     folder = out / vid
     folder.mkdir(parents=True, exist_ok=True)
     rows.sort(key=lambda r: -r[0])
@@ -156,7 +157,7 @@ def run(data: Path, vid: str, out: Path, max_extra: float, samples: int) -> dict
 
 
 def hard(data: Path, vids: list[str], n: int) -> list:
-    """Las n frases con más voz original sin doblaje."""
+    """The n sentences with the most original voice without dubbing."""
     picks = []
     for vid in vids:
         tr = json.loads((data / "transcripts" / f"{vid}.json").read_text(encoding="utf-8"))
@@ -226,13 +227,13 @@ def slowdowns(data: Path, vids: list[str], ks: list[float], n: int, max_extra: f
         ok = [(a, b) for a, b in zip(m, base) if a is not None and b is not None]
         res[tag] = {"utmos": round(float(np.mean([a for a, _ in ok])), 2) if ok else None,
                     "worse_0.1": round(sum(a < b - 0.1 for a, b in ok) / max(len(ok), 1), 2),
-                    "sin_doblaje": round(holes[tag][0] / max(holes[tag][1], 1), 3)}
+                    "undubbed": round(holes[tag][0] / max(holes[tag][1], 1), 3)}
     return res
 
 
 def listen(out: Path) -> dict:
-    """Whisper escucha cada frase de --slowdowns: palabras mal dichas (WER) y palabras o sonidos de más al final, lo
-    que pedirle al motor más tiempo producía antes (suspiros, pedazos de sílaba)."""
+    """Whisper listens to each sentence of --slowdowns: words said wrong (WER) and extra words or sounds at the end,
+    which asking the engine for more time used to produce (sighs, bits of syllables)."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from timed_dub import edits, tail, words
 
@@ -263,12 +264,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--videos", nargs="+", required=True)
-    ap.add_argument("--max-extra", type=float, default=1.0, help="segundos máximos agregados a cada pausa")
+    ap.add_argument("--max-extra", type=float, default=1.0, help="maximum seconds added to each pause")
     ap.add_argument("--samples", type=int, default=6)
     ap.add_argument("--out", type=Path, default=Path("data/labs/follow_pauses"))
-    ap.add_argument("--slowdowns", nargs="*", type=float, help="volver a sintetizar a estos ritmos (usa la gráfica)")
-    ap.add_argument("--n", type=int, default=40, help="frases con más hueco que se vuelven a sintetizar")
-    ap.add_argument("--listen", action="store_true", help="Whisper escucha lo que dejó --slowdowns")
+    ap.add_argument("--slowdowns", nargs="*", type=float, help="synthesize again at these paces (uses the graphics card)")
+    ap.add_argument("--n", type=int, default=40, help="sentences with the largest gap that are synthesized again")
+    ap.add_argument("--listen", action="store_true", help="Whisper listens to what --slowdowns left")
     a = ap.parse_args()
     if a.listen:
         print(json.dumps(listen(a.out), ensure_ascii=False))

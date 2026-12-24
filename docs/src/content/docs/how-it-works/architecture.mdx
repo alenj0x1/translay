@@ -24,8 +24,8 @@ Translay is three processes on the same computer: the Python server (`vt/`), the
 1. On launch, it loads its home page (`desktop/ui/`), which uses the font, colors and buttons from `web/` (copied by `desktop/scripts/prepare.mjs`).
 2. The first time, or if a new version changes the packages, it installs the environments with the bundled `uv`: `uv pip sync --require-hashes` from `desktop/locks/server.txt` on the bundled Python 3.12, and from `desktop/locks/voice.txt` (torch for CUDA 12.8) on Python 3.11, if the GPU has at least ~4 GB. `sync` installs exactly the lock, without resolving dependencies on your computer. Progress comes from how much the package cache grows.
 3. It starts `run.py` without a window with `--data-dir` (the chosen folder), `--port` (8765 or the next free one) and `TRANSLAY_VENVS` pointing to its environments, with the bundled ffmpeg and Node.js at the front of the `PATH`. The process runs inside a Windows *job object* that closes the whole tree (voice, yt-dlp, ffmpeg) when the app exits, even if it is killed abruptly.
-4. When the server writes `Listo: http://127.0.0.1:<port>` ("Ready: …"), it grants that exact origin permission for the window controls and the app's commands, and navigates to the page. `web/js/desktop.js` turns the header into a title bar and adds **Ajustes › App de escritorio** (Settings › Desktop app).
-5. If the server's output closes (all its processes ended) without the app having asked for it, it returns to its home page with the last lines. The "Reiniciar ahora" (Restart now) button in Rendimiento (Performance) doesn't count: the new server inherits the output and stays in the same *job*.
+4. When the server writes `Ready: http://127.0.0.1:<port>`, it grants that exact origin permission for the window controls and the app's commands, and navigates to the page. `web/js/desktop.js` turns the header into a title bar and adds **Settings › Desktop app**.
+5. If the server's output closes (all its processes ended) without the app having asked for it, it returns to its home page with the last lines. The "Restart now" button in Performance doesn't count: the new server inherits the output and stays in the same *job*.
 
 </Steps>
 
@@ -143,7 +143,7 @@ A YouTube link, end to end:
 
 <Steps>
 
-1. **Add.** With the «Agregar» button (or a pasted link), the browser sends `youtube`, `playlist` or `yt_batch` over WebSocket. The session registers the video in the library (without `media` yet) and adds it to the queue.
+1. **Add.** With the "Add" button (or a pasted link), the browser sends `youtube`, `playlist` or `yt_batch` over WebSocket. The session registers the video in the library (without `media` yet) and adds it to the queue.
 2. **Download.** `Processor`'s download thread fetches it with yt-dlp to `<library>/youtube/<id>.mp4` and `<id>.m4a`, with its thumbnail and metadata, and completes the `library.json` entry.
 3. **Take its turn.** The queue thread takes the first downloaded job; if someone is watching a video, that one goes first and starts from its playback position.
 4. **Decode.** PyAV converts the audio to 16 kHz mono. It is read in 3 s blocks.

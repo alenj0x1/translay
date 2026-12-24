@@ -1,23 +1,23 @@
-"""Persistencia de transcripciones por video.
+"""Persistence of transcripts per video.
 
-Cada video se identifica con una huella de su contenido (calculada en el
-navegador). Se guarda un JSON por video con:
+Each video is identified by a fingerprint of its content (computed in the
+browser). One JSON is saved per video with:
 
-* `segments`: frases con tiempo de inicio/fin, texto y traducción.
-* `covered`: rangos del video ya procesados (incluye silencios), para no
-  volver a transcribirlos al retroceder o reabrir el video.
-* `lang`: idioma en que se habla (código de `vt/langs.py`; "en" si no está, como
-  antes de los idiomas). Vacío con `detect`: se detecta al empezar a reconocerlo.
-* `summary`: el resumen (vt/summarize.py): de qué se trató y sus puntos con su minuto.
-* `mode`: "translate" (traducir y doblar) o "transcribe" (solo transcribir, en su
-  idioma y sin voz). Lo elige la persona; si falta, un video en el idioma de destino
-  solo se transcribe. Cambiar de modo no borra nada: las traducciones quedan guardadas.
-* `run`, `carry`, `old_audio`: «Volver a transcribir» (`restart`): cuántas veces se pidió, lo escrito por la
-  persona que espera sus frases nuevas y hasta qué frase sobran las voces anteriores.
-* `target`: idioma de la traducción y el doblaje de cada frase (`translation`,
-  `tr_model`, `dub`). Las de otros idiomas se guardan en `seg["alt"][idioma]` y vuelven
-  al elegir ese idioma en Ajustes (`use_target`): lo que falte se traduce y dobla, lo
-  que ya estaba no se rehace. Sin `target` (antes de los idiomas) es español.
+* `segments`: sentences with start/end time, text and translation.
+* `covered`: ranges of the video already processed (includes silences), so as
+  not to transcribe them again when seeking back or reopening the video.
+* `lang`: language spoken (code from `vt/langs.py`; "en" if absent, as
+  before languages). Empty with `detect`: detected when recognition starts.
+* `summary`: the summary (vt/summarize.py): what it was about and its points with their minute.
+* `mode`: "translate" (translate and dub) or "transcribe" (only transcribe, in its
+  language and without voice). The person chooses it; if missing, a video in the target language
+  is only transcribed. Changing mode deletes nothing: the translations stay saved.
+* `run`, `carry`, `old_audio`: «Transcribe again» (`restart`): how many times it was requested, what was written by
+  the person that waits for its new sentences and up to which sentence the previous voices are surplus.
+* `target`: language of the translation and dubbing of each sentence (`translation`,
+  `tr_model`, `dub`). Those of other languages are stored in `seg["alt"][language]` and come back
+  when choosing that language in Settings (`use_target`): what is missing is translated and dubbed, what
+  was already there isn't redone. Without `target` (before languages) it is Spanish.
 """
 
 import difflib
@@ -31,11 +31,11 @@ from pathlib import Path
 from . import clean, i18n, jsonio, langs
 
 _SAFE_ID = clean.SAFE_ID
-_LANG_CODE = re.compile(r"^[a-z]{2,3}$")  # código de Whisper (un idioma detectado puede no estar en el registro)
+_LANG_CODE = re.compile(r"^[a-z]{2,3}$")  # Whisper code (a detected language may not be in the registry)
 MODES = ("translate", "transcribe")
-SAME_SPOT_S = 1.5  # lo que una frase nueva puede durar de más sobre una corregida a mano y seguir siendo la misma
-SAME_SENTENCE = 0.85  # parecido de las palabras de dos frases desde el que una corrección a mano sirve para la otra
-_PER_TARGET = ("translation", "tr_model", "dub", "manual", "takes", "fit", "rev")  # campos de cada frase que dependen del idioma de destino
+SAME_SPOT_S = 1.5  # how much longer a new sentence may last than a hand-corrected one and still be the same
+SAME_SENTENCE = 0.85  # similarity of the words of two sentences from which a hand correction serves for the other
+_PER_TARGET = ("translation", "tr_model", "dub", "manual", "takes", "fit", "rev")  # fields of each sentence that depend on the target language
 
 
 def merge_ranges(ranges: list[list[float]], tol: float = 0.25) -> list[list[float]]:
@@ -57,14 +57,14 @@ def _alike(a: str, b: str) -> bool:
 
 
 class Transcript:
-    ephemeral = False  # LiveTranscript: solo en memoria
+    ephemeral = False  # LiveTranscript: in memory only
 
     def __init__(self, path: Path, data: dict):
         self.path = path
         self.data = data
-        self._lock = threading.Lock()  # la vista y la cola en segundo plano pueden escribir a la vez
-        self._disk = threading.Lock()  # un guardado a la vez, y siempre el más nuevo al final
-        self.deleted = False  # video eliminado: lo que siga procesándose ya no se guarda
+        self._lock = threading.Lock()  # the view and the background queue may write at the same time
+        self._disk = threading.Lock()  # one save at a time, and always the newest last
+        self.deleted = False  # video removed: whatever keeps processing is no longer saved
 
     @property
     def lang(self) -> str:
@@ -72,17 +72,17 @@ class Transcript:
 
     @property
     def detecting(self) -> bool:
-        """¿Falta detectar el idioma? (se detecta con lo primero que se reconoce)"""
+        """Is the language still to be detected? (detected with the first thing recognized)"""
         return bool(self.data.get("detect")) and not self.data.get("lang")
 
     @property
     def target(self) -> str:
-        """Idioma de la traducción y el doblaje guardados en cada frase."""
+        """Language of the translation and dubbing saved in each sentence."""
         return self.data.get("target") or langs.DEFAULT_TARGET
 
     def use_target(self, code: str) -> bool:
-        """Pasa las frases al idioma de destino `code`: lo del idioma anterior se guarda en
-        `alt` y lo que ya había en `code` vuelve. True si cambió."""
+        """Switches the sentences to the target language `code`: the previous language's is stored in
+        `alt` and whatever there already was in `code` comes back. True if it changed."""
         if code == self.target or not langs.is_target(code):
             return False
         with self._lock:
@@ -93,19 +93,19 @@ class Transcript:
                 if kept:
                     alt[old] = kept
                 back = alt.pop(code, {})
-                s.update({"translation": None, "tr_model": None, **back})  # entera: también si la corregiste a mano
+                s.update({"translation": None, "tr_model": None, **back})  # whole: also if you corrected it by hand
                 self._still_manual(s)
                 if not alt:
                     s.pop("alt", None)
             self.data["target"] = code
             if self.data.pop("mode_auto", None):
-                self.data.pop("mode", None)  # lo decidió el idioma de destino anterior
+                self.data.pop("mode", None)  # decided by the previous target language
         return True
 
     @staticmethod
     def _still_manual(s: dict):
-        """Hasta la 1.18.5, ir a otro idioma de destino y volver quitaba la marca de «corregida a mano», y la pasada final
-        pudo cambiar el texto después: vuelve la marca y, si está, lo que escribió la persona (su voz se rehace)."""
+        """Up to 1.18.5, going to another target language and back removed the «corrected by hand» mark, and the final
+        pass could change the text afterwards: the mark comes back and, if present, what the person wrote (its voice is redone)."""
         if s.get("tr_model") != "manual" or s.get("manual") or not s.get("translation"):
             return
         s["manual"] = True
@@ -119,7 +119,7 @@ class Transcript:
         with self._lock:
             for s in self.data["segments"]:
                 self._still_manual(s)
-                for x in (s.get("alt") or {}).values():  # lo hecho para otros idiomas de destino, también
+                for x in (s.get("alt") or {}).values():  # what was done for other target languages, too
                     self._still_manual(x)
 
     @property
@@ -131,8 +131,8 @@ class Transcript:
 
     @property
     def translates(self) -> bool:
-        """¿Se traduce y dobla? No si la persona eligió solo transcribir, si ya está en el
-        idioma de destino o si es un idioma que todavía no se traduce."""
+        """Is it translated and dubbed? No if the person chose only to transcribe, if it is already in the
+        target language or if it is a language that isn't translated yet."""
         return (self.mode == "translate" and self.lang != self.target and langs.is_source(self.lang)
                 and TRANSLATION())
 
@@ -141,18 +141,18 @@ class Transcript:
         return not self.translates
 
     def set_lang(self, lang: str, mode: str | None = None, detected: bool = False) -> bool:
-        """Cambia el idioma del video. Lo reconocido en otro idioma no sirve: se borra (frases y tramos cubiertos) para
-        volver a procesarlo; los comentarios y lo corregido a mano pasan a las frases nuevas (_clear). True si cambió.
+        """Changes the video's language. What was recognized in another language is no good: it is deleted (sentences and
+        covered stretches) to process it again; comments and hand corrections move to the new sentences (_clear). True if changed.
 
-        detected: lo detectó Whisper en lo primero que se reconoció; no se borra nada
-        (ya se reconoció en ese idioma) y puede ser uno fuera del registro."""
+        detected: Whisper detected it in the first thing recognized; nothing is deleted
+        (it was already recognized in that language) and it may be one outside the registry."""
         ok = _LANG_CODE.fullmatch(lang or "") if detected else langs.is_source(lang)
         changed = False
         with self._lock:
-            if ok and lang != self.lang:  # detectando, lang es ""
+            if ok and lang != self.lang:  # while detecting, lang is ""
                 if not detected:
                     self._clear()
-                    self.data.pop("detected", None)  # lo eligió la persona: no se vuelve a revisar
+                    self.data.pop("detected", None)  # chosen by the person: not reviewed again
                 self.data.update(lang=lang)
                 self.data.pop("detect", None)
                 changed = True
@@ -162,33 +162,33 @@ class Transcript:
         return changed
 
     def set_detected(self, code: str, own: str | None = None, live: bool = False, prob: float | None = None) -> bool:
-        """Idioma que detectó Whisper. Si la persona no eligió el modo, lo que está en su
-        idioma (`own`, de Ajustes) solo se transcribe. True si cambió algo.
-        Solo vale mientras se detecta: la cola y una pestaña pueden detectar a la vez y la
-        segunda no debe cambiar un idioma ya decidido."""
+        """Language that Whisper detected. If the person didn't choose the mode, what is in their
+        language (`own`, from Settings) is only transcribed. True if something changed.
+        Only valid while detecting: the queue and a tab can detect at the same time and the
+        second must not change an already decided language."""
         if not self.detecting:
             return False
         changed = self.set_lang(code, detected=True)
         if not TRANSLATION() and "mode" not in self.data:
-            self.data["mode"] = "transcribe"  # agregado al solo transcribir: no se pone a traducir al volver
+            self.data["mode"] = "transcribe"  # added while only transcribing: doesn't start translating when coming back
             changed = True
         if changed and live:
-            # en vivo se decide con pocos segundos: la cola lo confirma con todo el archivo (Processor._verify_lang)
-            self.data["detected"] = {"by": "vivo", "prob": round(float(prob or 0), 3)}
+            # live it is decided with a few seconds: the queue confirms it with the whole file (Processor._verify_lang)
+            self.data["detected"] = {"by": "live", "prob": round(float(prob or 0), 3)}
         if code == own and "mode" not in self.data:
             self.data["mode"] = "transcribe"
-            self.data["mode_auto"] = True  # por el idioma, no elegido: si el idioma cambia, se vuelve a decidir
+            self.data["mode_auto"] = True  # due to the language, not chosen: if the language changes, it is decided again
             changed = True
         return changed
 
     @property
     def lang_unconfirmed(self) -> bool:
-        """¿El idioma salió de unos segundos en vivo y aún no se confirmó con el archivo completo?"""
-        return (self.data.get("detected") or {}).get("by") == "vivo"
+        """Did the language come from a few seconds live and isn't yet confirmed with the complete file?"""
+        return (self.data.get("detected") or {}).get("by") in ("live", "vivo")  # language-guard: ok
 
     def redetect(self, code: str) -> bool:
-        """La cola, con el archivo completo, encontró otro idioma que el detectado en vivo: lo
-        reconocido no sirve (se borra) y se rehace en el correcto. True si cambió."""
+        """The queue, with the complete file, found a language different from the one detected live: what was
+        recognized is no good (it is deleted) and is redone in the right one. True if it changed."""
         with self._lock:
             self.data.pop("detected", None)
             if code == self.lang or not _LANG_CODE.fullmatch(code or ""):
@@ -196,13 +196,13 @@ class Transcript:
             self._clear()
             self.data["lang"] = code
             if self.data.pop("mode_auto", None):
-                self.data.pop("mode", None)  # el modo lo había decidido el idioma equivocado
+                self.data.pop("mode", None)  # the mode had been decided by the wrong language
             return True
 
     def _clear(self):
-        """Borra lo reconocido (con el candado tomado). Lo que escribió la persona queda en `carry` hasta que existan las
-        frases nuevas (_corrected, settle)."""
-        carry = list(self.data.get("carry") or [])  # se borró otra vez antes de terminar: lo aún sin ubicar sigue
+        """Deletes what was recognized (with the lock held). What the person wrote stays in `carry` until the
+        new sentences exist (_corrected, settle)."""
+        carry = list(self.data.get("carry") or [])  # deleted again before finishing: what isn't placed yet stays
         for s in self.segments:
             carry += self._written(s)
         self.data.update(segments=[], covered=[], comments={})
@@ -210,37 +210,37 @@ class Transcript:
             self.data["carry"] = carry
 
     def _written(self, s: dict) -> list[dict]:
-        """Lo que la persona escribió en una frase que se va: comentarios y correcciones, en cada idioma de destino."""
+        """What the person wrote in a sentence that is going away: comments and corrections, in each target language."""
         out = []
         notes = self.comments.get(str(s["id"])) or []
         fixed = s.get("translation") if s.get("manual") else None
         if notes or fixed:
             out.append({"start": s["start"], "end": s["end"], "text": s["text"], "comments": notes,
                         "manual": fixed, "target": self.target})
-        for code, x in (s.get("alt") or {}).items():  # las hechas con otro idioma de destino (use_target)
+        for code, x in (s.get("alt") or {}).items():  # those made with another target language (use_target)
             if x.get("tr_model") == "manual" and x.get("translation"):
                 out.append({"start": s["start"], "end": s["end"], "text": s["text"], "comments": [],
                             "manual": x["translation"], "target": code})
         return out
 
     def restart(self):
-        """«Volver a transcribir»: el video se procesa de nuevo desde su audio. Lo que escribió la persona se conserva:
-        nombres y voces de «Personas» siguen por número, y los comentarios y las traducciones corregidas a mano quedan
-        en `carry` hasta que existan las frases nuevas (_corrected, settle)."""
+        """«Transcribe again»: the video is processed again from its audio. What the person wrote is kept:
+        names and voices from «People» follow by number, and comments and hand-corrected translations stay
+        in `carry` until the new sentences exist (_corrected, settle)."""
         with self._lock:
             self._clear()
-            self.data.update(run=self.run + 1, old_audio=self.data["next_id"])  # las voces hasta esta frase sobran (Processor)
+            self.data.update(run=self.run + 1, old_audio=self.data["next_id"])  # the voices up to this sentence are surplus (Processor)
             for k in ("people_pass", "final_pass", "final_pending", "final_fail", "final_room"):
                 self.data.pop(k, None)
 
     @property
     def run(self) -> int:
-        """Cuántas veces se volvió a transcribir: lo que seguía en curso de la vez anterior se descarta."""
+        """How many times it was transcribed again: what was still in progress from the previous time is discarded."""
         return int(self.data.get("run") or 0)
 
     def _corrected(self, seg: dict, carry: list[dict]):
-        """Una traducción corregida a mano vuelve a la frase nueva si dice casi lo mismo que la que se corrigió (si ahora
-        dice más, la corrección perdería una parte): antes de su voz, para que se doble con ella."""
+        """A hand-corrected translation goes back to the new sentence if it says almost the same as the corrected one (if
+        it now says more, the correction would lose a part): before its voice, so it is dubbed with it."""
         for c in carry:
             if (c.get("manual") and c.get("target") == self.target and self.translates
                     and min(c["end"], seg["end"]) > max(c["start"], seg["start"])
@@ -250,17 +250,17 @@ class Transcript:
                 return
 
     def _place(self, c: dict, seg_id: int):
-        """Lo que quedó de una frase anterior, como comentarios de la nueva."""
+        """What was left of a previous sentence, as comments of the new one."""
         notes = list(c.get("comments") or [])
         if c.get("manual"):
             notes.append({"id": uuid.uuid4().hex[:8], "created": time.time(), "updated": None,
-                          "text": i18n.t("Corrección anterior: {es}", es=c["manual"])})
+                          "text": i18n.t("Previous correction: {es}", es=c["manual"])})
         if notes:
             self.comments.setdefault(str(seg_id), []).extend(notes)
 
     def settle(self) -> bool:
-        """El video terminó de rehacerse: cada comentario pasa a la frase nueva de ese momento, y la corrección cuya
-        frase cambió queda ahí como comentario. True si ubicó algo."""
+        """The video finished being redone: each comment moves to the new sentence of that moment, and a correction whose
+        sentence changed stays there as a comment. True if something was placed."""
         with self._lock:
             carry = self.data.get("carry")
             if not carry or not self.segments:
@@ -273,7 +273,7 @@ class Transcript:
         return True
 
     def set_mode(self, mode: str) -> bool:
-        """Traducir o solo transcribir. No borra nada: lo reconocido sirve en los dos modos."""
+        """Translate or only transcribe. Deletes nothing: what was recognized serves both modes."""
         if mode not in MODES or mode == self.data.get("mode"):
             return False
         with self._lock:
@@ -291,9 +291,9 @@ class Transcript:
 
     def add_segment(self, start: float, end: float, text: str,
                     translation: str | None, tr_model: str | None = None) -> tuple[dict | None, list[int]]:
-        """Inserta una frase; reemplaza las que se solapan. Devuelve (nueva, ids borrados), o (None, []) si es otra vez lo
-        que dice una corregida a mano: esa se queda («Volver a transcribir» es lo que la rehace). Si la nueva dice bastante
-        más, entra ella (lo demás no se escucharía nunca) y lo que escribió la persona pasa a ella."""
+        """Inserts a sentence; replaces those that overlap. Returns (new, deleted ids), or (None, []) if it is again what
+        a hand-corrected one says: that one stays («Transcribe again» is what redoes it). If the new one says quite a bit
+        more, it goes in (the rest would never be heard) and what the person wrote moves to it."""
         if self.transcribe_only:
             translation, tr_model = None, None
         keep, gone = [], []
@@ -308,7 +308,7 @@ class Transcript:
             self.data["next_id"] += 1
             seg = {"id": self.data["next_id"], "start": start, "end": end,
                    "text": text, "translation": translation, "tr_model": tr_model}
-            for s in gone:  # la misma frase: lo corregido para otros idiomas de destino sigue esperando en ella
+            for s in gone:  # the same sentence: what was corrected for other target languages keeps waiting in it
                 if _alike(s["text"], text):
                     for code in [c for c, x in (s.get("alt") or {}).items() if x.get("tr_model") == "manual"]:
                         x = s["alt"].pop(code)
@@ -326,16 +326,16 @@ class Transcript:
         return seg, [s["id"] for s in gone]
 
     def stale(self, tr_model: str) -> list[dict]:
-        """Frases sin traducir o traducidas con otro modelo (ninguna si solo se transcribe). Las corregidas a mano en el
-        editor de frases (`manual`) nunca: su traducción es la de la persona."""
+        """Sentences untranslated or translated with another model (none if only transcribing). Those corrected by hand in
+        the sentence editor (`manual`) never: their translation is the person's."""
         if self.transcribe_only:
             return []
         return [s for s in self.segments if s.get("tr_model") != tr_model and not s.get("manual")]
 
     def set_translation(self, seg_id: int, translation: str | None, tr_model: str, target: str | None = None) -> bool:
-        """Guarda la traducción de la frase. tr_model "manual": la corrigió la persona. Una automática nunca pisa una
-        corregida a mano (False): el lote pudo pedirse antes de la corrección y responder después. target: el idioma en
-        que se pidió; si mientras tanto se eligió otro, no se guarda como si fuera de ese."""
+        """Saves the sentence's translation. tr_model "manual": the person corrected it. An automatic one never overwrites
+        a hand-corrected one (False): the batch may have been requested before the correction and answered after. target:
+        the language it was requested in; if another was chosen meanwhile, it isn't saved as if it were of that one."""
         with self._lock:
             if target and target != self.target:
                 return False
@@ -346,7 +346,7 @@ class Transcript:
                     s["translation"], s["tr_model"] = translation, tr_model
                     if tr_model == "manual":
                         s["manual"] = True
-                    s.pop("fit", None)  # el acortado (vt/fit.py) y la revisión (vt/revise.py) eran de la traducción anterior
+                    s.pop("fit", None)  # the shortened one (vt/fit.py) and the revision (vt/revise.py) were of the previous translation
                     s.pop("rev", None)
                     return True
         return False
@@ -357,8 +357,8 @@ class Transcript:
                 self.data["covered"] = merge_ranges(self.covered + [[a, b]])
 
     def uncover(self, a: float, b: float):
-        """Saca [a, b] de lo revisado: la cola lo vuelve a transcribir (una grabación cuyo sonido se completó
-        con el respaldo: en vivo ese tramo llegó mudo y se dio por revisado sin voz)."""
+        """Removes [a, b] from what was reviewed: the queue transcribes it again (a recording whose sound was completed
+        with the backup: live that stretch arrived silent and was taken as reviewed with no voice)."""
         out = []
         for x, y in self.covered:
             if y <= a or x >= b:
@@ -371,32 +371,32 @@ class Transcript:
         self.data["covered"] = [r for r in out if r[1] - r[0] > 0.05]
 
     def save(self) -> bool:
-        """False: su archivo ya no es de aquí (retire) y no se guardó."""
-        # el disco tiene su propio candado: corregir una frase no espera a que termine de guardarse lo anterior
+        """False: its file no longer belongs here (retire) and it wasn't saved."""
+        # the disk has its own lock: correcting a sentence doesn't wait for the previous save to finish
         with self._disk:
             return self._write()
 
     def _write(self) -> bool:
         with self._lock:
             self.data["updated"] = time.time()
-            # se puede guardar desde otro hilo mientras el bucle la cambia: dumps reintenta (vt/jsonio.py)
+            # it can be saved from another thread while the loop changes it: dumps retries (vt/jsonio.py)
             text = jsonio.dumps(self.data, 1)
         if self.deleted:
             return False
-        # entera o nada, también si se corta la luz (vt/jsonio.py); sin .bak: el fsync basta y no duplica 1 MB
+        # whole or nothing, also if the power goes out (vt/jsonio.py); no .bak: the fsync is enough and it doesn't duplicate 1 MB
         jsonio.write_atomic(self.path, text)
         return True
 
     def retire(self, save: bool = False):
-        """Su archivo se va (borrado, a la papelera o a otra biblioteca): desde aquí nadie lo vuelve a escribir. Espera al
-        guardado en curso, que si no lo crearía de nuevo. save: antes, lo último que cambió."""
+        """Its file is going away (deleted, to the trash or to another library): from here on nobody writes it again.
+        Waits for the save in progress, which would otherwise create it again. save: first, the latest changes."""
         with self._disk:
             if save and not self._saved():
                 self._write()
             self.deleted = True
 
     def _saved(self) -> bool:
-        """¿Su archivo ya dice lo mismo? (guardar de nuevo espera al disco: con miles de videos se nota)"""
+        """Does its file already say the same? (saving again waits for the disk: with thousands of videos it shows)"""
         try:
             with self._lock:
                 return self.path.read_bytes() == jsonio.dumps(self.data, 1).encode("utf-8")
@@ -404,16 +404,16 @@ class Transcript:
             return False
 
     def public(self) -> dict:
-        segs = [{k: v for k, v in x.items() if k != "alt"} for x in self.segments]  # otros idiomas: no viajan
+        segs = [{k: v for k, v in x.items() if k != "alt"} for x in self.segments]  # other languages: they don't travel
         return {"id": self.data["id"], "segments": segs, "covered": self.covered, "target": self.target,
                 "comments": self.comments, "lang": self.lang, "mode": self.mode, "translates": self.translates,
                 "detecting": self.detecting, "speaker_names": self.data.get("speaker_names") or {},
                 "voice_map": self.data.get("voice_map") or {}, "summary": self.data.get("summary")}
 
-    # ------------------------------------------------- comentarios por frase
+    # ------------------------------------------------- comments per sentence
     @property
     def comments(self) -> dict:
-        """id de frase (texto) → [{id, text, created, updated}]"""
+        """sentence id (text) → [{id, text, created, updated}]"""
         return self.data.setdefault("comments", {})
 
     def add_comment(self, seg_id: int, text: str) -> dict:
@@ -436,9 +436,9 @@ class Transcript:
 
 
 class LiveTranscript(Transcript):
-    """Subtítulos en vivo sobre cualquier ventana (app de escritorio): lo que suena en el equipo se reconoce y
-    traduce, pero nada se guarda. No tiene archivo, no entra a ninguna biblioteca ni a la caché del Store, y solo
-    conserva las últimas frases (una sesión puede durar horas)."""
+    """Live subtitles over any window (desktop app): what plays on the computer is recognized and
+    translated, but nothing is saved. It has no file, enters no library nor the Store cache, and only
+    keeps the latest sentences (a session can last hours)."""
 
     ephemeral = True
     KEEP = 40
@@ -457,11 +457,11 @@ class LiveTranscript(Transcript):
         self.data["covered"] = self.data["covered"][-self.KEEP:]
 
     def save(self) -> bool:
-        return True  # nunca se escribe en disco
+        return True  # never written to disk
 
 
-# ¿La app traduce? (Ajustes › Uso; vt/app.py lo conecta a la preferencia). Con «Transcribir y resumir»,
-# ningún video se traduce ni dobla, aunque lo tuviera elegido: lo hecho se conserva y sigue al volver.
+# Does the app translate? (Settings › Usage; vt/app.py connects it to the preference). With «Transcribe and summarize»,
+# no video is translated or dubbed, even if it had that chosen: what was done is kept and resumes when switching back.
 TRANSLATION = lambda: True  # noqa: E731
 
 
@@ -470,20 +470,20 @@ class Store:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self._cache: dict[str, Transcript] = {}
-        # la cola, las descargas y las pestañas abren a la vez: un solo objeto por video
+        # the queue, the downloads and the tabs open at the same time: a single object per video
         self._open_lock = threading.RLock()
-        self._leaving: dict[str, Transcript | None] = {}  # sus archivos se están moviendo (leaving)
+        self._leaving: dict[str, Transcript | None] = {}  # their files are moving (leaving)
 
     def open(self, vid: str, name: str = "") -> Transcript:
         if not _SAFE_ID.fullmatch(vid):
-            raise ValueError("id de video inválido")
+            raise ValueError("invalid video id")
         t = self._cache.get(vid)
         if t is not None:
             return t
         with self._open_lock:
             if vid in self._cache:
                 return self._cache[vid]
-            if vid in self._leaving:  # se puede mirar, no guardar: una nueva quedaría en la carpeta que deja
+            if vid in self._leaving:  # it can be viewed, not saved: a new one would stay in the folder it is leaving
                 t = self._leaving[vid]
                 if t is None:
                     t = self._leaving[vid] = Transcript(self.root / f"{vid}.json", self._blank(vid, name))
@@ -496,14 +496,14 @@ class Store:
                     raw = jsonio.parse(path.read_bytes().decode("utf-8-sig"))
                     data = clean.transcript(raw, vid)
                     own = str(raw.get("id") or vid)
-                except ValueError:  # dañado (un apagón con una versión anterior): queda aparte y se empieza de nuevo
+                except ValueError:  # damaged (a power cut with an earlier version): set aside and started over
                     jsonio.note(path, "broken", jsonio.set_aside([path]), kind="transcript", video=vid,
-                                detail="la transcripción se rehace en la cola")
+                                detail="the transcript is redone in the queue")
             if data is None:
                 data = self._blank(vid, name)
             elif own != vid and own.lower() == vid.lower():
-                # en Windows «A.json» y «a.json» son el mismo archivo: abierto con las dos formas, una pisaría a la otra
-                raise ValueError("id de video inválido")
+                # on Windows «A.json» and «a.json» are the same file: opened both ways, one would overwrite the other
+                raise ValueError("invalid video id")
             t = Transcript(path, data)
             t.repair()
             t.use_target(langs.target())
@@ -512,16 +512,16 @@ class Store:
 
     @staticmethod
     def _blank(vid: str, name: str) -> dict:
-        # el idioma se detecta con lo primero que se reconoce (o lo elige quien importa)
+        # the language is detected with the first thing recognized (or chosen by whoever imports)
         return {"id": vid, "name": name, "segments": [], "covered": [],
                 "next_id": 0, "created": time.time(), "detect": True, "target": langs.target()}
 
     @contextmanager
     def leaving(self, vids: list[str], save: bool | str = False, busy=lambda vid: False):
-        """Reserva esos videos mientras se mueven sus archivos (a otra biblioteca, a la papelera o de vuelta) y da los que
-        consiguió: el que ya reservó otra operación, o está en uso (busy), no se toca. Hasta el final nadie abre una
-        transcripción nueva en su lugar: quedaría vacía y después pisaría la buena.
-        save: antes se guarda lo último; con "must", el que no se pudo guardar (disco lleno) se queda donde está."""
+        """Reserves those videos while their files are moved (to another library, to the trash or back) and returns the
+        ones it got: one already reserved by another operation, or in use (busy), isn't touched. Until the end nobody
+        opens a new transcript in its place: it would be empty and would later overwrite the good one.
+        save: the latest is saved first; with "must", one that couldn't be saved (disk full) stays where it is."""
         with self._open_lock:
             mine = {v: self._cache.pop(v, None) for v in dict.fromkeys(vids) if v not in self._leaving}
             self._leaving.update(mine)
@@ -529,17 +529,17 @@ class Store:
         def leave(v):
             with self._open_lock:
                 self._leaving.pop(v, None)
-                if (t := mine.pop(v)) and not t.deleted:  # no se fue: sigue siendo la abierta
+                if (t := mine.pop(v)) and not t.deleted:  # it didn't leave: it is still the open one
                     self._cache[v] = t
         try:
             for v, t in list(mine.items()):
-                if busy(v):  # con el video ya reservado: quien empiece ahora lo ve ocupado
+                if busy(v):  # with the video already reserved: whoever starts now sees it busy
                     leave(v)
                 elif t:
                     try:
                         t.retire(bool(save))
                     except OSError as e:
-                        print(f"[transcripción] {v}: no se pudo guardar antes de moverla: {e}", flush=True)
+                        print(f"[transcript] {v}: could not be saved before moving it: {e}", flush=True)
                         leave(v) if save == "must" else t.retire()
             yield set(mine)
         finally:
@@ -547,18 +547,18 @@ class Store:
                 leave(v)
 
     def away(self, vid: str | None = None) -> bool:
-        """¿Se están moviendo sus archivos? Sin vid: los de algún video."""
+        """Are its files being moved? Without vid: those of any video."""
         return vid in self._leaving if vid else bool(self._leaving)
 
     def retarget(self, code: str) -> list[str]:
-        """Cambió el idioma de destino: las transcripciones abiertas pasan a él en memoria (se guardan con el
-        próximo cambio; abrir una del disco también la pasa). Las que no están abiertas pasan al abrirlas.
-        Devuelve los ids que cambiaron. Sin guardar aquí: con miles de videos abiertos (las tarjetas leen su
-        avance) serían miles de archivos escritos de una vez."""
+        """The target language changed: the open transcripts switch to it in memory (they are saved with the
+        next change; opening one from disk also switches it). Those not open switch when opened.
+        Returns the ids that changed. Without saving here: with thousands of videos open (the cards read their
+        progress) it would be thousands of files written at once."""
         return [vid for vid, t in list(self._cache.items()) if t.use_target(code)]
 
     def forget(self, vid: str):
-        """Suelta la transcripción abierta."""
+        """Releases the open transcript."""
         with self._open_lock:
             t = self._cache.pop(vid, None)
         if t:
@@ -572,5 +572,5 @@ class Store:
         if t:
             t.retire()
         (self.root / f"{vid}.json").unlink(missing_ok=True)
-        (self.root / f"{vid}.screen.json").unlink(missing_ok=True)  # texto en pantalla (vt/screentext.py)
-        (self.root / f"{vid}.agent.json").unlink(missing_ok=True)   # conversación con el agente (vt/agentsvc.py)
+        (self.root / f"{vid}.screen.json").unlink(missing_ok=True)  # on-screen text (vt/screentext.py)
+        (self.root / f"{vid}.agent.json").unlink(missing_ok=True)   # conversation with the agent (vt/agentsvc.py)

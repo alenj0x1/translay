@@ -42,8 +42,8 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 .wz-head h2 { margin: 0; font: 800 var(--fs-xl)/1.2 var(--font); letter-spacing: -.01em; }
 .wz-head p { margin: 4px 0 0; max-width: 720px; color: var(--fg-muted); font-size: var(--fs-md); line-height: 1.45; }
 .wz-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--s6); min-height: 0; }
-.wz-body[data-step="apariencia"] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-.wz-body[data-step="agente"] { grid-template-columns: minmax(0, 1fr) minmax(250px, 320px); }
+.wz-body[data-step="appearance"] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.wz-body[data-step="agent"] { grid-template-columns: minmax(0, 1fr) minmax(250px, 320px); }
 .wz-opts {
   display: grid; align-content: start; gap: var(--s5); min-width: 0; min-height: 0; overflow: auto; padding-right: var(--s1);
   scrollbar-width: none;
@@ -88,7 +88,7 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 [data-theme="light"] .wz-opts .segs { background: var(--wz-box); }
 [data-theme="light"] .wz-opts .seg.on { background: var(--surface-2); }
 
-/* color swatches: split in diagonal, light above and dark below (as in Ajustes); «Del tema» with its icon */
+/* color swatches: split in diagonal, light above and dark below (as in Settings); «From theme» with its icon */
 .wz-swatches { gap: var(--s2); }
 .wz-swatches .vcolor { width: 32px; height: 32px; }
 .wz-swatches .vcolor:hover { transform: none; }
@@ -198,7 +198,7 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 /* options as pictures with their name below: the scenes (a still frame each) and the mode (a little window) */
 .wz-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 2px; }
 /* the mode takes the room left by the accent swatches, so its three windows never cut their names */
-.wz-body[data-step="apariencia"] .wz-cols { grid-template-columns: minmax(0, 1fr) auto; }
+.wz-body[data-step="appearance"] .wz-cols { grid-template-columns: minmax(0, 1fr) auto; }
 .wz-thumbs.modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .wz-thumb { display: grid; gap: 6px; min-width: 0; padding: 4px; border: 0; border-radius: var(--r-md); background: none;
   color: var(--fg-muted); font: 600 var(--fs-xs)/1.2 var(--font); text-align: left; cursor: pointer; }
@@ -210,9 +210,9 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 /* the mode: a little window, light, dark or both (system), with a bar in the accent and two lines of text */
 .wz-mode { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--r-sm); --l: #f2f3f5; --d: #262626;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #808080 22%, transparent); }
-.wz-mode[data-mode="claro"] { background: var(--l); }
-.wz-mode[data-mode="oscuro"] { background: var(--d); }
-.wz-mode[data-mode="sistema"] { background: linear-gradient(135deg, var(--l) 50%, var(--d) 50%); }
+.wz-mode[data-mode="light"] { background: var(--l); }
+.wz-mode[data-mode="dark"] { background: var(--d); }
+.wz-mode[data-mode="system"] { background: linear-gradient(135deg, var(--l) 50%, var(--d) 50%); }
 .wz-mode i { position: absolute; left: 14%; height: 9%; border-radius: 99px; background: color-mix(in srgb, #808080 45%, transparent); }
 .wz-mode i:first-child { top: 22%; width: 38%; background: var(--accent); }
 .wz-mode i:last-child { top: 44%; width: 62%; }
@@ -235,11 +235,11 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 .wz-row2 > .wz-field:first-child { flex: 1 1 180px; }
 .wz-row2 .wz-swatches { flex-wrap: nowrap; }
 /* the parts in two columns of carousels (one in a narrow window), each a continuous strip of four */
-.wz-body[data-step="agente"] .star-parts { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--s3) var(--s5); }
-.wz-body[data-step="agente"] .star-opt { width: 100%; height: auto; aspect-ratio: 1; padding: 5px; background: var(--wz-box); }
-.wz-body[data-step="agente"] .star-opt:hover { background: var(--surface-2); }
-.wz-body[data-step="agente"] .star-opt.on { background: var(--wz-sel); }
-.wz-body[data-step="agente"] .carousel-nav { background: var(--wz-box); }
+.wz-body[data-step="agent"] .star-parts { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: var(--s3) var(--s5); }
+.wz-body[data-step="agent"] .star-opt { width: 100%; height: auto; aspect-ratio: 1; padding: 5px; background: var(--wz-box); }
+.wz-body[data-step="agent"] .star-opt:hover { background: var(--surface-2); }
+.wz-body[data-step="agent"] .star-opt.on { background: var(--wz-sel); }
+.wz-body[data-step="agent"] .carousel-nav { background: var(--wz-box); }
 .wz-agent { display: grid; place-content: center; justify-items: center; gap: var(--s3); padding: var(--s5); }
 .wz-agent .star-big { width: 200px; height: 200px; padding: 18px; }
 .wz-agent-top { position: absolute; top: var(--s3); right: var(--s3); }
@@ -344,7 +344,7 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
 .dm-ex-h { display: flex; align-items: center; gap: 6px; font: 700 var(--fs-sm)/1.2 var(--font); }
 .dm-ex-h svg { width: 15px; height: 15px; }
 .dm-pills { display: flex; flex-wrap: wrap; gap: 4px; }
-/* el texto centrado de verdad: alto fijo y centrado en flex, no relleno sobre la línea de base */
+/* the text truly centered: fixed height and flex centering, not padding over the baseline */
 .dm-pill { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border-radius: var(--r-pill);
   background: var(--surface-2); color: var(--fg-muted); font: 600 var(--fs-xs)/1 var(--font); white-space: nowrap; }
 [data-theme="light"] .dm-pill { background: var(--wz-box); }
@@ -374,7 +374,7 @@ body.wizard-on .dock { position: absolute; inset: 0; display: grid; place-items:
   .wz-step { gap: var(--s2); padding: 0 var(--s2); font-size: var(--fs-sm); }
   .wz-main { padding-right: var(--s5); }
   .wz-body { gap: var(--s5); }
-  .wz-body[data-step="idioma"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wz-body[data-step="language"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 /* a narrow preview of the interface: without its sidebar, so the titles are read */
 .wz-app { container-type: inline-size; }
