@@ -1,6 +1,6 @@
 [package]
 name = "translay"
-version = "1.19.1"
+version = "1.20.0"
 description = "Translay: translate and dub videos with each speaker's voice"
 edition = "2021"
 license = "MIT"

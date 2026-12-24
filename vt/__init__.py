@@ -8,4 +8,4 @@ Pipeline stages (each one replaceable on its own):
 Architecture: docs/src/content/docs/how-it-works/architecture.mdx
 """
 
-__version__ = "1.19.1"
+__version__ = "1.20.0"
